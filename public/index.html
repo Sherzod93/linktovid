@@ -1,23 +1,24 @@
 <!doctype html>
-<html lang="ru">
+<html lang="uz">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Игры</title>
+  <title>Oʻyinlar</title>
   <link rel="stylesheet" href="style.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
   <main id="app">
     <header>
-      <h1 id="title">Игры</h1>
-      <p id="status" class="status">Загрузка…</p>
+      <h1 id="title">Oʻyinlar</h1>
+      <p id="status" class="status">Yuklanmoqda…</p>
     </header>
     <section id="players" class="players"></section>
-    <section id="board" class="board" aria-label="Доска"></section>
+    <section id="board" class="board" aria-label="Taxta"></section>
     <section id="moves" class="moves"></section>
     <footer>
-      <button id="resign" class="danger" hidden>🏳 Сдаться</button>
+      <button id="vsbot" hidden>🤖 Bot bilan oʻynash</button>
+      <button id="resign" class="danger" hidden>🏳 Taslim boʻlish</button>
     </footer>
   </main>
   <div id="toast" class="toast" hidden></div>

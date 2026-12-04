@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyInitData } from './auth.js';
-import { getRoom, view, join, move, resign } from './rooms.js';
+import { getRoom, view, join, move, resign, addBot } from './rooms.js';
 
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
@@ -40,12 +40,12 @@ async function serveStatic(req, res) {
   const url = new URL(req.url, 'http://x');
   const rel = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
   const file = path.resolve(PUBLIC, rel);
-  if (!file.startsWith(PUBLIC + path.sep)) return send(res, 404, 'Не найдено', 'text/plain; charset=utf-8');
+  if (!file.startsWith(PUBLIC + path.sep)) return send(res, 404, 'Topilmadi', 'text/plain; charset=utf-8');
   try {
     const data = await fs.readFile(file);
     return send(res, 200, data, TYPES[path.extname(file)] ?? 'application/octet-stream');
   } catch {
-    return send(res, 404, 'Не найдено', 'text/plain; charset=utf-8');
+    return send(res, 404, 'Topilmadi', 'text/plain; charset=utf-8');
   }
 }
 
@@ -64,24 +64,24 @@ export function createWebServer({ botToken, checkMember, isOwner }) {
       const url = new URL(req.url, 'http://x');
       if (url.pathname === '/health') return send(res, 200, 'ok', 'text/plain; charset=utf-8');
 
-      const m = /^\/api\/room\/([a-z0-9]+)\/(stream|join|move|resign)$/.exec(url.pathname);
+      const m = /^\/api\/room\/([a-z0-9]+)\/(stream|join|move|resign|bot)$/.exec(url.pathname);
       if (!m) {
-        if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Нет такого адреса.' });
-        if (req.method !== 'GET') return send(res, 405, { error: 'Метод не поддерживается.' });
+        if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Bunday manzil yoʻq.' });
+        if (req.method !== 'GET') return send(res, 405, { error: 'Bu usul qoʻllab-quvvatlanmaydi.' });
         return serveStatic(req, res);
       }
 
       const auth = /^tma (.+)$/.exec(req.headers.authorization ?? '');
       const who = verifyInitData(auth?.[1], botToken);
-      if (!who) return send(res, 401, { error: 'Откройте игру из Telegram.' });
+      if (!who) return send(res, 401, { error: 'Oʻyinni Telegram orqali oching.' });
       const room = getRoom(m[1]);
-      if (!room) return send(res, 404, { error: 'Комната не найдена или игра закончилась.' });
-      if (!(await allowed(room, who.user))) return send(res, 403, { error: 'Комната для участников группы.' });
+      if (!room) return send(res, 404, { error: 'Xona topilmadi yoki oʻyin tugagan.' });
+      if (!(await allowed(room, who.user))) return send(res, 403, { error: 'Xona faqat guruh aʼzolari uchun.' });
       const uid = who.user.id;
       const [, , action] = m;
 
       if (action === 'stream') {
-        if (req.method !== 'GET') return send(res, 405, { error: 'Нужен GET.' });
+        if (req.method !== 'GET') return send(res, 405, { error: 'GET kerak.' });
         res.writeHead(200, { ...SECURITY, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' });
         const sub = { uid, send: (v) => res.write(`data: ${JSON.stringify(v)}\n\n`) };
         room.subs.add(sub);
@@ -94,18 +94,19 @@ export function createWebServer({ botToken, checkMember, isOwner }) {
         return;
       }
 
-      if (req.method !== 'POST') return send(res, 405, { error: 'Нужен POST.' });
+      if (req.method !== 'POST') return send(res, 405, { error: 'POST kerak.' });
       const body = await readJson(req).catch(() => null);
-      if (body === null) return send(res, 400, { error: 'Неверный запрос.' });
+      if (body === null) return send(res, 400, { error: 'Notoʻgʻri soʻrov.' });
       let error = null;
       if (action === 'join') join(room, who.user);
       if (action === 'move') error = move(room, uid, body.from, body.to);
       if (action === 'resign') error = resign(room, uid);
+      if (action === 'bot') error = addBot(room, uid);
       if (error) return send(res, 409, { error });
       return send(res, 200, view(room, uid));
     } catch (e) {
       console.error('web:', e);
-      if (!res.headersSent) send(res, 500, { error: 'Ошибка сервера.' });
+      if (!res.headersSent) send(res, 500, { error: 'Server xatosi.' });
     }
   });
 }

@@ -3,6 +3,7 @@
 // шашка, дошедшая до последней горизонтали во время боя, продолжает бить уже дамкой.
 // Клетка i = r*8 + c, r = 0 — верх доски (там начинают чёрные), белые внизу.
 import { LIGHT, DARK } from './util.js';
+import { checkersBotMoves } from './ai.js';
 
 const DIRS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 const PIECE = { w: '⚪', b: '⚫' };
@@ -114,8 +115,8 @@ function step(s, t) {
 }
 
 export const checkers = {
-  title: '⚪ Шашки',
-  icons: { w: '⚪ Белые', b: '⚫ Чёрные' },
+  title: '⚪ Shashka',
+  icons: { w: '⚪ Oqlar', b: '⚫ Qoralar' },
 
   create: (b = initialBoard()) => ({ b, turn: 'w', sel: null, chain: null, captured: new Set(), targets: [], last: '' }),
 
@@ -133,7 +134,7 @@ export const checkers = {
   tap(s, i) {
     const t = s.targets.find((x) => x.to === i);
     if (s.chain !== null) {
-      if (!t) return { alert: 'Продолжайте бить этой же шашкой.' };
+      if (!t) return { alert: 'Shu dona bilan urishda davom eting.' };
       return step(s, t);
     }
     if (s.sel !== null && t) return step(s, t);
@@ -141,7 +142,7 @@ export const checkers = {
     if (p && p.c === s.turn) {
       const must = mustCapture(s.b, s.turn);
       const moves = must ? captures(s.b, i, new Set()) : quietMoves(s.b, i);
-      if (!moves.length) return { alert: must ? 'Бить обязательно — выберите шашку, которая может бить.' : 'Этой шашкой ходить некуда.' };
+      if (!moves.length) return { alert: must ? 'Urish majburiy — ura oladigan donani tanlang.' : 'Bu dona bilan yurib boʻlmaydi.' };
       s.sel = i;
       s.targets = moves;
       return {};
@@ -151,15 +152,24 @@ export const checkers = {
       s.targets = [];
       return {};
     }
-    return { alert: 'Нажмите на свою шашку.' };
+    return { alert: 'Oʻz donangizni bosing.' };
+  },
+
+  /** Ход бота за сторону, которая сейчас ходит: полный ход, включая серию взятий. */
+  botMove(s) {
+    const seq = checkersBotMoves(checkers, s);
+    if (!seq) return;
+    s.sel = null;
+    s.targets = [];
+    for (const i of seq) checkers.tap(s, i);
   },
 
   status(s) {
     const other = s.turn === 'w' ? 'b' : 'w';
     const pieces = own(s.b, s.turn);
-    if (!pieces.length) return { over: true, winner: other, text: 'Все шашки сбиты.' };
+    if (!pieces.length) return { over: true, winner: other, text: 'Hamma donalar urib olindi.' };
     const canMove = mustCapture(s.b, s.turn) || pieces.some((i) => quietMoves(s.b, i).length);
-    if (!canMove) return { over: true, winner: other, text: 'Ходить некуда.' };
-    return { over: false, text: s.chain !== null ? 'Продолжайте бой!' : '' };
+    if (!canMove) return { over: true, winner: other, text: 'Yurish uchun joy yoʻq.' };
+    return { over: false, text: s.chain !== null ? 'Urishda davom eting!' : '' };
   },
 };

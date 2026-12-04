@@ -83,7 +83,7 @@ export async function download({ url, source }) {
   }
   if (!files.length) {
     await cleanup(dir);
-    throw new Error(`Файл не скачался: видео, вероятно, больше ${config.maxFileMb} МБ или недоступно.`);
+    throw new Error(`Fayl yuklanmadi: video ${config.maxFileMb} MB dan katta yoki mavjud emas boʻlishi mumkin.`);
   }
   return { dir, title, files };
 }
@@ -101,11 +101,11 @@ export async function cleanup(dir) {
 
 function humanError(err) {
   const text = `${err?.stderr ?? ''} ${err?.message ?? ''}`;
-  if (/timed out|ETIMEDOUT|killed/i.test(text)) return 'Слишком долго качается — превышено время ожидания.';
-  if (/Sign in to confirm|age-restricted/i.test(text)) return 'YouTube требует вход (проверка на бота или возрастное ограничение): нужен файл cookies YouTube (см. README).';
-  if (/\[Instagram\].*(login|cookies|rate-limit|private|empty media)/i.test(text)) return 'Instagram не отдал видео: пост закрытый/удалён или нужен файл cookies (см. README).';
-  if (/unavailable|not available|removed|404/i.test(text)) return 'Видео недоступно или удалено.';
-  if (/Unsupported URL/i.test(text)) return 'Эта ссылка не поддерживается.';
+  if (/timed out|ETIMEDOUT|killed/i.test(text)) return 'Yuklash juda uzoq davom etdi — kutish vaqti tugadi.';
+  if (/Sign in to confirm|age-restricted/i.test(text)) return 'YouTube kirishni talab qilyapti (botga tekshiruv yoki yosh cheklovi): YouTube cookies fayli kerak (README ga qarang).';
+  if (/\[Instagram\].*(login|cookies|rate-limit|private|empty media)/i.test(text)) return 'Instagram videoni bermadi: post yopiq/oʻchirilgan yoki cookies fayli kerak (README ga qarang).';
+  if (/unavailable|not available|removed|404/i.test(text)) return 'Video mavjud emas yoki oʻchirilgan.';
+  if (/Unsupported URL/i.test(text)) return 'Bu havola qoʻllab-quvvatlanmaydi.';
   const line = text.split('\n').find((l) => l.includes('ERROR')) ?? text.trim().slice(0, 300);
-  return `Не удалось скачать: ${line}`;
+  return `Yuklab boʻlmadi: ${line}`;
 }

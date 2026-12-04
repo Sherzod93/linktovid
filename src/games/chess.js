@@ -1,20 +1,27 @@
-// Шахматы: правила — chess.js, здесь только выбор фигуры и отрисовка.
+// Шахматы: правила — chess.js, здесь только выбор фигуры и отрисовка. Тексты — узбекские.
 // Клетка i = r*8 + c, r = 0 — восьмая горизонталь (белые внизу).
 import { Chess } from 'chess.js';
 import { LIGHT, DARK } from './util.js';
+import { chessBotMove } from './ai.js';
 
 const T = '︎'; // текстовый вид символа, а не эмодзи (особенно ♟)
 const GLYPH = {
   w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
   b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' },
 };
-const PROMO = { q: 'ферзь', r: 'ладья', b: 'слон', n: 'конь' };
+const PROMO = { q: 'farzin', r: 'rux', b: 'fil', n: 'ot' };
 
 const sqName = (i) => 'abcdefgh'[i % 8] + (8 - Math.floor(i / 8));
 
+function played(s, done) {
+  s.last = done.san + (done.promotion ? ` (${PROMO[done.promotion]})` : '');
+  s.sel = null;
+  s.targets = [];
+}
+
 export const chess = {
-  title: '♟ Шахматы',
-  icons: { w: '⚪ Белые', b: '⚫ Чёрные' },
+  title: '♟ Shaxmat',
+  icons: { w: '⚪ Oqlar', b: '⚫ Qoralar' },
 
   create: () => ({ c: new Chess(), sel: null, targets: [], last: '' }),
 
@@ -34,17 +41,14 @@ export const chess = {
     if (s.sel) {
       const mv = s.targets.find((m) => m.to === sq);
       if (mv) {
-        const done = s.c.move({ from: mv.from, to: mv.to, promotion: 'q' }); // превращение — всегда в ферзя
-        s.last = done.san + (done.promotion ? ` (${PROMO[done.promotion]})` : '');
-        s.sel = null;
-        s.targets = [];
+        played(s, s.c.move({ from: mv.from, to: mv.to, promotion: 'q' })); // piyoda doim farzinga aylanadi
         return {};
       }
     }
     const p = s.c.get(sq);
     if (p && p.color === s.c.turn()) {
       const moves = s.c.moves({ square: sq, verbose: true });
-      if (!moves.length) return { alert: 'Этой фигурой ходить некуда.' };
+      if (!moves.length) return { alert: 'Bu dona bilan yurib boʻlmaydi.' };
       s.sel = sq;
       s.targets = moves;
       return {};
@@ -54,17 +58,23 @@ export const chess = {
       s.targets = [];
       return {};
     }
-    return { alert: 'Нажмите на свою фигуру.' };
+    return { alert: 'Oʻz donangizni bosing.' };
+  },
+
+  /** Ход бота за сторону, которая сейчас ходит. */
+  botMove(s) {
+    const m = chessBotMove(s.c.fen());
+    if (m) played(s, s.c.move({ ...m, promotion: 'q' }));
   },
 
   status(s) {
     const c = s.c;
     const other = c.turn() === 'w' ? 'b' : 'w';
-    if (c.isCheckmate()) return { over: true, winner: other, text: 'Мат!' };
-    if (c.isStalemate()) return { over: true, winner: null, text: 'Пат — ничья.' };
-    if (c.isInsufficientMaterial()) return { over: true, winner: null, text: 'Ничья: нечем поставить мат.' };
-    if (c.isThreefoldRepetition()) return { over: true, winner: null, text: 'Ничья: позиция повторилась трижды.' };
-    if (c.isDraw()) return { over: true, winner: null, text: 'Ничья: 50 ходов без взятий и ходов пешкой.' };
-    return { over: false, text: c.inCheck() ? 'Шах!' : '' };
+    if (c.isCheckmate()) return { over: true, winner: other, text: 'Mot!' };
+    if (c.isStalemate()) return { over: true, winner: null, text: 'Pat — durang.' };
+    if (c.isInsufficientMaterial()) return { over: true, winner: null, text: 'Durang: mot qilishga dona yetmaydi.' };
+    if (c.isThreefoldRepetition()) return { over: true, winner: null, text: 'Durang: pozitsiya uch marta takrorlandi.' };
+    if (c.isDraw()) return { over: true, winner: null, text: 'Durang: 50 yurish davomida urish ham, piyoda yurishi ham boʻlmadi.' };
+    return { over: false, text: c.inCheck() ? 'Shoh!' : '' };
   },
 };

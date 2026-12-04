@@ -12,7 +12,7 @@ const server = createWebServer({ botToken: TOKEN, isOwner: () => false, checkMem
 const room = createRoom({ game: 'chess', chatId: -1 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  for (const [id, name] of [[1001, 'Игрок Один'], [1002, 'Игрок Два'], [1003, 'Зритель']]) {
+  for (const [id, name] of [[1001, 'Oʻyinchi Bir'], [1002, 'Oʻyinchi Ikki'], [1003, 'Tomoshabin']]) {
     const data = signInitData({ auth_date: Math.floor(Date.now() / 1000), user: { id, first_name: name }, start_param: room.id }, TOKEN);
     console.log(`${name}: http://127.0.0.1:${PORT}/#tgWebAppData=${encodeURIComponent(data)}&tgWebAppVersion=8.0&tgWebAppPlatform=web`);
   }

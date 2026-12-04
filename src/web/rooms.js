@@ -1,4 +1,5 @@
 // Комнаты Mini App. Сейчас — шахматы; правила — тот же движок, что и в игре кнопками.
+// Вторым игроком может быть бот (id 0): его ход считается с небольшой задержкой.
 // Комната живёт в памяти: перезапуск бота её обрывает.
 import { chess } from '../games/chess.js';
 import { rid, userName } from '../games/util.js';
@@ -10,7 +11,9 @@ setInterval(() => {
   for (const [id, r] of rooms) if (Date.now() - r.touched > IDLE_MS) rooms.delete(id);
 }, 3600 * 1000).unref();
 
-export const GAMES = { chess: '♟ Шахматы' };
+export const GAMES = { chess: '♟ Shaxmat' };
+export const BOT_ID = 0;
+const BOT_DELAY_MS = 400; // чтобы ход человека успел отрисоваться
 
 export function createRoom({ game, chatId }) {
   const room = {
@@ -39,6 +42,7 @@ export function view(room, uid) {
     title: GAMES[room.game],
     you: { id: uid, color: me, player: room.players.includes(uid) },
     waiting: room.players.map((id) => room.names.get(id)),
+    vsBot: room.players.includes(BOT_ID),
   };
   if (!s) return { ...base, phase: 'waiting' };
   const st = room.over ?? chess.status(s);
@@ -62,6 +66,35 @@ function changed(room, event) {
   room.touched = Date.now();
   for (const sub of room.subs) sub.send(view(room, sub.uid));
   room.onChange?.(room, event);
+  if (!room.over && room.state && room.colors[room.state.c.turn()] === BOT_ID) setTimeout(() => botTurn(room), BOT_DELAY_MS);
+}
+
+function botTurn(room) {
+  const s = room.state;
+  if (room.over || room.colors[s.c.turn()] !== BOT_ID || chess.status(s).over) return;
+  chess.botMove(s);
+  const m = s.c.history({ verbose: true }).at(-1);
+  s.lastMove = { from: m.from, to: m.to, san: m.san };
+  const after = chess.status(s);
+  if (after.over) room.over = after;
+  changed(room, after.over ? 'end' : 'move');
+}
+
+function begin(room) {
+  const [a, b] = Math.random() < 0.5 ? room.players : [...room.players].reverse();
+  room.colors = { w: a, b };
+  room.state = chess.create();
+  changed(room, 'start');
+}
+
+/** Играть с ботом: просит тот, кто ждёт соперника. */
+export function addBot(room, uid) {
+  if (room.state) return 'Oʻyin allaqachon boshlangan.';
+  if (!room.players.includes(uid)) return 'Avval xonaga kiring.';
+  room.names.set(BOT_ID, '🤖 Bot');
+  room.players.push(BOT_ID);
+  begin(room);
+  return null;
 }
 
 /** Войти в комнату: первые двое — игроки, остальные смотрят. */
@@ -70,10 +103,7 @@ export function join(room, user) {
   if (room.players.includes(user.id) || room.players.length >= 2) return;
   room.players.push(user.id);
   if (room.players.length === 2) {
-    const [a, b] = Math.random() < 0.5 ? room.players : [...room.players].reverse();
-    room.colors = { w: a, b };
-    room.state = chess.create();
-    changed(room, 'start');
+    begin(room);
   } else {
     changed(room, 'join');
   }
@@ -81,13 +111,13 @@ export function join(room, user) {
 
 export function move(room, uid, from, to) {
   const s = room.state;
-  if (!s || room.over) return 'Партия не идёт.';
+  if (!s || room.over) return 'Oʻyin ketmayapti.';
   const st = chess.status(s);
-  if (st.over) return 'Партия окончена.';
-  if (colorOf(room, uid) !== s.c.turn()) return 'Сейчас не ваш ход.';
-  if (typeof from !== 'string' || typeof to !== 'string') return 'Неверный ход.';
+  if (st.over) return 'Oʻyin tugagan.';
+  if (colorOf(room, uid) !== s.c.turn()) return 'Hozir sizning navbatingiz emas.';
+  if (typeof from !== 'string' || typeof to !== 'string') return 'Notoʻgʻri yurish.';
   const legal = s.c.moves({ verbose: true }).find((m) => m.from === from && m.to === to);
-  if (!legal) return 'Так ходить нельзя.';
+  if (!legal) return 'Bunday yurib boʻlmaydi.';
   const done = s.c.move({ from, to, promotion: 'q' }); // превращение — всегда в ферзя
   s.lastMove = { from, to, san: done.san };
   const after = chess.status(s);
@@ -98,8 +128,8 @@ export function move(room, uid, from, to) {
 
 export function resign(room, uid) {
   const me = colorOf(room, uid);
-  if (!me || !room.state || room.over) return 'Сдаться можно только в своей идущей партии.';
-  room.over = { over: true, winner: me === 'w' ? 'b' : 'w', text: `Партию сдал(а) ${room.names.get(uid)}.` };
+  if (!me || !room.state || room.over) return 'Faqat oʻzingiz oʻynayotgan oʻyinda taslim boʻlish mumkin.';
+  room.over = { over: true, winner: me === 'w' ? 'b' : 'w', text: `${room.names.get(uid)} taslim boʻldi.` };
   changed(room, 'end');
   return null;
 }

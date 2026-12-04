@@ -28,7 +28,7 @@ test('шашки: в начале у белых 7 ходов, бить нече�
 
 test('шашки: бить обязательно — тихий ход другой шашкой запрещён', () => {
   const s = checkers.create(board([['c3', 'w'], ['g3', 'w'], ['d4', 'b'], ['h8', 'b']]));
-  assert.match(checkers.tap(s, sq('g3')).alert, /Бить обязательно/);
+  assert.match(checkers.tap(s, sq('g3')).alert, /Urish majburiy/);
   checkers.tap(s, sq('c3'));
   assert.deepEqual(tos(s.targets), [sq('e5')]);
 });
@@ -44,7 +44,7 @@ test('шашки: серия взятий, сбитые снимаются в к
   checkers.tap(s, sq('e5'));
   assert.equal(s.chain, sq('e5'), 'бой продолжается');
   assert.ok(s.b[sq('d4')], 'сбитая ещё на доске до конца хода');
-  assert.match(checkers.tap(s, sq('a1')).alert, /Продолжайте/);
+  assert.match(checkers.tap(s, sq('a1')).alert, /davom eting/);
   checkers.tap(s, sq('g7'));
   assert.equal(s.b[sq('d4')], null);
   assert.equal(s.b[sq('f6')], null);
@@ -103,7 +103,7 @@ test('шахматы: детский мат через нажатия', () => {
 
 test('шахматы: чужую фигуру не выбрать, подсветка ходов', () => {
   const s = chess.create();
-  assert.match(chess.tap(s, sq('e7')).alert, /свою фигуру/);
+  assert.match(chess.tap(s, sq('e7')).alert, /Oʻz donangizni/);
   chess.tap(s, sq('e2'));
   assert.equal(chess.cell(s, sq('e4')), '•');
   assert.ok(chess.cell(s, sq('e2')).startsWith('['));
@@ -111,7 +111,7 @@ test('шахматы: чужую фигуру не выбрать, подсве�
 
 // ---------- прогон через бота ----------
 
-function fakeBot() {
+function fakeBot(chatType = 'supergroup') {
   const calls = [];
   let msgId = 100;
   const bot = new Bot('1:test', { botInfo: { id: 1, is_bot: true, first_name: 'T', username: 'test_bot', can_join_groups: true, can_read_all_group_messages: false, supports_inline_queries: false } });
@@ -121,7 +121,7 @@ function fakeBot() {
     return { ok: true, result };
   });
   let upd = 0;
-  const chat = { id: -100, type: 'supergroup', title: 'G' };
+  const chat = chatType === 'private' ? { id: 1, type: 'private', first_name: 'U1' } : { id: -100, type: chatType, title: 'G' };
   const user = (id) => ({ id, is_bot: false, first_name: `U${id}` });
   const cmd = (from, text) =>
     bot.handleUpdate({ update_id: ++upd, message: { message_id: ++upd, date: 0, chat, from: user(from), text, entities: [{ type: 'bot_command', offset: 0, length: text.length }] } });
@@ -143,14 +143,14 @@ test('мафия: полная игра — охотник изгнан, мир�
   const gid = f.lastButtons()[0].callback_data.split(':')[1];
   for (const u of [2, 3, 4]) await f.tap(u, `m:${gid}:join`);
   await f.tap(2, `m:${gid}:start`);
-  assert.match(alertsFor(f.calls).at(-1), /Начать может/);
+  assert.match(alertsFor(f.calls).at(-1), /ochgan odam boshlaydi/);
   await f.tap(1, `m:${gid}:start`);
 
   // узнаём роли через кнопку «Моя роль»
   const roles = {};
   for (const u of [1, 2, 3, 4]) {
     await f.tap(u, `m:${gid}:role`);
-    roles[u] = /охотник\./.test(alertsFor(f.calls).at(-1)) ? 'hunter' : 'citizen';
+    roles[u] = /ovchi\./.test(alertsFor(f.calls).at(-1)) ? 'hunter' : 'citizen';
   }
   const hunter = Number(Object.keys(roles).find((u) => roles[u] === 'hunter'));
   const citizens = [1, 2, 3, 4].filter((u) => u !== hunter);
@@ -158,16 +158,16 @@ test('мафия: полная игра — охотник изгнан, мир�
 
   // ночь: мирный не может выбрать, охотник убивает первого мирного
   await f.tap(citizens[0], `m:${gid}:nv:${citizens[1]}`);
-  assert.match(alertsFor(f.calls).at(-1), /только охотники/);
+  assert.match(alertsFor(f.calls).at(-1), /faqat ovchilar/);
   await f.tap(hunter, `m:${gid}:nv:${citizens[0]}`);
-  assert.ok(f.calls.some((c) => c.method === 'sendMessage' && /охотники убили: <b>U/.test(c.payload.text)));
+  assert.ok(f.calls.some((c) => c.method === 'sendMessage' && /ovchilar oʻldirdi: <b>U/.test(c.payload.text)));
 
   // день: все живые голосуют против охотника
   for (const u of [citizens[1], citizens[2], hunter]) await f.tap(u, `m:${gid}:dv:${u === hunter ? citizens[1] : hunter}`);
-  assert.ok(f.calls.some((c) => c.method === 'sendMessage' && /Мирные жители победили/.test(c.payload.text)));
+  assert.ok(f.calls.some((c) => c.method === 'sendMessage' && /Tinch aholi gʻalaba qildi/.test(c.payload.text)));
   // игра закончилась — кнопки больше не работают
   await f.tap(1, `m:${gid}:role`);
-  assert.match(alertsFor(f.calls).at(-1), /закончилась/);
+  assert.match(alertsFor(f.calls).at(-1), /tugagan/);
 });
 
 test('мафия: меньше 4 игроков не начать, создатель останавливает', async () => {
@@ -177,9 +177,9 @@ test('мафия: меньше 4 игроков не начать, создат�
   const gid = f.lastButtons()[0].callback_data.split(':')[1];
   await f.tap(2, `m:${gid}:join`);
   await f.tap(1, `m:${gid}:start`);
-  assert.match(alertsFor(f.calls).at(-1), /минимум 4/);
+  assert.match(alertsFor(f.calls).at(-1), /Kamida 4/);
   await f.cmd(1, '/stopmafia');
-  assert.ok(f.calls.some((c) => c.method === 'sendMessage' && /остановлена/.test(c.payload.text)));
+  assert.ok(f.calls.some((c) => c.method === 'sendMessage' && /toʻxtatildi/.test(c.payload.text)));
 });
 
 test('партия: вызов, принятие, ходы только своего цвета, сдача', async () => {
@@ -188,20 +188,20 @@ test('партия: вызов, принятие, ходы только свое
   await f.cmd(1, '/checkers');
   const gid = f.lastButtons()[0].callback_data.split(':')[1];
   await f.tap(1, `ck:${gid}:a`);
-  assert.match(alertsFor(f.calls).at(-1), /самим собой/);
+  assert.match(alertsFor(f.calls).at(-1), /oʻzingiz bilan/);
   await f.tap(2, `ck:${gid}:a`);
   const startText = f.calls.at(-2).payload.text;
-  const white = /⚪ Белые: U(\d)/.exec(startText)[1] === '1' ? 1 : 2;
+  const white = /⚪ Oqlar: U(\d)/.exec(startText)[1] === '1' ? 1 : 2;
   const black = 3 - white;
   await f.tap(black, `ck:${gid}:${sq('c3')}`);
-  assert.match(alertsFor(f.calls).at(-1), /ход соперника/);
+  assert.match(alertsFor(f.calls).at(-1), /raqib yuradi/);
   await f.tap(3, `ck:${gid}:${sq('c3')}`);
-  assert.match(alertsFor(f.calls).at(-1), /не участвуете/);
+  assert.match(alertsFor(f.calls).at(-1), /qatnashmaysiz/);
   await f.tap(white, `ck:${gid}:${sq('c3')}`);
   await f.tap(white, `ck:${gid}:${sq('d4')}`);
   assert.match(f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text, /c3–d4/);
   await f.tap(black, `ck:${gid}:r`);
-  assert.match(f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text, /Победа: ⚪ Белые/);
+  assert.match(f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text, /Gʻolib: ⚪ Oqlar/);
   const kb = f.calls.at(-2).payload.reply_markup.inline_keyboard;
   assert.equal(kb.length, 8, 'после конца партии кнопки «Сдаться» нет');
   assert.ok(kb.flat().every((b) => b.text.length > 0));
@@ -229,21 +229,21 @@ const play = (s, picks) => {
 };
 
 test('бура: кто чем бьёт', () => {
-  assert.equal(beatsAll(cards('Т♠ 6♥'), cards('9♠ К♠'), '♥'), true, 'туз бьёт короля, козырь — девятку');
-  assert.equal(beatsAll(cards('6♥ Т♠'), cards('9♠ К♠'), '♥'), true, 'порядок карт ответа не важен');
-  assert.equal(beatsAll(cards('10♠ 7♣'), cards('9♠ К♠'), '♥'), false, 'семёрка треф не бьёт пики');
-  assert.equal(beatsAll(cards('К♥'), cards('Т♥'), '♥'), false, 'младший козырь не бьёт старший');
-  assert.equal(points(cards('Т♠ 10♣ К♥ Д♦ В♠ 9♠')), 30);
+  assert.equal(beatsAll(cards('T♠ 6♥'), cards('9♠ K♠'), '♥'), true, 'туз бьёт короля, козырь — девятку');
+  assert.equal(beatsAll(cards('6♥ T♠'), cards('9♠ K♠'), '♥'), true, 'порядок карт ответа не важен');
+  assert.equal(beatsAll(cards('10♠ 7♣'), cards('9♠ K♠'), '♥'), false, 'семёрка треф не бьёт пики');
+  assert.equal(beatsAll(cards('K♥'), cards('T♥'), '♥'), false, 'младший козырь не бьёт старший');
+  assert.equal(points(cards('T♠ 10♣ K♥ D♦ V♠ 9♠')), 30);
 });
 
 test('бура: ход разными мастями и ответ не тем числом карт запрещены', () => {
-  const s = bura.create(['a', 'b'], rigged([cards('Т♠ 7♣ 8♠'), cards('6♦ 7♦ 8♦')], card('9♥')));
+  const s = bura.create(['a', 'b'], rigged([cards('T♠ 7♣ 8♠'), cards('6♦ 7♦ 8♦')], card('9♥')));
   assert.equal(s.trump, '♥');
-  assert.match(play(s, ['Т♠', '7♣']).alert, /одной масти/);
+  assert.match(play(s, ['T♠', '7♣']).alert, /bir xil mastli/);
   s.sel = [];
-  assert.deepEqual(play(s, ['Т♠', '8♠']), {});
+  assert.deepEqual(play(s, ['T♠', '8♠']), {});
   assert.equal(bura.turn(s), 'b');
-  assert.match(play(s, ['6♦']).alert, /столько же карт: 2/);
+  assert.match(play(s, ['6♦']).alert, /Shuncha karta tashlash kerak: 2/);
   s.sel = [];
   play(s, ['6♦', '7♦']); // бубнами пики не побить — взятка ходившего
   assert.equal(s.leader, 'a');
@@ -253,13 +253,13 @@ test('бура: ход разными мастями и ответ не тем �
 });
 
 test('бура на троих: бьёт тот, кто перебил сильнейшие карты, взятка ему', () => {
-  const s = bura.create(['a', 'b', 'c'], rigged([cards('9♠ 6♣ 6♦'), cards('К♠ 7♣ 7♦'), cards('Т♠ 8♣ 8♦')], card('9♥')));
+  const s = bura.create(['a', 'b', 'c'], rigged([cards('9♠ 6♣ 6♦'), cards('K♠ 7♣ 7♦'), cards('T♠ 8♣ 8♦')], card('9♥')));
   play(s, ['9♠']);
   assert.equal(bura.turn(s), 'b');
-  play(s, ['К♠']); // b бьёт 9♠
-  assert.deepEqual(s.table.best.map((c) => c.r), ['К']);
+  play(s, ['K♠']); // b бьёт 9♠
+  assert.deepEqual(s.table.best.map((c) => c.r), ['K']);
   assert.equal(bura.turn(s), 'c');
-  play(s, ['Т♠']); // c бьёт уже короля
+  play(s, ['T♠']); // c бьёт уже короля
   assert.equal(s.table, null);
   assert.equal(s.lastTrick.winner, 'c');
   assert.equal(points(s.taken.c), 15); // Т 11 + К 4
@@ -267,23 +267,24 @@ test('бура на троих: бьёт тот, кто перебил силь�
 });
 
 test('бура на троих: ответ слабее уже побивших — не перебивает', () => {
-  const s = bura.create(['a', 'b', 'c'], rigged([cards('9♠ 6♣ 6♦'), cards('Т♠ 7♣ 7♦'), cards('К♠ 8♣ 8♦')], card('9♥')));
+  const s = bura.create(['a', 'b', 'c'], rigged([cards('9♠ 6♣ 6♦'), cards('T♠ 7♣ 7♦'), cards('K♠ 8♣ 8♦')], card('9♥')));
   play(s, ['9♠']);
-  play(s, ['Т♠']);
-  play(s, ['К♠']); // король бьёт девятку, но не туза
+  play(s, ['T♠']);
+  play(s, ['K♠']); // король бьёт девятку, но не туза
   assert.equal(s.lastTrick.winner, 'b');
 });
 
 test('бура: три козыря на руке — победа сразу', () => {
-  const s = bura.create(['a', 'b'], rigged([cards('6♥ 7♥ 8♥'), cards('6♠ 7♠ 8♠')], card('Т♥')));
+  const s = bura.create(['a', 'b'], rigged([cards('6♥ 7♥ 8♥'), cards('6♠ 7♠ 8♠')], card('T♥')));
   const st = bura.status(s);
   assert.equal(st.over, true);
   assert.deepEqual(st.winners, ['a']);
-  assert.match(st.text, /Бура/);
+  assert.match(st.text, /Bura/);
 });
 
 test('бура: сдались все, кроме одного — он победил', () => {
-  const s = bura.create(['a', 'b', 'c']);
+  // раздача закреплена: со случайной у ходящего бывают три козыря — и партия кончается «бурой» сразу
+  const s = bura.create(['a', 'b', 'c'], rigged([cards('9♠ 6♣ 6♦'), cards('K♠ 7♣ 7♦'), cards('T♠ 8♣ 8♦')], card('9♥')));
   bura.resign(s, 'b');
   assert.equal(bura.status(s).over, false);
   bura.resign(s, 'a');
@@ -318,7 +319,7 @@ test('бура: по 200 случайных партий на 2–6 игроко
         assert.equal(total, 36);
       }
       assert.ok(st.over, `${n} игроков: партия закончилась`);
-      if (!/Бура/.test(st.text)) assert.equal(ids.reduce((k, id) => k + points(s.taken[id]), 0), 120);
+      if (!/Bura/.test(st.text)) assert.equal(ids.reduce((k, id) => k + points(s.taken[id]), 0), 120);
     }
   }
 });
@@ -329,29 +330,99 @@ test('бура в группе: набор, карты видит только �
   await f.cmd(1, '/bura');
   const gid = f.lastButtons()[0].callback_data.split(':')[1];
   await f.tap(1, `bu:${gid}:start`);
-  assert.match(alertsFor(f.calls).at(-1), /минимум 2/);
+  assert.match(alertsFor(f.calls).at(-1), /Kamida 2/);
   await f.tap(2, `bu:${gid}:join`);
   await f.tap(3, `bu:${gid}:join`);
   await f.tap(2, `bu:${gid}:start`);
-  assert.match(alertsFor(f.calls).at(-1), /Начать может/);
+  assert.match(alertsFor(f.calls).at(-1), /ochgan odam boshlaydi/);
   await f.tap(1, `bu:${gid}:start`);
   const text = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text;
-  assert.match(text, /козырь/);
-  const first = Number(/Ход: <b>U(\d)/.exec(text)[1]);
+  assert.match(text, /kozir/);
+  const first = Number(/Navbat: <b>U(\d)/.exec(text)[1]);
   await f.tap(first, `bu:${gid}:h`);
   const peek = f.calls.filter((c) => c.method === 'answerCallbackQuery').at(-1).payload;
   assert.equal(peek.show_alert, true);
-  assert.match(peek.text, /Ваши карты: 1\) /);
+  assert.match(peek.text, /Kartalaringiz: 1\) /);
   const firstCard = /1\) (\S+)/.exec(peek.text)[1].replace('✅', '');
   assert.ok(!text.includes(firstCard), 'карт руки нет в общем сообщении');
   const notFirst = [1, 2, 3].find((u) => u !== first);
   await f.tap(notFirst, `bu:${gid}:s0`);
-  assert.match(alertsFor(f.calls).at(-1), /Сейчас ходит/);
+  assert.match(alertsFor(f.calls).at(-1), /yuradi/);
   await f.tap(4, `bu:${gid}:s0`);
-  assert.match(alertsFor(f.calls).at(-1), /не участвуете/);
+  assert.match(alertsFor(f.calls).at(-1), /qatnashmaysiz/);
   await f.tap(first, `bu:${gid}:s0`);
   await f.tap(first, `bu:${gid}:p`);
-  assert.match(f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text, /На столе — ход U/);
+  assert.match(f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text, /Stolda — U\d yurishi/);
   await f.cmd(1, '/stopbura');
-  assert.ok(f.calls.some((c) => c.method === 'sendMessage' && /остановлена/.test(c.payload.text)));
+  assert.ok(f.calls.some((c) => c.method === 'sendMessage' && /toʻxtatildi/.test(c.payload.text)));
+});
+
+// ---------- игра с ботом ----------
+
+import { chessBotMove } from '../src/games/ai.js';
+import { Chess } from 'chess.js';
+
+test('бот-шахматист: ход законный, мат в один ход находит', () => {
+  const m = chessBotMove(new Chess().fen());
+  assert.ok(new Chess().moves({ verbose: true }).some((x) => x.from === m.from && x.to === m.to));
+  assert.deepEqual(chessBotMove('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1'), { from: 'a1', to: 'a8' });
+  assert.deepEqual(chessBotMove('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPPQPPP/RNB1KBNR b KQkq - 0 1').from.length, 2);
+});
+
+test('бот-шашист: делает полный ход, берёт, если можно', () => {
+  const s = checkers.create(board([['c3', 'w'], ['d4', 'b'], ['h8', 'b']]));
+  checkers.botMove(s);
+  assert.equal(s.turn, 'b', 'ход перешёл');
+  assert.equal(s.b[sq('d4')], null, 'бить обязательно — бот побил');
+  assert.ok(s.b[sq('e5')]);
+});
+
+test('шахматы в личке: сразу партия с ботом, бот отвечает на ход', async () => {
+  const f = fakeBot('private');
+  registerDuel(f.bot, { cmd: 'chess', prefix: 'ch', engine: chess, isOwner: () => true });
+  await f.cmd(1, '/chess');
+  const first = f.calls.find((c) => c.method === 'sendMessage').payload.text;
+  assert.match(first, /🤖 Bot/);
+  const gid = f.lastButtons()[0].callback_data.split(':')[1];
+  const human = /⚪ Oqlar: U1/.test(first) ? 'w' : 'b';
+  // белые ходят e2–e4, чёрные — e7–e5 (если бот уже занял e5 — ход d7–d6)
+  const [from, to] = human === 'w' ? ['e2', 'e4'] : ['d7', 'd6'];
+  const idx = (n) => (8 - Number(n[1])) * 8 + 'abcdefgh'.indexOf(n[0]);
+  await f.tap(1, `ch:${gid}:${idx(from)}`);
+  await f.tap(1, `ch:${gid}:${idx(to)}`);
+  const last = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text;
+  assert.match(last, new RegExp(`Navbat: ${human === 'w' ? '⚪' : '⚫'}`), 'после ответа бота снова ход человека');
+});
+
+test('шашки в группе: «Bot bilan» — бот играет, чужим кнопка не даётся', async () => {
+  const f = fakeBot();
+  registerDuel(f.bot, { cmd: 'checkers', prefix: 'ck', engine: checkers, isOwner: () => false });
+  await f.cmd(1, '/checkers');
+  const gid = f.lastButtons()[0].callback_data.split(':')[1];
+  await f.tap(2, `ck:${gid}:b`);
+  assert.match(alertsFor(f.calls).at(-1), /chaqirgan odam/);
+  await f.tap(1, `ck:${gid}:b`);
+  const text = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text;
+  assert.match(text, /🤖 Bot/);
+  assert.match(text, /Navbat: ⚪ Oqlar — U1|Navbat: ⚫ Qoralar — U1/, 'бот белыми уже сходил — очередь человека');
+});
+
+test('бура: боты доигрывают партию без ошибок, люди видят их ходы', async () => {
+  const f = fakeBot('private');
+  registerBura(f.bot, { isOwner: () => true });
+  await f.cmd(1, '/bura');
+  const gid = f.lastButtons()[0].callback_data.split(':')[1];
+  await f.tap(1, `bu:${gid}:bot`);
+  await f.tap(1, `bu:${gid}:start`);
+  // человек каждый раз кладёт первую карту, пока партия не кончится
+  for (let i = 0; i < 100; i++) {
+    const msg = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload;
+    if (!msg.reply_markup) break;
+    assert.match(msg.text, /Navbat: <b>U1/, 'очередь всегда возвращается к человеку');
+    await f.tap(1, `bu:${gid}:s0`);
+    await f.tap(1, `bu:${gid}:p`);
+  }
+  const end = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text;
+  assert.match(end, /🏁/);
+  assert.match(end, /🤖 Bot 1/);
 });

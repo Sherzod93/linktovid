@@ -8,10 +8,12 @@
 // Колода кончилась и карты остались только у одного — они идут ему в очки. Побеждает больше всех очков.
 // Три козыря на руке при своём ходе — «Бура», победа сразу.
 import { shuffle } from './util.js';
+import { buraBotPick } from './ai.js';
 
 const SUITS = ['♠', '♣', '♥', '♦'];
-const RANKS = ['6', '7', '8', '9', 'В', 'Д', 'К', '10', 'Т']; // по старшинству
-const POINTS = { Т: 11, 10: 10, К: 4, Д: 3, В: 2 };
+// V — valet, D — dama, K — qirol, T — tuz
+const RANKS = ['6', '7', '8', '9', 'V', 'D', 'K', '10', 'T']; // по старшинству
+const POINTS = { T: 11, 10: 10, K: 4, D: 3, V: 2 };
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
 
@@ -79,7 +81,14 @@ export const bura = {
   peek(s, id) {
     const sel = this.turn(s) === id ? s.sel : [];
     const cards = s.hands[id].map((c, i) => `${i + 1}) ${label(c)}${sel.includes(i) ? '✅' : ''}`);
-    return `Ваши карты: ${cards.join('  ') || 'нет'}\nКозырь: ${s.trump}. Ваши очки: ${points(s.taken[id])}.`;
+    return `Kartalaringiz: ${cards.join('  ') || 'yoʻq'}\nKozir: ${s.trump}. Ochkolaringiz: ${points(s.taken[id])}.`;
+  },
+
+  /** Бот делает своё действие (ход или ответ) за того, чья сейчас очередь. */
+  botPlay(s) {
+    const who = this.turn(s);
+    s.sel = buraBotPick(s, who, { beatsAll, maxLead: s.table ? 0 : this.maxLead(s) });
+    return this.tap(s, 'p');
   },
 
   /** Сколько карт можно положить ходом: не больше, чем есть у каждого, кто будет отвечать. */
@@ -94,18 +103,18 @@ export const bura = {
     const m = /^s([0-2])$/.exec(action);
     if (m) {
       const i = Number(m[1]);
-      if (i >= hand.length) return { alert: 'Такой карты нет.' };
+      if (i >= hand.length) return { alert: 'Bunday karta yoʻq.' };
       s.sel = s.sel.includes(i) ? s.sel.filter((x) => x !== i) : [...s.sel, i];
       return {};
     }
-    if (action !== 'p') return { alert: 'Неизвестное действие.' };
-    if (!s.sel.length) return { alert: 'Сначала выберите карты кнопками «Карта N» (свои карты — «🃏 Мои карты»).' };
+    if (action !== 'p') return { alert: 'Nomaʼlum amal.' };
+    if (!s.sel.length) return { alert: 'Avval «Karta N» tugmalari bilan karta tanlang (oʻz kartalaringiz — «🃏 Kartalarim»).' };
     const cards = s.sel.map((i) => hand[i]);
 
     if (!s.table) {
-      if (new Set(cards.map((c) => c.s)).size > 1) return { alert: 'Ходить можно только картами одной масти.' };
+      if (new Set(cards.map((c) => c.s)).size > 1) return { alert: 'Faqat bir xil mastli kartalar bilan yurish mumkin.' };
       const max = this.maxLead(s);
-      if (cards.length > max) return { alert: `Сейчас можно положить не больше ${max}: столько карт у соперников.` };
+      if (cards.length > max) return { alert: `Hozir ${max} tadan koʻp tashlab boʻlmaydi: raqiblarda shuncha karta bor.` };
       s.hands[who] = hand.filter((_, i) => !s.sel.includes(i));
       s.sel = [];
       const need = withCards(s, who).filter((id) => id !== who);
@@ -115,7 +124,7 @@ export const bura = {
     }
 
     const t = s.table;
-    if (cards.length !== t.lead.length) return { alert: `Нужно положить столько же карт: ${t.lead.length}.` };
+    if (cards.length !== t.lead.length) return { alert: `Shuncha karta tashlash kerak: ${t.lead.length}.` };
     s.hands[who] = hand.filter((_, i) => !s.sel.includes(i));
     s.sel = [];
     const beat = beatsAll(cards, t.best, s.trump);
@@ -145,11 +154,11 @@ export const bura = {
   status(s) {
     const scores = () => s.order.map((id) => ({ id, pts: points(s.taken[id]), out: s.out.has(id) }));
     const inGame = s.order.filter((id) => !s.out.has(id));
-    if (inGame.length < 2) return { over: true, winners: inGame, scores: scores(), text: 'Остальные сдались.' };
+    if (inGame.length < 2) return { over: true, winners: inGame, scores: scores(), text: 'Qolganlar taslim boʻldi.' };
     if (!s.table) {
       const hand = s.hands[s.leader];
       if (hand.length === 3 && hand.every((c) => c.s === s.trump)) {
-        return { over: true, winners: [s.leader], scores: scores(), text: `Бура — три козыря: ${hand.map(label).join(' ')}!` };
+        return { over: true, winners: [s.leader], scores: scores(), text: `Bura — uchta kozir: ${hand.map(label).join(' ')}!` };
       }
       if (!s.deck.length && withCards(s).length < 2) {
         for (const id of s.order) {
@@ -158,7 +167,7 @@ export const bura = {
         }
         const sc = scores().filter((x) => !x.out);
         const best = Math.max(...sc.map((x) => x.pts));
-        return { over: true, winners: sc.filter((x) => x.pts === best).map((x) => x.id), scores: scores(), text: 'Карты кончились.' };
+        return { over: true, winners: sc.filter((x) => x.pts === best).map((x) => x.id), scores: scores(), text: 'Kartalar tugadi.' };
       }
     }
     return { over: false };

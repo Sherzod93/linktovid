@@ -32,8 +32,8 @@ async function api(action, body) {
     headers: { Authorization: `tma ${initData}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(body ?? {}),
   });
-  const data = await res.json().catch(() => ({ error: 'Сервер не ответил.' }));
-  if (!res.ok) throw new Error(data.error ?? 'Ошибка.');
+  const data = await res.json().catch(() => ({ error: 'Server javob bermadi.' }));
+  if (!res.ok) throw new Error(data.error ?? 'Xato.');
   return data;
 }
 
@@ -44,7 +44,7 @@ async function listen() {
       const res = await fetch(`/api/room/${roomId}/stream`, { headers: { Authorization: `tma ${initData}` } });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        return fail(data.error ?? 'Нет связи с игрой.');
+        return fail(data.error ?? 'Oʻyin bilan aloqa yoʻq.');
       }
       delay = 1000;
       const reader = res.body.getReader();
@@ -94,13 +94,15 @@ function render(v) {
 
   if (v.phase === 'waiting') {
     status.className = 'status';
-    status.textContent = v.waiting.length < 2 ? 'Ждём второго игрока — пусть откроет ту же ссылку.' : 'Начинаем…';
+    status.textContent = v.waiting.length < 2 ? 'Ikkinchi oʻyinchi kutilyapti — u ham shu havolani ochsin. Yoki bot bilan oʻynang.' : 'Boshlayapmiz…';
     for (const name of v.waiting) players.append(playerRow(null, name, false, false));
     $('board').innerHTML = '';
     $('moves').textContent = '';
     $('resign').hidden = true;
+    $('vsbot').hidden = !v.you.player;
     return;
   }
+  $('vsbot').hidden = true;
 
   const meColor = v.you.color;
   for (const c of meColor === 'b' ? ['w', 'b'] : ['b', 'w']) {
@@ -109,15 +111,15 @@ function render(v) {
   }
 
   if (v.status.over) {
-    const who = v.status.winner ? ` Победа: ${v.players[v.status.winner].name}.` : '';
+    const who = v.status.winner ? ` Gʻolib: ${v.players[v.status.winner].name}.` : '';
     status.className = 'status alert';
     status.textContent = `${v.status.text}${who}`;
   } else if (meColor && v.turn === meColor) {
     status.className = 'status turn';
-    status.textContent = v.check ? 'Шах! Ваш ход.' : 'Ваш ход.';
+    status.textContent = v.check ? 'Shoh! Sizning navbatingiz.' : 'Sizning navbatingiz.';
   } else {
     status.className = v.check ? 'status alert' : 'status';
-    status.textContent = `${v.check ? 'Шах! ' : ''}Ходит ${v.players[v.turn].name}.` + (meColor ? '' : ' Вы смотрите партию.');
+    status.textContent = `${v.check ? 'Shoh! ' : ''}${v.players[v.turn].name} yuradi.` + (meColor ? '' : ' Siz oʻyinni tomosha qilyapsiz.');
   }
 
   if (selected && !v.legal.some((m) => m.from === selected)) selected = null;
@@ -139,7 +141,7 @@ function playerRow(color, name, isMe, active) {
   if (isMe) {
     const you = document.createElement('span');
     you.className = 'you';
-    you.textContent = 'вы';
+    you.textContent = 'siz';
     el.append(you);
   }
   return el;
@@ -187,8 +189,8 @@ function coord(kind, text) {
 
 async function tap(sq) {
   if (!view || view.phase !== 'playing') return;
-  if (!view.you.color) return toast('Вы смотрите партию.');
-  if (view.turn !== view.you.color) return toast('Сейчас ход соперника.');
+  if (!view.you.color) return toast('Siz oʻyinni tomosha qilyapsiz.');
+  if (view.turn !== view.you.color) return toast('Hozir raqib yuradi.');
   if (selected && view.legal.some((m) => m.from === selected && m.to === sq)) {
     const from = selected;
     selected = null;
@@ -204,6 +206,14 @@ async function tap(sq) {
   drawBoard(view);
 }
 
+$('vsbot').onclick = async () => {
+  try {
+    render(await api('bot'));
+  } catch (e) {
+    toast(e.message);
+  }
+};
+
 $('resign').onclick = () => {
   const go = async (ok) => {
     if (!ok) return;
@@ -214,15 +224,15 @@ $('resign').onclick = () => {
     }
   };
   try {
-    tg.showConfirm('Сдаться в этой партии?', go);
+    tg.showConfirm('Bu oʻyinda taslim boʻlasizmi?', go);
   } catch {
-    go(confirm('Сдаться в этой партии?')); // вне Telegram (проверка в браузере)
+    go(confirm('Bu oʻyinda taslim boʻlasizmi?')); // вне Telegram (проверка в браузере)
   }
 };
 
 (async () => {
-  if (!initData) return fail('Откройте игру из Telegram — по ссылке «Играть» в группе.');
-  if (!roomId) return fail('Комната не указана. Откройте ссылку «Играть» из группы.');
+  if (!initData) return fail('Oʻyinni Telegram orqali oching — guruhdagi «Oʻynash» havolasi bilan.');
+  if (!roomId) return fail('Xona koʻrsatilmagan. Guruhdagi «Oʻynash» havolasini oching.');
   try {
     render(await api('join'));
   } catch (e) {

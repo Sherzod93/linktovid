@@ -109,3 +109,17 @@ test('заголовки безопасности на странице, фай�
   assert.equal((await fetch(`${base}/..%2Fpackage.json`)).status, 404);
   assert.equal((await fetch(`${base}/%2e%2e/.env`)).status, 404);
 });
+
+test('Mini App: игра с ботом — бот отвечает сам', async () => {
+  const room = createRoom({ game: 'chess', chatId: -5 });
+  await call(room.id, 'join', 1);
+  assert.equal((await call(room.id, 'bot', 2)).status, 409, 'бота зовёт только тот, кто в комнате');
+  const r = await call(room.id, 'bot', 1);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.vsBot, true);
+  if (room.colors.w === 1) await call(room.id, 'move', 1, { from: 'e2', to: 'e4' });
+  // ждём ответа бота
+  for (let i = 0; i < 50 && room.colors[room.state.c.turn()] !== 1; i++) await new Promise((ok) => setTimeout(ok, 100));
+  assert.equal(room.colors[room.state.c.turn()], 1, 'снова ход человека');
+  assert.ok(room.state.c.history().length >= 1);
+});

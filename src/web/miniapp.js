@@ -23,10 +23,10 @@ export function startMiniApp(bot, { config, isOwner }) {
       : `https://t.me/${bot.botInfo.username}?startapp=${room.id}`;
 
   bot.command('play', async (ctx) => {
-    if (!isGroupChat(ctx)) return ctx.reply('Комнату игры создают в группе.');
+    if (!isGroupChat(ctx)) return ctx.reply('Oʻyin xonasi guruhda ochiladi. Shaxsiy chatda bot bilan oʻynash: /chess');
     const kb = new InlineKeyboard();
     for (const [key, title] of Object.entries(GAMES)) kb.text(title, `pl:${key}`);
-    await ctx.reply('Во что играем? Игра откроется в Telegram с нормальной доской.', { reply_markup: kb });
+    await ctx.reply('Nima oʻynaymiz? Oʻyin Telegram ichida toʻliq taxta bilan ochiladi.', { reply_markup: kb });
   });
 
   bot.callbackQuery(/^pl:(\w+)$/, async (ctx) => {
@@ -34,17 +34,17 @@ export function startMiniApp(bot, { config, isOwner }) {
     if (!GAMES[game] || !isGroupChat(ctx)) return ctx.answerCallbackQuery();
     const room = createRoom({ game, chatId: ctx.chat.id });
     room.msgId = ctx.callbackQuery.message.message_id;
-    const kb = new InlineKeyboard().url('▶️ Играть', link(room));
+    const kb = new InlineKeyboard().url('▶️ Oʻynash', link(room));
     room.onChange = (r, event) => {
       if (event !== 'start' && event !== 'end') return;
       const [w, b] = [r.names.get(r.colors.w), r.names.get(r.colors.b)];
       let text = `<b>${GAMES[r.game]}</b>\n⚪ ${esc(w)} — ⚫ ${esc(b)}\n`;
-      if (event === 'start') text += 'Партия идёт — смотреть можно по той же ссылке.';
-      else text += `🏁 ${esc(r.over.text)}` + (r.over.winner ? ` Победа: ${esc(r.names.get(r.colors[r.over.winner]))}.` : '');
+      if (event === 'start') text += 'Oʻyin ketyapti — shu havola orqali tomosha qilish mumkin.';
+      else text += `🏁 ${esc(r.over.text)}` + (r.over.winner ? ` Gʻolib: ${esc(r.names.get(r.colors[r.over.winner]))}.` : '');
       safe(ctx.api.editMessageText(r.chatId, r.msgId, text, { parse_mode: 'HTML', reply_markup: kb }));
     };
     await safe(ctx.editMessageText(
-      `<b>${GAMES[game]}</b>\nКомната открыта: первые двое, кто нажмёт «Играть», — игроки, остальные смотрят.`,
+      `<b>${GAMES[game]}</b>\nXona ochiq: «Oʻynash»ni birinchi bosgan ikki kishi oʻynaydi, qolganlar tomosha qiladi. Bitta oʻyinchi bot bilan ham oʻynashi mumkin.`,
       { parse_mode: 'HTML', reply_markup: kb },
     ));
     return ctx.answerCallbackQuery();
