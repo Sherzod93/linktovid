@@ -28,6 +28,8 @@ export async function safe(promise) {
   }
 }
 
-// Пустые клетки доски: Telegram не принимает кнопку без текста
-export const LIGHT = '　';
-export const DARK = '·';
+// Пустые клетки доски — эмодзи-квадраты: фон кнопки Telegram задать нельзя, а квадраты
+// крупные и дают шахматную раскраску. TARGET — клетка, куда можно сходить.
+export const LIGHT = '⬜';
+export const DARK = '⬛';
+export const TARGET = '🟩';

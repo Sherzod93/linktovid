@@ -2,8 +2,10 @@
 // за один ход шашку нельзя перепрыгнуть дважды, сбитые снимаются после хода,
 // шашка, дошедшая до последней горизонтали во время боя, продолжает бить уже дамкой.
 // Клетка i = r*8 + c, r = 0 — верх доски (там начинают чёрные), белые внизу.
-import { LIGHT, DARK } from './util.js';
-import { checkersBotMoves } from './ai.js';
+import { LIGHT, DARK, TARGET } from './util.js';
+import { checkersBotMoves, CHECKERS_LEVELS } from './ai.js';
+
+const DEFAULT_LEVEL = 2;
 
 const DIRS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 const PIECE = { w: '⚪', b: '⚫' };
@@ -118,16 +120,23 @@ export const checkers = {
   title: '⚪ Shashka',
   icons: { w: '⚪ Oqlar', b: '⚫ Qoralar' },
 
-  create: (b = initialBoard()) => ({ b, turn: 'w', sel: null, chain: null, captured: new Set(), targets: [], last: '' }),
+  /** Уровни силы бота — перед партией с ботом игрок выбирает один. */
+  levels: CHECKERS_LEVELS.map((l) => l.name),
+
+  /** create(уровень) или create(доска) — доску передают тесты. */
+  create(level = DEFAULT_LEVEL, b = initialBoard()) {
+    if (Array.isArray(level)) [b, level] = [level, DEFAULT_LEVEL];
+    return { b, turn: 'w', sel: null, chain: null, captured: new Set(), targets: [], last: '', level };
+  },
 
   turn: (s) => s.turn,
 
   cell(s, i) {
     if (!dark(i)) return LIGHT;
     const p = s.b[i];
-    const g = p ? (s.captured.has(i) ? '✖' : (p.k ? KING : PIECE)[p.c]) : null;
+    const g = p ? (s.captured.has(i) ? '❌' : (p.k ? KING : PIECE)[p.c]) : null;
     if (s.sel === i) return `[${g}]`;
-    if (s.targets.some((t) => t.to === i)) return '•';
+    if (s.targets.some((t) => t.to === i)) return TARGET;
     return g ?? DARK;
   },
 
@@ -157,7 +166,8 @@ export const checkers = {
 
   /** Ход бота за сторону, которая сейчас ходит: полный ход, включая серию взятий. */
   botMove(s) {
-    const seq = checkersBotMoves(checkers, s);
+    const lv = CHECKERS_LEVELS[s.level] ?? CHECKERS_LEVELS[DEFAULT_LEVEL];
+    const seq = checkersBotMoves(checkers, s, lv.depth, lv);
     if (!seq) return;
     s.sel = null;
     s.targets = [];

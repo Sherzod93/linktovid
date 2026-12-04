@@ -86,10 +86,10 @@ export function chessBotMove(fen, budgetMs = 1500) {
   return best;
 }
 
-// ---------- шашки: перебор полных ходов на 6 ходов вперёд ----------
+// ---------- шашки: перебор полных ходов с отсечением, глубина — по уровню ----------
 
 /** engine — объект checkers (tap/status), clone — копия состояния. */
-export function checkersBotMoves(engine, s, depth = 6) {
+export function checkersBotMoves(engine, s, depth = 6, { noise = 5, fallback = depth, budgetMs = Infinity } = {}) {
   const clone = (x) => ({ ...x, b: x.b.map((p) => p && { ...p }), captured: new Set(x.captured), targets: [...x.targets] });
 
   // все полные ходы: последовательность нажатий и позиция после хода
@@ -128,13 +128,14 @@ export function checkersBotMoves(engine, s, depth = 6) {
     return v;
   };
 
-  function search(st, d, alpha, beta) {
+  function search(st, d, alpha, beta, deadline) {
     const status = engine.status(st);
     if (status.over) return -100000 - d; // ходить некому или нечем — проигрыш стороны, которая ходит
     if (d === 0) return evaluate(st);
+    if (Date.now() > deadline) throw new Timeout();
     let best = -Infinity;
     for (const m of fullMoves(st)) {
-      const score = -search(m.state, d - 1, -beta, -alpha);
+      const score = -search(m.state, d - 1, -beta, -alpha, deadline);
       if (score > best) best = score;
       if (best > alpha) alpha = best;
       if (alpha >= beta) break;
@@ -142,17 +143,42 @@ export function checkersBotMoves(engine, s, depth = 6) {
     return best;
   }
 
-  let best = null;
-  let bestScore = -Infinity;
-  for (const m of fullMoves(s)) {
-    const score = -search(m.state, depth - 1, -Infinity, Infinity) + Math.random() * 5;
-    if (score > bestScore) {
-      bestScore = score;
-      best = m.seq;
+  const root = fullMoves(s);
+  const pick = (d, deadline) => {
+    let best = null;
+    let bestScore = -Infinity;
+    for (const m of root) {
+      const score = -search(m.state, d - 1, -Infinity, Infinity, deadline) + Math.random() * noise;
+      if (score > bestScore) {
+        bestScore = score;
+        best = m.seq;
+      }
+    }
+    return best;
+  };
+  // сначала гарантированный ход на fallback, затем — глубже, если успеваем
+  let best = pick(Math.min(depth, fallback), Infinity);
+  if (depth > fallback) {
+    try {
+      best = pick(depth, Date.now() + budgetMs) ?? best;
+    } catch (e) {
+      if (!(e instanceof Timeout)) throw e;
     }
   }
   return best; // нажатия: [откуда, куда, (куда дальше при серии взятий)…]
 }
+
+/**
+ * Уровни силы бота в шашках: глубина перебора (полных ходов) и «шум» в оценке —
+ * чем он больше, тем чаще бот выбирает не лучший ход. Usta думает до 1,5 с.
+ */
+export const CHECKERS_LEVELS = [
+  { name: 'Oson', depth: 1, noise: 150 },
+  { name: 'Oʻrtacha', depth: 3, noise: 30 },
+  { name: 'Qiyin', depth: 5, noise: 5 },
+  { name: 'Juda qiyin', depth: 7, noise: 2 },
+  { name: 'Usta', depth: 8, noise: 0, fallback: 7, budgetMs: 1500 },
+];
 
 // ---------- бура: простые правила ----------
 

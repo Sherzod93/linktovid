@@ -1,7 +1,7 @@
 // Шахматы: правила — chess.js, здесь только выбор фигуры и отрисовка. Тексты — узбекские.
 // Клетка i = r*8 + c, r = 0 — восьмая горизонталь (белые внизу).
 import { Chess } from 'chess.js';
-import { LIGHT, DARK } from './util.js';
+import { LIGHT, DARK, TARGET } from './util.js';
 import { stockfishMove, CHESS_LEVELS, DEFAULT_LEVEL } from './stockfish.js';
 
 const T = '︎'; // текстовый вид символа, а не эмодзи (особенно ♟)
@@ -35,7 +35,7 @@ export const chess = {
     const p = s.c.get(sq);
     const g = p ? GLYPH[p.color][p.type] + T : null;
     if (s.sel === sq) return `[${g}]`;
-    if (s.targets.some((m) => m.to === sq)) return g ? `×${g}` : '•';
+    if (s.targets.some((m) => m.to === sq)) return g ? `×${g}` : TARGET;
     return g ?? ((Math.floor(i / 8) + (i % 8)) % 2 ? DARK : LIGHT);
   },
 

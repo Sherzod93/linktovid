@@ -105,7 +105,7 @@ test('шахматы: чужую фигуру не выбрать, подсве�
   const s = chess.create();
   assert.match(chess.tap(s, sq('e7')).alert, /Oʻz donangizni/);
   chess.tap(s, sq('e2'));
-  assert.equal(chess.cell(s, sq('e4')), '•');
+  assert.equal(chess.cell(s, sq('e4')), '🟩');
   assert.ok(chess.cell(s, sq('e2')).startsWith('['));
 });
 
@@ -401,7 +401,7 @@ test('шахматы в личке: сначала уровень бота, по
   assert.match(last, new RegExp(`Navbat: ${human === 'w' ? '⚪' : '⚫'}`), 'после ответа бота снова ход человека');
 });
 
-test('шашки в группе: «Bot bilan» — бот играет, чужим кнопка не даётся', async () => {
+test('шашки в группе: «Bot bilan» → уровень → бот играет, чужим кнопки не даются', async () => {
   const f = fakeBot();
   registerDuel(f.bot, { cmd: 'checkers', prefix: 'ck', engine: checkers, isOwner: () => false });
   await f.cmd(1, '/checkers');
@@ -409,8 +409,14 @@ test('шашки в группе: «Bot bilan» — бот играет, чуж�
   await f.tap(2, `ck:${gid}:b`);
   assert.match(alertsFor(f.calls).at(-1), /chaqirgan odam/);
   await f.tap(1, `ck:${gid}:b`);
+  const ask = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload;
+  assert.match(ask.text, /bot kuchini tanlang/);
+  assert.equal(ask.reply_markup.inline_keyboard.flat().filter((b) => /:l\d$/.test(b.callback_data)).length, 5);
+  await f.tap(2, `ck:${gid}:l4`);
+  assert.match(alertsFor(f.calls).at(-1), /chaqirgan odam/);
+  await f.tap(1, `ck:${gid}:l4`);
   const text = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text;
-  assert.match(text, /🤖 Bot/);
+  assert.match(text, /🤖 Bot \(Usta\)/);
   assert.match(text, /Navbat: ⚪ Oqlar — U1|Navbat: ⚫ Qoralar — U1/, 'бот белыми уже сходил — очередь человека');
 });
 
@@ -449,4 +455,14 @@ test('Stockfish: на каждом уровне ход законный, на с
   }
   assert.deepEqual(await stockfishMove(fen, 4), { from: 'f3', to: 'f7', promotion: 'q' });
   assert.equal(await stockfishMove('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', 2), null, 'пат — ходов нет');
+});
+
+test('шашки: уровень хранится в партии, доска — чёрные и белые клетки', () => {
+  const s = checkers.create(4);
+  assert.equal(s.level, 4);
+  assert.equal(checkers.cell(s, sq('a8')), '⬜', 'светлая клетка');
+  assert.equal(checkers.cell(s, sq('b4')), '⬛', 'пустая тёмная клетка');
+  checkers.tap(s, sq('c3'));
+  assert.equal(checkers.cell(s, sq('d4')), '🟩', 'куда можно сходить');
+  assert.equal(checkers.create(board([['c3', 'w']])).level, 2, 'create(доска) — уровень по умолчанию');
 });
