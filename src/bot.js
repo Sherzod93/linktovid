@@ -5,6 +5,7 @@ import { startMiniApp } from './web/miniapp.js';
 import { parseMessageLink, parseChatId } from './tg-link.js';
 import { isRussian, translate } from './translate.js';
 import { askAi, AiError, splitMessage } from './ai.js';
+import { ChatHistory, refreshPolls } from './history.js';
 import { config, findLink, download, cleanup, cleanupAll } from './downloader.js';
 
 // видео на диске не храним: каждое удаляется сразу после отправки,
@@ -71,6 +72,16 @@ bot.use(async (ctx, next) => {
   }
   if (ctx.chat.type === 'private' && owners.has(ctx.from?.id)) return next();
   if (ctx.chat.type === 'private') return ctx.reply('Bu shaxsiy bot.');
+});
+
+// переписка группы за сегодня — для /ai (config.ai.chatHistory); пишется до всех обработчиков
+const history = new ChatHistory({ file: new URL('../data/history.json', import.meta.url), maxChars: config.ai?.historyMaxChars });
+await fs.mkdir(new URL('../data/', import.meta.url), { recursive: true });
+await history.load();
+bot.use((ctx, next) => {
+  const msg = ctx.message ?? ctx.editedMessage;
+  if (msg && isGroup(ctx) && config.ai?.chatHistory) history.record(msg);
+  return next();
 });
 
 const HELP =
@@ -196,10 +207,16 @@ async function answerAi(ctx, question, context = []) {
   aiLastAsk.set(uid, Date.now());
   await ctx.replyWithChatAction('typing').catch(() => {});
   try {
-    const { text: answer, model } = await askAi(question.slice(0, config.ai.maxQuestionChars), { apiKey: aiKey, ...config.ai, context });
-    console.log(`${new Date().toISOString()} ИИ ${ctx.chat.id} от ${uid} (${model}): вопрос ${question.length} зн., ответ ${answer.length} зн.`);
+    let chatLog = '';
+    if (isGroup(ctx) && config.ai.chatHistory) {
+      await refreshPolls(ctx.api, history, ctx.chat.id, config.ai.pollPeekChatId ?? config.ownerIds[0]);
+      chatLog = history.todayText(ctx.chat.id);
+    }
+    const { text: answer, model } = await askAi(question.slice(0, config.ai.maxQuestionChars), { apiKey: aiKey, ...config.ai, context, chatLog });
+    console.log(`${new Date().toISOString()} ИИ ${ctx.chat.id} от ${uid} (${model}): вопрос ${question.length} зн., переписка ${chatLog.length} зн., ответ ${answer.length} зн.`);
     let sent;
     for (const part of splitMessage(answer)) sent = await ctx.reply(part, replyTo);
+    if (isGroup(ctx) && config.ai.chatHistory) history.recordBot(ctx.chat.id, sent, answer);
     aiAnswers.set(`${ctx.chat.id}:${sent.message_id}`, { question, answer });
     if (aiAnswers.size > 1000) aiAnswers.delete(aiAnswers.keys().next().value);
   } catch (e) {

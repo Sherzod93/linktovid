@@ -16,7 +16,10 @@
     "cooldownSec": 30,
     "maxQuestionChars": 4000,
     "maxOutputTokens": 1024,
-    "timeoutSec": 25
+    "timeoutSec": 25,
+    "chatHistory": true,
+    "historyMaxChars": 40000,
+    "pollPeekChatId": null
   },
   "web": {
     "host": "127.0.0.1",

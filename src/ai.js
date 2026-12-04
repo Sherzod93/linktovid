@@ -39,7 +39,17 @@ export async function askAi(question, { models, model, ...opts }) {
   throw last;
 }
 
-async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeoutSec = 60, context = [] }) {
+// переписка группы за сегодня — к системной подсказке, чтобы модель отвечала по ней
+const withChatLog = (chatLog) =>
+  chatLog
+    ? `${SYSTEM}\n\nQuyida shu guruhning bugungi yozishmasi (Toshkent vaqti bilan) va soʻrovnomalar natijalari. ` +
+      'Savol guruhdagi gaplar, kelishuvlar yoki soʻrovnoma haqida boʻlsa — faqat shu yozishmaga tayanib javob ber: ' +
+      'kim nima degan, nimaga kelishilgan, soʻrovnomada qaysi variant nechta ovoz olgan va natija qanday. ' +
+      'Yozishmada javob boʻlmasa — shuni ayt. Boshqa savollarga oʻz bilimingdan javob ber.\n\n' +
+      `--- BUGUNGI YOZISHMA ---\n${chatLog}\n--- YOZISHMA OXIRI ---`
+    : SYSTEM;
+
+async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeoutSec = 60, context = [], chatLog = '' }) {
   const contents = [...context, { role: 'user', text: question }].map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
   let res;
   try {
@@ -47,7 +57,7 @@ async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeo
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM }] },
+        systemInstruction: { parts: [{ text: withChatLog(chatLog) }] },
         contents,
         generationConfig: { maxOutputTokens },
       }),

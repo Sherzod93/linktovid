@@ -1,0 +1,66 @@
+// Переписка группы за сегодня для /ai: что пишется, как выглядит для модели, итоги опросов (без сети).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ChatHistory, refreshPolls } from '../src/history.js';
+
+const now = Math.floor(Date.now() / 1000);
+const chat = { id: -100123 };
+const ali = { id: 1, first_name: 'Ali', last_name: 'Valiyev' };
+const vali = { id: 2, first_name: 'Vali' };
+const poll = (votes) => ({
+  question: 'Kechqurun restoranga boramizmi?',
+  options: [{ text: 'Ha', voter_count: votes[0] }, { text: 'Yoʻq', voter_count: votes[1] }],
+  total_voter_count: votes[0] + votes[1],
+  is_closed: false,
+  is_anonymous: false,
+});
+
+test('сообщения, ответы, медиа и опрос — строками со временем и автором; команды не пишутся', () => {
+  const h = new ChatHistory();
+  h.record({ message_id: 1, date: now, chat, from: ali, text: 'Bugun «Afsona» restoraniga boramizmi?' });
+  h.record({ message_id: 2, date: now, chat, from: vali, text: 'Men roziman', reply_to_message: { from: ali } });
+  h.record({ message_id: 3, date: now, chat, from: vali, text: '/ai salom' });
+  h.record({ message_id: 4, date: now, chat, from: ali, photo: [{}], caption: 'menyu' });
+  h.record({ message_id: 5, date: now, chat, from: ali, poll: poll([0, 0]) });
+  const text = h.todayText(chat.id);
+  assert.match(text, /^\[\d\d:\d\d\] Ali Valiyev: Bugun «Afsona»/);
+  assert.match(text, /Vali → Ali Valiyev ga javob: Men roziman/);
+  assert.match(text, /\[foto\] menyu/);
+  assert.match(text, /SOʻROVNOMA\] «Kechqurun restoranga boramizmi\?»: Ha — 0 ovoz; Yoʻq — 0 ovoz/);
+  assert.doesNotMatch(text, /\/ai/);
+});
+
+test('исправленное сообщение заменяет прежнее; вчерашнее не попадает', () => {
+  const h = new ChatHistory();
+  h.record({ message_id: 1, date: now, chat, from: ali, text: 'soat 7 da' });
+  h.record({ message_id: 1, date: now, chat, from: ali, text: 'soat 8 da' });
+  h.record({ message_id: 2, date: now - 2 * 86400, chat, from: ali, text: 'eski gap' });
+  assert.equal(h.todayText(chat.id).split('\n').length, 1);
+  assert.match(h.todayText(chat.id), /soat 8 da/);
+  assert.equal(h.todayText(-1), '');
+});
+
+test('длинная переписка — последние сообщения, начало отрезано с пометкой', () => {
+  const h = new ChatHistory({ maxChars: 300 });
+  for (let i = 1; i <= 50; i++) h.record({ message_id: i, date: now, chat, from: ali, text: `xabar ${i}` });
+  const text = h.todayText(chat.id);
+  assert.ok(text.length < 400);
+  assert.match(text, /qisqartirildi/);
+  assert.match(text, /xabar 50$/);
+});
+
+test('итоги опроса берутся у пересланной копии, копия удаляется', async () => {
+  const h = new ChatHistory();
+  h.record({ message_id: 7, date: now, chat, from: ali, poll: poll([0, 0]) });
+  const calls = [];
+  const api = {
+    forwardMessage: async (to, from, id, opts) => {
+      calls.push(['fwd', to, from, id, opts.disable_notification]);
+      return { message_id: 99, poll: poll([5, 2]) };
+    },
+    deleteMessage: async (to, id) => calls.push(['del', to, id]),
+  };
+  await refreshPolls(api, h, chat.id, 555);
+  assert.deepEqual(calls, [['fwd', 555, chat.id, 7, true], ['del', 555, 99]]);
+  assert.match(h.todayText(chat.id), /Ha — 5 ovoz; Yoʻq — 2 ovoz; jami 7 kishi/);
+});
