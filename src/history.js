@@ -78,7 +78,7 @@ export class ChatHistory {
   prune() {
     const d = today();
     for (const [id, list] of Object.entries(this.chats)) {
-      const keep = list.filter((m) => dayOf(m.date) === d);
+      const keep = list.filter((m) => dayOf(m.date) === d && (m.poll || !m.text || rowsOf(m.text) <= this.maxRows));
       if (keep.length) this.chats[id] = keep;
       else delete this.chats[id];
     }
