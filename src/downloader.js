@@ -51,9 +51,15 @@ export async function download({ url, source }) {
     restrictFilenames: true,
     printJson: true,
   };
-  if (source === 'youtube') opts.noPlaylist = true;
-  if (source === 'instagram' && config.instagramCookiesFile) {
-    opts.cookies = path.resolve(root, config.instagramCookiesFile);
+  if (source === 'youtube') {
+    opts.noPlaylist = true;
+    // YouTube требует выполнять свой JS; deno не ставим — даём тот же node, что крутит бота
+    opts.jsRuntimes = `node:${process.execPath}`;
+  }
+  const cookiesFile = config.cookiesFiles?.[source];
+  // файл cookies необязателен: нет файла — качаем без входа
+  if (cookiesFile && (await exists(path.resolve(root, cookiesFile)))) {
+    opts.cookies = path.resolve(root, cookiesFile);
   }
 
   let title = '';
@@ -87,6 +93,8 @@ export async function cleanupAll() {
   await cleanup(path.join(root, config.tempDir));
 }
 
+const exists = (p) => fs.access(p).then(() => true, () => false);
+
 export async function cleanup(dir) {
   await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
 }
@@ -94,7 +102,7 @@ export async function cleanup(dir) {
 function humanError(err) {
   const text = `${err?.stderr ?? ''} ${err?.message ?? ''}`;
   if (/timed out|ETIMEDOUT|killed/i.test(text)) return 'Слишком долго качается — превышено время ожидания.';
-  if (/Sign in to confirm|age-restricted/i.test(text)) return 'YouTube требует вход (возрастное ограничение или проверка на бота).';
+  if (/Sign in to confirm|age-restricted/i.test(text)) return 'YouTube требует вход (проверка на бота или возрастное ограничение): нужен файл cookies YouTube (см. README).';
   if (/\[Instagram\].*(login|cookies|rate-limit|private|empty media)/i.test(text)) return 'Instagram не отдал видео: пост закрытый/удалён или нужен файл cookies (см. README).';
   if (/unavailable|not available|removed|404/i.test(text)) return 'Видео недоступно или удалено.';
   if (/Unsupported URL/i.test(text)) return 'Эта ссылка не поддерживается.';

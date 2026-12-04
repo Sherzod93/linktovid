@@ -25,17 +25,22 @@
 | `maxHeight` | Максимальное качество (720 → 720p), чтобы влезать в лимит. |
 | `downloadTimeoutSec` | Сколько ждать загрузку. |
 | `tempDir` | Временная папка, чистится после каждой отправки. |
-| `instagramCookiesFile` | Путь к `cookies.txt` для Instagram (см. ниже), иначе `null`. |
+| `cookiesFiles` | Файлы cookies для YouTube и Instagram (см. ниже). Нет файла — качаем без входа. |
 | `allowedUserIds` | Список Telegram ID, кому можно пользоваться. Пусто — всем. |
 
-## Instagram и cookies
+## Cookies YouTube и Instagram
 
-Instagram часто не отдаёт видео без входа («empty media response»). Тогда:
+С серверных IP YouTube отвечает «Sign in to confirm you're not a bot», а Instagram — «empty
+media response»: без входа в аккаунт видео не отдают. Тогда:
 
-1. Войдите в Instagram в браузере (лучше отдельным, не основным аккаунтом).
-2. Расширением вроде «Get cookies.txt LOCALLY» сохраните cookies `instagram.com` в
-   `cookies-instagram.txt` в корне проекта (в git не попадает).
-3. В `config.json`: `"instagramCookiesFile": "cookies-instagram.txt"`.
+1. Войдите в браузере в YouTube (Google) или Instagram — **отдельным, не основным аккаунтом**:
+   при частых загрузках его могут ограничить.
+2. Расширением вроде «Get cookies.txt LOCALLY» сохраните cookies сайта в формате Netscape:
+   `youtube.com` → `cookies-youtube.txt`, `instagram.com` → `cookies-instagram.txt`.
+   Для YouTube cookies лучше выгружать из приватного окна и сразу закрыть его — иначе
+   браузер обновит сессию и выгруженные cookies перестанут действовать.
+3. Положите файлы рядом с `package.json` (в git они не попадают) и перезапустите бота.
+   Cookies — это доступ к аккаунту: храните их как пароль.
 
 ## Ограничения
 

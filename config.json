@@ -3,6 +3,9 @@
   "maxHeight": 720,
   "downloadTimeoutSec": 300,
   "tempDir": "tmp",
-  "instagramCookiesFile": null,
+  "cookiesFiles": {
+    "youtube": "cookies-youtube.txt",
+    "instagram": "cookies-instagram.txt"
+  },
   "allowedUserIds": []
 }

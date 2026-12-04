@@ -31,5 +31,5 @@
 - Обновить код с GitHub: `git pull && npm ci --omit=dev && pm2 restart linktovid`
 - YouTube перестал отдавать видео — обновить `yt-dlp`:
   `node_modules/youtube-dl-exec/bin/yt-dlp -U && pm2 restart linktovid`
-- Instagram просит вход — положить `cookies-instagram.txt` рядом с `package.json` и прописать
-  его в `config.json` (см. README), затем `pm2 restart linktovid`.
+- YouTube или Instagram просят вход — положить `cookies-youtube.txt` / `cookies-instagram.txt`
+  рядом с `package.json` (см. README), `chmod 600 cookies-*.txt`, затем `pm2 restart linktovid`.
