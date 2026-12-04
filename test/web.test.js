@@ -319,29 +319,31 @@ test('мафия в чате с ботом: 3 бота, человек выше�
   assert.ok(['citizen', 'hunter'].includes(end.body.status.winner));
 });
 
-test('мафия: «+30 soniya» продлевает фазу, каждый голосующий — один раз за фазу', async () => {
+test('мафия: «+30 soniya» — любой участник, сколько угодно раз; зритель — нет', async () => {
+  members.add(4);
   const room = createRoom({ game: 'mafia', chatId: -5 });
   for (const id of [1, 2, 3, 99]) await call(room.id, 'join', id);
   await call(room.id, 'start', 1);
+  await call(room.id, 'join', 4); // пришёл после начала — зритель
   const s = getRoom(room.id).state;
   const hunter = [1, 2, 3, 99].find((id) => s.roles[id] === 'hunter');
   const citizen = [1, 2, 3, 99].find((id) => id !== hunter);
   const before = s.deadline;
 
-  assert.equal((await call(room.id, 'move', citizen, { extend: true })).status, 409, 'ночью мирный не продлевает');
-  const v = await call(room.id, 'move', hunter, { extend: true });
-  assert.equal(v.status, 200);
-  assert.equal(s.deadline, before + 30_000);
-  assert.ok(v.body.left > 55, 'осталось почти минута');
-  assert.equal(v.body.canExtend, false);
-  assert.equal((await call(room.id, 'move', hunter, { extend: true })).status, 409, 'второй раз — нет');
+  // ночью продлевает и мирный, и охотник, и не по одному разу
+  for (const id of [citizen, citizen, hunter, hunter]) assert.equal((await call(room.id, 'move', id, { extend: true })).status, 200);
+  assert.equal(s.deadline, before + 4 * 30_000);
   assert.equal(getRoom(room.id).timerAt, s.deadline, 'таймер фазы переставлен');
+  const v = (await call(room.id, 'join', citizen)).body;
+  assert.ok(v.left > 140, 'осталось больше двух минут');
+  assert.equal(v.canExtend, true, 'кнопка остаётся');
+  assert.ok(!s.log.some((l) => l.includes('uzaytirdi')), 'ночью продление не выдаёт, кто не спит');
+  assert.equal((await call(room.id, 'move', 4, { extend: true })).status, 409, 'зритель не продлевает');
 
-  // днём продлить может каждый живой, снова по разу
+  // днём продлить может и выбывший; продление видно в журнале
   await call(room.id, 'move', hunter, { target: citizen });
-  const day = (await call(room.id, 'join', 1)).body;
-  assert.equal(day.stage, 'day');
-  const alive = [1, 2, 3, 99].filter((id) => s.alive.has(id));
-  for (const id of alive) assert.equal((await call(room.id, 'move', id, { extend: true })).status, 200);
+  assert.equal(s.phase, 'day');
+  assert.equal((await call(room.id, 'move', citizen, { extend: true })).status, 200, 'убитый тоже может');
   assert.ok(s.log.at(-1).includes('uzaytirdi'));
+  members.delete(4);
 });
