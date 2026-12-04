@@ -42,16 +42,17 @@ bot.on('message:text', async (ctx) => {
   let result;
   try {
     result = await download(link);
-    const caption = result.title ? result.title.slice(0, 1000) : undefined;
+    const me = ctx.me.username;
+    const caption = `Video by <a href="https://t.me/${me}">@${me}</a>`;
     let sent = 0;
     for (const f of result.files) {
       if (f.sizeMb > config.maxFileMb) continue;
       const file = new InputFile(f.path);
-      const cap = sent === 0 ? caption : undefined;
+      const extra = sent === 0 ? { caption, parse_mode: 'HTML' } : {};
       if (f.kind === 'video') {
-        await ctx.replyWithVideo(file, { caption: cap, supports_streaming: true });
+        await ctx.replyWithVideo(file, { ...extra, supports_streaming: true });
       } else {
-        await ctx.replyWithPhoto(file, { caption: cap });
+        await ctx.replyWithPhoto(file, extra);
       }
       sent++;
     }
