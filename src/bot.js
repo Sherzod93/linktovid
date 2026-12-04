@@ -1,6 +1,10 @@
 import 'dotenv/config';
 import { Bot, InputFile, GrammyError } from 'grammy';
-import { config, findLink, download, cleanup } from './downloader.js';
+import { config, findLink, download, cleanup, cleanupAll } from './downloader.js';
+
+// видео на диске не храним: каждое удаляется сразу после отправки,
+// а остатки от аварийного завершения — при старте
+await cleanupAll();
 
 const token = process.env.BOT_TOKEN;
 if (!token) {

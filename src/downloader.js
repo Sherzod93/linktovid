@@ -82,6 +82,11 @@ export async function download({ url, source }) {
   return { dir, title, files };
 }
 
+/** Удаляет всё из временной папки — при старте, если прошлый запуск упал посреди загрузки. */
+export async function cleanupAll() {
+  await cleanup(path.join(root, config.tempDir));
+}
+
 export async function cleanup(dir) {
   await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
 }
