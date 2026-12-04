@@ -89,7 +89,7 @@ const HELP =
   '/stopbura — burani toʻxtatish\n' +
   '/mafia — mafiya: ovchilar tinch aholiga qarshi (faqat guruhda)\n' +
   '/stopmafia — mafiyani toʻxtatish\n' +
-  '/play — Telegram oynasida oʻyin (Mini App, guruhda)';
+  '/play — Telegram oynasida shaxmat (Mini App): guruhda — ikki kishi, shaxsiy chatda — bot bilan';
 
 bot.command(['start', 'help'], (ctx) => ctx.reply(HELP));
 
@@ -177,6 +177,7 @@ await bot.api.setMyCommands([
   { command: 'checkers', description: 'Shashka bot bilan' },
   { command: 'bura', description: 'Bura botlar bilan' },
   { command: 'stopbura', description: 'Burani toʻxtatish' },
+  { command: 'play', description: 'Shaxmat Telegram oynasida (Mini App)' },
   { command: 'help', description: 'Bot nima qila oladi' },
 ]);
 await bot.api.setMyCommands(

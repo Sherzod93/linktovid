@@ -125,3 +125,19 @@ test('Mini App: игра с ботом — бот отвечает сам', asyn
   assert.equal(room.colors[room.state.c.turn()], 1, 'снова ход человека');
   assert.ok(room.state.c.history().length >= 1);
 });
+
+test('Mini App из чата с ботом: уровни, партия с ботом только для владельца', async () => {
+  const lv = await (await fetch(`${base}/api/levels`)).json();
+  assert.equal(lv.levels.length, 5);
+  const solo = (id, body) =>
+    fetch(`${base}/api/solo`, { method: 'POST', headers: { Authorization: `tma ${init(id)}` }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json() }));
+  assert.equal((await fetch(`${base}/api/solo`, { method: 'POST', body: '{}' })).status, 401, 'без подписи');
+  assert.equal((await solo(1, { level: 0 })).status, 403, 'не владелец');
+  assert.equal((await solo(99, { level: 7 })).status, 409, 'нет такого уровня');
+  const r = await solo(99, { level: 0 });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.vsBot, true);
+  assert.ok(r.body.id);
+  assert.equal((await call(r.body.id, 'join', 99)).status, 200, 'дальше — обычная комната');
+  assert.equal((await call(r.body.id, 'join', 1)).status, 403, 'чужому в личную партию нельзя');
+});

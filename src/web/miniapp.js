@@ -23,7 +23,11 @@ export function startMiniApp(bot, { config, isOwner }) {
       : `https://t.me/${bot.botInfo.username}?startapp=${room.id}`;
 
   bot.command('play', async (ctx) => {
-    if (!isGroupChat(ctx)) return ctx.reply('Oʻyin xonasi guruhda ochiladi. Shaxsiy chatda bot bilan oʻynash: /chess');
+    if (!isGroupChat(ctx)) {
+      // в чате с ботом — Mini App сразу с партией против бота (кнопка web_app работает только в личке)
+      const kb = new InlineKeyboard().webApp('♟ Shaxmat — bot bilan', web.url);
+      return ctx.reply('Shaxmatni Telegram oynasida bot bilan oʻynang:', { reply_markup: kb });
+    }
     const kb = new InlineKeyboard();
     for (const [key, title] of Object.entries(GAMES)) kb.text(title, `pl:${key}`);
     await ctx.reply('Nima oʻynaymiz? Oʻyin Telegram ichida toʻliq taxta bilan ochiladi.', { reply_markup: kb });

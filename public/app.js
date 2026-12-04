@@ -1,12 +1,15 @@
 // Mini App: шахматы. Сервер — источник правды: присылает позицию и список ваших ходов,
 // страница только рисует доску и отправляет выбранный ход.
+// Открыт по ссылке из группы — комната группы; открыт из чата с ботом (без комнаты) —
+// меню уровней и партия с ботом.
 const tg = window.Telegram?.WebApp;
 tg?.ready();
 tg?.expand();
 
 const $ = (id) => document.getElementById(id);
 const initData = tg?.initData ?? '';
-const roomId = tg?.initDataUnsafe?.start_param ?? '';
+let roomId = tg?.initDataUnsafe?.start_param ?? '';
+const solo = !roomId;
 const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
 const T = '︎';
 
@@ -26,8 +29,8 @@ function fail(text) {
   $('status').className = 'status alert';
 }
 
-async function api(action, body) {
-  const res = await fetch(`/api/room/${roomId}/${action}`, {
+async function api(action, body, path = `/api/room/${roomId}/${action}`) {
+  const res = await fetch(path, {
     method: 'POST',
     headers: { Authorization: `tma ${initData}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(body ?? {}),
@@ -94,7 +97,9 @@ function render(v) {
 
   if (v.phase === 'waiting') {
     status.className = 'status';
-    status.textContent = v.waiting.length < 2 ? 'Ikkinchi oʻyinchi kutilyapti — u ham shu havolani ochsin. Yoki bot bilan oʻynang.' : 'Boshlayapmiz…';
+    status.textContent = v.menu
+      ? 'Bot bilan oʻyin.'
+      : v.waiting.length < 2 ? 'Ikkinchi oʻyinchi kutilyapti — u ham shu havolani ochsin. Yoki bot bilan oʻynang.' : 'Boshlayapmiz…';
     for (const name of v.waiting) players.append(playerRow(null, name, false, false));
     $('board').innerHTML = '';
     $('moves').textContent = '';
@@ -105,6 +110,7 @@ function render(v) {
   }
   $('vsbot').hidden = true;
   $('levels').hidden = true;
+  $('again').hidden = !(solo && v.phase === 'over');
 
   const meColor = v.you.color;
   for (const c of meColor === 'b' ? ['w', 'b'] : ['b', 'w']) {
@@ -210,6 +216,8 @@ async function tap(sq) {
 
 // игра с ботом: сначала выбор силы бота
 let picking = false;
+$('again').onclick = () => location.reload(); // снова меню уровней
+
 $('vsbot').onclick = () => {
   picking = true;
   render(view);
@@ -229,6 +237,14 @@ function drawLevels(v) {
     b.onclick = async () => {
       try {
         picking = false;
+        if (v.menu) {
+          // партия с ботом из чата с ботом: комнату заводит сервер
+          const started = await api('solo', { level }, '/api/solo');
+          roomId = started.id;
+          render(started);
+          listen();
+          return;
+        }
         render(await api('bot', { level }));
       } catch (e) {
         toast(e.message);
@@ -236,6 +252,7 @@ function drawLevels(v) {
     };
     box.append(b);
   });
+  if (v.menu) return; // в меню отменять нечего
   const cancel = document.createElement('button');
   cancel.className = 'danger';
   cancel.textContent = 'Bekor qilish';
@@ -263,8 +280,14 @@ $('resign').onclick = () => {
 };
 
 (async () => {
-  if (!initData) return fail('Oʻyinni Telegram orqali oching — guruhdagi «Oʻynash» havolasi bilan.');
-  if (!roomId) return fail('Xona koʻrsatilmagan. Guruhdagi «Oʻynash» havolasini oching.');
+  if (!initData) return fail('Oʻyinni Telegram orqali oching.');
+  if (!roomId) {
+    // открыт из чата с ботом — сначала выбор силы бота
+    const info = await fetch('/api/levels').then((r) => r.json()).catch(() => null);
+    if (!info) return fail('Server javob bermadi.');
+    picking = true;
+    return render({ menu: true, phase: 'waiting', title: info.title, waiting: [], you: { player: true }, levels: info.levels });
+  }
   try {
     render(await api('join'));
   } catch (e) {
