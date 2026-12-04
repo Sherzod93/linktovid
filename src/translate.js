@@ -40,8 +40,8 @@ export function parseGoogleReply(data) {
   return text ? { text, lang: typeof data[2] === 'string' ? data[2] : null } : null;
 }
 
-// Перевод, только если Google узнал в тексте язык from; иначе null. Узбекский кириллицей
-// Google определяет как uz, ky, tg и т. п. — но не ru, так что он сюда не проходит.
+// Перевод с определением языка: { text, lang }. Узбекский кириллицей Google определяет как
+// uz, ky, tg и т. п. — но не ru: вызывающий сверяет lang с from и такой перевод не отправляет.
 export async function translate(text, { from = 'ru', to = 'uz', timeoutMs = 10_000 } = {}) {
   const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${to}&dt=t`;
   const res = await fetch(url, {
@@ -53,5 +53,5 @@ export async function translate(text, { from = 'ru', to = 'uz', timeoutMs = 10_0
   if (!res.ok) throw new Error(`Google Translate: HTTP ${res.status}`);
   const out = parseGoogleReply(await res.json());
   if (!out) throw new Error('Google Translate: пустой ответ');
-  return out.lang === from ? out.text : null;
+  return out;
 }

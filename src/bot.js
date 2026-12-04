@@ -163,13 +163,22 @@ startMiniApp(bot, { config, isOwner });
 // Переводится и текст, и подпись к фото или видео: посты из каналов часто пересылают с картинкой.
 const translateReply = async (ctx) => {
   const text = ctx.message.text ?? ctx.message.caption ?? '';
-  if (!config.translate || ctx.from?.is_bot || text.startsWith('/') || !isRussian(text)) return;
+  // в лог — решение по каждому сообщению с кириллицей (без самого текста), чтобы было видно,
+  // почему перевод не пришёл
+  const log = (what) =>
+    /[А-Яа-яЁё]/.test(text) &&
+    console.log(`${new Date().toISOString()} перевод ${ctx.chat.id}/${ctx.message.message_id} (${text.length} зн.${ctx.message.forward_origin ? ', переслано' : ''}${ctx.message.caption ? ', подпись' : ''}): ${what}`);
+  if (!config.translate) return log('выключен в config.json');
+  if (ctx.from?.is_bot) return log('пишет бот');
+  if (text.startsWith('/')) return log('команда');
+  if (!isRussian(text)) return log('не русский по буквам и словам');
   try {
     const out = await translate(text, config.translate);
-    if (!out) return; // Google не узнал русский — например, узбекский кириллицей
-    await ctx.reply(`🇺🇿 ${out}`.slice(0, 4096), {
+    if (out.lang !== config.translate.from) return log(`Google видит язык ${out.lang} — не переводим`);
+    await ctx.reply(`🇺🇿 ${out.text}`.slice(0, 4096), {
       reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true },
     });
+    log('отправлен');
   } catch (e) {
     console.error(new Date().toISOString(), 'перевод:', e.message);
   }
