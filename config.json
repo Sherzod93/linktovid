@@ -1,0 +1,8 @@
+{
+  "maxFileMb": 50,
+  "maxHeight": 720,
+  "downloadTimeoutSec": 300,
+  "tempDir": "tmp",
+  "instagramCookiesFile": null,
+  "allowedUserIds": []
+}

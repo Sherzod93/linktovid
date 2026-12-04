@@ -1,0 +1,20 @@
+{
+  "name": "linktovid",
+  "version": "1.0.0",
+  "description": "Telegram-бот: ссылка Instagram или YouTube → видеофайл",
+  "type": "module",
+  "main": "src/bot.js",
+  "scripts": {
+    "start": "node src/bot.js",
+    "check": "node src/check.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "ffmpeg-static": "^5.2.0",
+    "grammy": "^1.35.0",
+    "youtube-dl-exec": "^3.0.20"
+  }
+}

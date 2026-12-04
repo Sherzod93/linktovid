@@ -1,0 +1,76 @@
+import 'dotenv/config';
+import { Bot, InputFile, GrammyError } from 'grammy';
+import { config, findLink, download, cleanup } from './downloader.js';
+
+const token = process.env.BOT_TOKEN;
+if (!token) {
+  console.error('Нет BOT_TOKEN: скопируйте .env.example в .env и вставьте токен от @BotFather.');
+  process.exit(1);
+}
+
+const bot = new Bot(token);
+const busy = new Set(); // одна загрузка на пользователя одновременно
+
+bot.use(async (ctx, next) => {
+  const allowed = config.allowedUserIds;
+  if (allowed.length && !allowed.includes(ctx.from?.id)) {
+    return ctx.reply('Бот закрытый. Ваш ID: ' + ctx.from?.id);
+  }
+  return next();
+});
+
+const HELP =
+  'Пришлите ссылку на видео — верну файл.\n\n' +
+  'Поддерживается:\n' +
+  '• YouTube — видео, Shorts\n' +
+  '• Instagram — Reels, посты (в т.ч. карусели)\n\n' +
+  `Лимит Telegram для ботов — ${config.maxFileMb} МБ на файл, качество до ${config.maxHeight}p.`;
+
+bot.command(['start', 'help'], (ctx) => ctx.reply(HELP));
+
+bot.on('message:text', async (ctx) => {
+  const link = findLink(ctx.message.text);
+  if (!link) return ctx.reply('Не вижу ссылки на YouTube или Instagram. /help');
+
+  const uid = ctx.from.id;
+  if (busy.has(uid)) return ctx.reply('Подождите, предыдущее видео ещё качается.');
+  busy.add(uid);
+
+  const status = await ctx.reply('⏳ Скачиваю…', { reply_parameters: { message_id: ctx.message.message_id } });
+  await ctx.replyWithChatAction('upload_video').catch(() => {});
+
+  let result;
+  try {
+    result = await download(link);
+    const caption = result.title ? result.title.slice(0, 1000) : undefined;
+    let sent = 0;
+    for (const f of result.files) {
+      if (f.sizeMb > config.maxFileMb) continue;
+      const file = new InputFile(f.path);
+      const cap = sent === 0 ? caption : undefined;
+      if (f.kind === 'video') {
+        await ctx.replyWithVideo(file, { caption: cap, supports_streaming: true });
+      } else {
+        await ctx.replyWithPhoto(file, { caption: cap });
+      }
+      sent++;
+    }
+    if (!sent) throw new Error(`Файл больше ${config.maxFileMb} МБ — Telegram не даст его отправить.`);
+    await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
+  } catch (err) {
+    const msg = err instanceof GrammyError ? `Telegram отказал: ${err.description}` : err.message;
+    console.error(new Date().toISOString(), link.url, msg);
+    await ctx.api.editMessageText(ctx.chat.id, status.message_id, '❌ ' + msg).catch(() => ctx.reply('❌ ' + msg));
+  } finally {
+    busy.delete(uid);
+    if (result) await cleanup(result.dir);
+  }
+});
+
+bot.catch((err) => console.error('Ошибка бота:', err.error));
+
+await bot.api.setMyCommands([{ command: 'help', description: 'Что умеет бот' }]);
+console.log('Бот запущен. Ctrl+C — остановить.');
+bot.start({ drop_pending_updates: true });
+
+for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => bot.stop());
