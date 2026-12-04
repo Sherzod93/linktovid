@@ -462,7 +462,7 @@ function renderMafia(v) {
     row.append(el('span', 'nm', (s.alive ? '' : '💀 ') + s.name + (s.id === v.you.id ? ' (siz)' : '')));
     if (s.role) row.append(el('span', 'rl', s.role));
     if (s.votes) row.append(el('span', 'vt', `🗳 ${s.votes}`));
-    // кто голосовал: днём — всем, ночью — только охотникам (сервер другим не присылает)
+    // кто голосовал: днём — всем, ночью — охотникам и выбывшим (сервер другим не присылает)
     if (s.by.length) row.append(el('span', 'by', `${night ? '🔫' : '←'} ${s.by.join(', ')}`));
     if (can) row.onclick = () => vote(s.id);
     list.append(row);

@@ -353,7 +353,7 @@ test('мафия: «+30 soniya» — любой в комнате (и зрите
   members.delete(4);
 });
 
-test('мафия: ночью охотники видят, кто из них кого выбрал; мирным голоса не приходят', async () => {
+test('мафия: ночью охотники и выбывшие видят, кто из охотников кого выбрал; живым мирным — нет', async () => {
   const ids = [1, 2, 3, 4, 5, 6, 7, 99];
   for (const id of [4, 5, 6, 7]) members.add(id);
   const room = createRoom({ game: 'mafia', chatId: -5 });
@@ -371,5 +371,16 @@ test('мафия: ночью охотники видят, кто из них к�
   const cv = (await call(room.id, 'join', citizens[1])).body;
   assert.ok(cv.seats.every((x) => x.by.length === 0 && x.votes === 0), 'мирный ночью не видит голосов');
   assert.deepEqual(cv.votes, []);
+
+  // ночь кончилась — убит citizens[0]; днём никого не изгнали; следующей ночью убитый видит выбор охотников
+  await call(room.id, 'move', h2, { target: citizens[0] });
+  assert.equal(s.phase, 'day');
+  for (const id of ids.filter((x) => s.alive.has(x))) await call(room.id, 'move', id, { target: 0 });
+  assert.equal(s.phase, 'night');
+  await call(room.id, 'move', h1, { target: citizens[1] });
+  const dv = (await call(room.id, 'join', citizens[0])).body;
+  assert.deepEqual(dv.seats.find((x) => x.id === citizens[1]).by, [`U${h1}`], 'выбывший видит ночной выбор');
+  const lv = (await call(room.id, 'join', citizens[2])).body;
+  assert.ok(lv.seats.every((x) => x.by.length === 0), 'живой мирный — по-прежнему нет');
   for (const id of [4, 5, 6, 7]) members.delete(id);
 });

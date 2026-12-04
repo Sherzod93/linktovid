@@ -245,8 +245,9 @@ const mafiaRoom = {
     const myRole = s.roles[uid] ?? null;
     const iAmHunter = myRole === 'hunter';
     const night = s.phase === 'night';
-    // чьи голоса видны: днём — всем, ночью — только охотникам (их выбор), после игры — всем
-    const showVotes = st.over || !night || iAmHunter;
+    // чьи голоса видны: днём — всем, ночью — охотникам и выбывшим игрокам (им уже не на что влиять), после игры — всем
+    const dead = s.ids.includes(uid) && !s.alive.has(uid);
+    const showVotes = st.over || !night || iAmHunter || dead;
     const tally = {};
     const by = {}; // за кого → кто голосовал (имена)
     if (showVotes) for (const [from, t] of s.votes) {
