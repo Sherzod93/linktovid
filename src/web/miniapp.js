@@ -1,4 +1,6 @@
-// Связка Mini App с ботом: веб-сервер и команда /play в группе.
+// Связка Mini App с ботом: веб-сервер и команды игр. Шахматы, шашки и бура идут только в
+// Mini App: /chess, /checkers, /bura и /play в чате их не начинают, а открывают Mini App —
+// в личке кнопкой web_app (партия с ботом), в группе — комнатой со ссылкой «Oʻynash».
 import { InlineKeyboard } from 'grammy';
 import { createWebServer } from './server.js';
 import { createRoom, GAMES, summary } from './rooms.js';
@@ -22,22 +24,43 @@ export function startMiniApp(bot, { config, isOwner }) {
       ? `https://t.me/${bot.botInfo.username}/${web.miniAppShortName}?startapp=${room.id}`
       : `https://t.me/${bot.botInfo.username}?startapp=${room.id}`;
 
+  // в чате с ботом — кнопка web_app (работает только в личке): game — сразу эта игра, иначе меню
+  const soloButton = (ctx, game) => {
+    const url = game ? `${web.url}${web.url.includes('?') ? '&' : '?'}game=${game}` : web.url;
+    const kb = new InlineKeyboard().webApp(game ? `${GAMES[game]} — bot bilan` : '🎮 Oʻyinlar — bot bilan', url);
+    return ctx.reply(
+      game ? `${GAMES[game]} Telegram oynasida ochiladi:` : 'Shaxmat, shashka va burani Telegram oynasida bot bilan oʻynang:',
+      { reply_markup: kb },
+    );
+  };
+
   bot.command('play', async (ctx) => {
-    if (!isGroupChat(ctx)) {
-      // в чате с ботом — Mini App сразу с партией против бота (кнопка web_app работает только в личке)
-      const kb = new InlineKeyboard().webApp('🎮 Oʻyinlar — bot bilan', web.url);
-      return ctx.reply('Shaxmat, shashka va burani Telegram oynasida bot bilan oʻynang:', { reply_markup: kb });
-    }
+    if (!isGroupChat(ctx)) return soloButton(ctx);
     const kb = new InlineKeyboard();
     for (const [key, title] of Object.entries(GAMES)) kb.text(title, `pl:${key}`);
     await ctx.reply('Nima oʻynaymiz? Oʻyin Telegram ichida toʻliq taxta bilan ochiladi.', { reply_markup: kb });
   });
 
+  // /chess, /checkers, /bura — в личке кнопка Mini App, в группе сразу комната этой игры
+  for (const game of Object.keys(GAMES)) {
+    bot.command(game, async (ctx) => {
+      if (!isGroupChat(ctx)) return soloButton(ctx, game);
+      const m = await ctx.reply('⏳');
+      await openRoom(ctx, game, m.message_id);
+    });
+  }
+
   bot.callbackQuery(/^pl:(\w+)$/, async (ctx) => {
     const game = ctx.match[1];
     if (!GAMES[game] || !isGroupChat(ctx)) return ctx.answerCallbackQuery();
+    await openRoom(ctx, game, ctx.callbackQuery.message.message_id);
+    return ctx.answerCallbackQuery();
+  });
+
+  // комната игры в группе: сообщение msgId становится её карточкой со ссылкой «Oʻynash»
+  async function openRoom(ctx, game, msgId) {
     const room = createRoom({ game, chatId: ctx.chat.id });
-    room.msgId = ctx.callbackQuery.message.message_id;
+    room.msgId = msgId;
     const kb = new InlineKeyboard().url('▶️ Oʻynash', link(room));
     room.onChange = (r, event) => {
       if (event !== 'start' && event !== 'end') return;
@@ -50,12 +73,8 @@ export function startMiniApp(bot, { config, isOwner }) {
     const how = game === 'bura'
       ? 'Xona ochiq: «Oʻynash»ni bosganlar (2–6 kishi) oʻyinga qoʻshiladi, xonani ochgan odam botlarni qoʻshib, oʻyinni boshlaydi.'
       : 'Xona ochiq: «Oʻynash»ni birinchi bosgan ikki kishi oʻynaydi, qolganlar tomosha qiladi. Bitta oʻyinchi bot bilan ham oʻynashi mumkin.';
-    await safe(ctx.editMessageText(
-      `<b>${GAMES[game]}</b>\n${how}`,
-      { parse_mode: 'HTML', reply_markup: kb },
-    ));
-    return ctx.answerCallbackQuery();
-  });
+    await safe(ctx.api.editMessageText(room.chatId, room.msgId, `<b>${GAMES[game]}</b>\n${how}`, { parse_mode: 'HTML', reply_markup: kb }));
+  }
 
   return server;
 }

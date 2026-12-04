@@ -2,10 +2,6 @@ import 'dotenv/config';
 import { Bot, InputFile, GrammyError } from 'grammy';
 import fs from 'node:fs/promises';
 import { registerMafia } from './games/mafia.js';
-import { registerDuel } from './games/duel.js';
-import { chess } from './games/chess.js';
-import { checkers } from './games/checkers.js';
-import { registerBura } from './games/bura-game.js';
 import { startMiniApp } from './web/miniapp.js';
 import { parseMessageLink } from './tg-link.js';
 import { config, findLink, download, cleanup, cleanupAll } from './downloader.js';
@@ -83,13 +79,13 @@ const HELP =
   '• Instagram — Reels, postlar (karusellar ham)\n\n' +
   `Telegram botlar uchun cheklovi — fayl ${config.maxFileMb} MB gacha, sifat ${config.maxHeight}p gacha.\n\n` +
   'Oʻyinlar:\n' +
-  '/chess — shaxmat (guruhda — ikki kishi yoki bot bilan, shaxsiy chatda — bot bilan)\n' +
-  '/checkers — shashka (xuddi shunday)\n' +
-  '/bura — bura, 2–6 oʻyinchi, botlar ham qoʻshsa boʻladi\n' +
-  '/stopbura — burani toʻxtatish\n' +
   '/mafia — mafiya: ovchilar tinch aholiga qarshi (faqat guruhda)\n' +
-  '/stopmafia — mafiyani toʻxtatish\n' +
-  '/play — Telegram oynasida shaxmat (Mini App): guruhda — ikki kishi, shaxsiy chatda — bot bilan';
+  '/stopmafia — mafiyani toʻxtatish\n\n' +
+  'Telegram oynasida (Mini App) — guruhda odamlar bilan, shaxsiy chatda bot bilan:\n' +
+  '/chess — shaxmat\n' +
+  '/checkers — shashka\n' +
+  '/bura — bura, 2–6 oʻyinchi, botlar ham qoʻshsa boʻladi\n' +
+  '/play — oʻyinni tanlash';
 
 bot.command(['start', 'help'], (ctx) => ctx.reply(HELP));
 
@@ -119,9 +115,7 @@ bot.command('del', async (ctx) => {
 // игры — до обработчика ссылок, чтобы команды не ушли туда
 const isOwner = (id) => owners.has(id);
 registerMafia(bot, { isOwner });
-registerDuel(bot, { cmd: 'chess', prefix: 'ch', engine: chess, isOwner });
-registerDuel(bot, { cmd: 'checkers', prefix: 'ck', engine: checkers, isOwner });
-registerBura(bot, { isOwner });
+// шахматы, шашки и бура — только в Mini App: их команды открывают её (miniapp.js); в чате — одна мафия
 startMiniApp(bot, { config, isOwner });
 
 bot.on('message:text', async (ctx) => {
@@ -173,21 +167,19 @@ bot.on('message:text', async (ctx) => {
 bot.catch((err) => console.error('Ошибка бота:', err.error));
 
 await bot.api.setMyCommands([
-  { command: 'chess', description: 'Shaxmat bot bilan' },
-  { command: 'checkers', description: 'Shashka bot bilan' },
-  { command: 'bura', description: 'Bura botlar bilan' },
-  { command: 'stopbura', description: 'Burani toʻxtatish' },
-  { command: 'play', description: 'Shaxmat Telegram oynasida (Mini App)' },
+  { command: 'chess', description: 'Shaxmat bot bilan (Mini App)' },
+  { command: 'checkers', description: 'Shashka bot bilan (Mini App)' },
+  { command: 'bura', description: 'Bura botlar bilan (Mini App)' },
+  { command: 'play', description: 'Oʻyinlar Telegram oynasida (Mini App)' },
   { command: 'help', description: 'Bot nima qila oladi' },
 ]);
 await bot.api.setMyCommands(
   [
     { command: 'mafia', description: 'Mafiya: ovchilar tinch aholiga qarshi' },
-    { command: 'chess', description: 'Shaxmat: ikki kishi yoki bot bilan' },
-    { command: 'checkers', description: 'Shashka: ikki kishi yoki bot bilan' },
-    { command: 'bura', description: 'Bura: 2–6 oʻyinchi, botlar bilan ham' },
-    { command: 'stopbura', description: 'Burani toʻxtatish' },
-    { command: 'play', description: 'Telegram oynasida oʻyin (Mini App)' },
+    { command: 'chess', description: 'Shaxmat: ikki kishi yoki bot bilan (Mini App)' },
+    { command: 'checkers', description: 'Shashka: ikki kishi yoki bot bilan (Mini App)' },
+    { command: 'bura', description: 'Bura: 2–6 oʻyinchi, botlar bilan ham (Mini App)' },
+    { command: 'play', description: 'Oʻyinni tanlash (Mini App)' },
     { command: 'stopmafia', description: 'Mafiyani toʻxtatish' },
     { command: 'help', description: 'Bot nima qila oladi' },
   ],

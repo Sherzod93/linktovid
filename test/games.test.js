@@ -466,3 +466,38 @@ test('шашки: уровень хранится в партии, доска �
   assert.equal(checkers.cell(s, sq('d4')), '🟩', 'куда можно сходить');
   assert.equal(checkers.create(board([['c3', 'w']])).level, 2, 'create(доска) — уровень по умолчанию');
 });
+
+// ---------- шахматы, шашки, бура — только в Mini App ----------
+
+import { startMiniApp } from '../src/web/miniapp.js';
+
+const miniConfig = { web: { port: 0, host: '127.0.0.1', url: 'https://example.test', miniAppShortName: null } };
+
+test('/chess, /checkers, /bura в личке не начинают игру в чате, а дают кнопку Mini App с этой игрой', async () => {
+  const f = fakeBot('private');
+  const server = startMiniApp(f.bot, { config: miniConfig, isOwner: () => true });
+  try {
+    for (const game of ['chess', 'checkers', 'bura']) {
+      await f.cmd(1, `/${game}`);
+      const [btn] = f.lastButtons();
+      assert.equal(btn.web_app?.url, `https://example.test?game=${game}`);
+    }
+    await f.cmd(1, '/play');
+    assert.equal(f.lastButtons()[0].web_app?.url, 'https://example.test');
+  } finally {
+    server.close();
+  }
+});
+
+test('/bura в группе сразу открывает комнату Mini App со ссылкой «Oʻynash»', async () => {
+  const f = fakeBot();
+  const server = startMiniApp(f.bot, { config: miniConfig, isOwner: () => false });
+  try {
+    await f.cmd(1, '/bura');
+    const edit = f.calls.findLast((c) => c.method === 'editMessageText');
+    assert.match(edit.payload.text, /Bura/);
+    assert.match(edit.payload.reply_markup.inline_keyboard[0][0].url, /^https:\/\/t\.me\/test_bot\?startapp=\w+$/);
+  } finally {
+    server.close();
+  }
+});
