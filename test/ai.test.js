@@ -1,0 +1,55 @@
+// Вопросы к ИИ: разбор ответа Gemini, ошибки API и деление длинного ответа (без сети).
+import { test, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { askAi, AiError, parseAiReply, splitMessage } from '../src/ai.js';
+
+const realFetch = globalThis.fetch;
+afterEach(() => (globalThis.fetch = realFetch));
+const fakeFetch = (status, body, seen = {}) =>
+  (globalThis.fetch = async (url, init) => {
+    Object.assign(seen, { url, init, body: JSON.parse(init.body) });
+    return { ok: status < 300, status, json: async () => body };
+  });
+
+test('ответ: куски склеиваются, «мысли» модели пропускаются, пусто — null', () => {
+  const body = { candidates: [{ content: { parts: [{ text: 'думаю…', thought: true }, { text: 'Salom! ' }, { text: 'Qalaysiz?' }] } }] };
+  assert.equal(parseAiReply(body), 'Salom! Qalaysiz?');
+  assert.equal(parseAiReply({ candidates: [{ finishReason: 'SAFETY' }] }), null);
+  assert.equal(parseAiReply(null), null);
+});
+
+test('запрос: ключ в заголовке, а не в адресе; прошлый разговор идёт перед вопросом', async () => {
+  const seen = {};
+  fakeFetch(200, { candidates: [{ content: { parts: [{ text: '345 km' }] } }] }, seen);
+  const out = await askAi('Necha km?', {
+    apiKey: 'k-123',
+    model: 'gemini-flash-latest',
+    context: [{ role: 'user', text: 'Toshkent' }, { role: 'model', text: 'Poytaxt' }],
+  });
+  assert.equal(out, '345 km');
+  assert.match(seen.url, /models\/gemini-flash-latest:generateContent$/);
+  assert.equal(seen.url.includes('k-123'), false);
+  assert.equal(seen.init.headers['x-goog-api-key'], 'k-123');
+  assert.deepEqual(seen.body.contents.map((c) => c.role), ['user', 'model', 'user']);
+  assert.equal(seen.body.contents[2].parts[0].text, 'Necha km?');
+});
+
+test('лимит, неверный ключ, пустой ответ — понятная ошибка', async () => {
+  const opts = { apiKey: 'k', model: 'm' };
+  fakeFetch(429, { error: { message: 'Resource exhausted' } });
+  await assert.rejects(askAi('?', opts), (e) => e instanceof AiError && /limit/.test(e.message));
+  fakeFetch(400, { error: { message: 'API key not valid. Please pass a valid API key.' } });
+  await assert.rejects(askAi('?', opts), /kaliti notoʻgʻri/);
+  fakeFetch(200, { candidates: [{ finishReason: 'SAFETY' }] });
+  await assert.rejects(askAi('?', opts), /boʻsh/);
+});
+
+test('длинный ответ делится по строкам, ничего не теряется', () => {
+  const text = Array.from({ length: 300 }, (_, i) => `${i}. ${'soʻz '.repeat(10)}`).join('\n');
+  const parts = splitMessage(text);
+  assert.ok(parts.length > 1);
+  assert.ok(parts.every((p) => p.length <= 4000));
+  const words = (s) => s.split(/\s+/).filter(Boolean);
+  assert.deepEqual(words(parts.join('\n')), words(text));
+  assert.deepEqual(splitMessage('qisqa'), ['qisqa']);
+});

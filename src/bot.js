@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import { startMiniApp } from './web/miniapp.js';
 import { parseMessageLink, parseChatId } from './tg-link.js';
 import { isRussian, translate } from './translate.js';
+import { askAi, AiError, splitMessage } from './ai.js';
 import { config, findLink, download, cleanup, cleanupAll } from './downloader.js';
 
 // видео на диске не храним: каждое удаляется сразу после отправки,
@@ -78,6 +79,8 @@ const HELP =
   '• YouTube — video, Shorts\n' +
   '• Instagram — Reels, postlar (karusellar ham)\n\n' +
   `Telegram botlar uchun cheklovi — fayl ${config.maxFileMb} MB gacha, sifat ${config.maxHeight}p gacha.\n\n` +
+  'Sunʼiy intellektga savol: /ai savolingiz — yoki xabarga javob qilib /ai. ' +
+  'Bot javobiga javob yozsangiz, suhbat davom etadi.\n\n' +
   'Oʻyinlar Telegram oynasida (Mini App) — guruhda odamlar bilan, shaxsiy chatda bot bilan:\n' +
   '/mafia — mafiya: ovchilar tinch aholiga qarshi, 4–20 kishi\n' +
   '/chess — shaxmat\n' +
@@ -173,6 +176,60 @@ bot.command('del', async (ctx) => {
   await ctx.deleteMessage().catch(() => {}); // свою команду бот удалит, только если он админ группы
 });
 
+// Вопросы к ИИ (Gemini): /ai <вопрос>, или /ai ответом на сообщение — вопрос о нём,
+// или ответ на ответ бота — продолжение разговора. Настройка ai в config.json, null выключает.
+const aiKey = process.env.GEMINI_API_KEY;
+const aiAnswers = new Map(); // `${chat}:${message}` → { question, answer } — для продолжения разговора
+const aiLastAsk = new Map(); // id пользователя → время прошлого вопроса, для cooldownSec
+const aiBusy = new Set();
+
+async function answerAi(ctx, question, context = []) {
+  const replyTo = { reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true } };
+  if (!config.ai) return;
+  if (!aiKey) return ctx.reply('Savol-javob hali sozlanmagan (GEMINI_API_KEY yoʻq).', replyTo);
+  const uid = ctx.from.id;
+  if (aiBusy.has(uid)) return ctx.reply('Kuting, oldingi savolingizga javob tayyorlanyapti.', replyTo);
+  const wait = ((aiLastAsk.get(uid) ?? 0) + config.ai.cooldownSec * 1000 - Date.now()) / 1000;
+  if (wait > 0 && !owners.has(uid)) return ctx.reply(`Keyingi savolni ${Math.ceil(wait)} soniyadan keyin bering.`, replyTo);
+
+  aiBusy.add(uid);
+  aiLastAsk.set(uid, Date.now());
+  await ctx.replyWithChatAction('typing').catch(() => {});
+  try {
+    const answer = await askAi(question.slice(0, config.ai.maxQuestionChars), { apiKey: aiKey, ...config.ai, context });
+    console.log(`${new Date().toISOString()} ИИ ${ctx.chat.id} от ${uid}: вопрос ${question.length} зн., ответ ${answer.length} зн.`);
+    let sent;
+    for (const part of splitMessage(answer)) sent = await ctx.reply(part, replyTo);
+    aiAnswers.set(`${ctx.chat.id}:${sent.message_id}`, { question, answer });
+    if (aiAnswers.size > 1000) aiAnswers.delete(aiAnswers.keys().next().value);
+  } catch (e) {
+    console.error(new Date().toISOString(), 'ИИ:', e.message);
+    await ctx.reply(`❌ ${e instanceof AiError ? e.message : 'Javob olib boʻlmadi.'}`, replyTo).catch(() => {});
+  } finally {
+    aiBusy.delete(uid);
+  }
+}
+
+bot.command('ai', (ctx) => {
+  const replied = ctx.message.reply_to_message;
+  const about = replied?.text ?? replied?.caption ?? '';
+  const ask = ctx.match.trim();
+  const question = ask && about ? `${about}\n\n${ask}` : ask || about;
+  if (!question) return ctx.reply('Savolni /ai dan keyin yozing. Masalan: /ai Toshkentdan Samarqandgacha necha km?');
+  return answerAi(ctx, question);
+});
+
+// ответ на ответ ИИ — продолжение разговора с прошлым вопросом и ответом
+bot.on('message:text', (ctx, next) => {
+  const replied = ctx.message.reply_to_message;
+  const prev = replied?.from?.id === ctx.me.id && aiAnswers.get(`${ctx.chat.id}:${replied.message_id}`);
+  if (!prev || ctx.message.text.startsWith('/')) return next();
+  return answerAi(ctx, ctx.message.text, [
+    { role: 'user', text: prev.question },
+    { role: 'model', text: prev.answer },
+  ]);
+});
+
 // игры — до обработчика ссылок, чтобы команды не ушли туда
 const isOwner = (id) => owners.has(id);
 // все игры — только в Mini App: их команды открывают её (miniapp.js)
@@ -255,6 +312,7 @@ bot.on('message:text', async (ctx) => {
 bot.catch((err) => console.error('Ошибка бота:', err.error));
 
 await bot.api.setMyCommands([
+  { command: 'ai', description: 'Sunʼiy intellektga savol berish' },
   { command: 'chess', description: 'Shaxmat bot bilan (Mini App)' },
   { command: 'checkers', description: 'Shashka bot bilan (Mini App)' },
   { command: 'bura', description: 'Bura botlar bilan (Mini App)' },
@@ -264,6 +322,7 @@ await bot.api.setMyCommands([
 ]);
 await bot.api.setMyCommands(
   [
+    { command: 'ai', description: 'Sunʼiy intellektga savol: /ai savolingiz' },
     { command: 'mafia', description: 'Mafiya: ovchilar tinch aholiga qarshi (Mini App)' },
     { command: 'chess', description: 'Shaxmat: ikki kishi yoki bot bilan (Mini App)' },
     { command: 'checkers', description: 'Shashka: ikki kishi yoki bot bilan (Mini App)' },
