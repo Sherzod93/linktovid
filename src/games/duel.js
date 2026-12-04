@@ -1,4 +1,6 @@
-// Партия на двоих (шахматы, шашки): вызов → принятие → доска из кнопок в сообщении группы.
+// Партия на двоих (шахматы, шашки, бура): вызов → принятие → игра кнопками в сообщении группы.
+// Движок без buttons() рисуется доской 8×8 и получает в tap() номер клетки;
+// с buttons() — рисует свои кнопки и получает в tap() строку действия.
 import { InlineKeyboard } from 'grammy';
 import { esc, userName, rid, safe, isGroupChat } from './util.js';
 
@@ -29,11 +31,20 @@ export function registerDuel(bot, { cmd, prefix, engine, isOwner }) {
       if (st.text) text += `\n<b>${st.text}</b>`;
     }
     if (s.last) text += `\nПоследний ход: ${esc(s.last)}`;
+    if (engine.info) text += `\n\n${esc(engine.info(s))}`;
 
     const kb = new InlineKeyboard();
-    for (let r = 0; r < 8; r++) {
-      if (r) kb.row();
-      for (let c = 0; c < 8; c++) kb.text(engine.cell(s, r * 8 + c), `${prefix}:${g.id}:${r * 8 + c}`);
+    if (engine.buttons) {
+      // своя раскладка кнопок (карты): add(текст, действие), row() — новая строка
+      engine.buttons(s, {
+        add: (label, act) => kb.text(label, `${prefix}:${g.id}:${act}`),
+        row: () => kb.row(),
+      }, st);
+    } else {
+      for (let r = 0; r < 8; r++) {
+        if (r) kb.row();
+        for (let c = 0; c < 8; c++) kb.text(engine.cell(s, r * 8 + c), `${prefix}:${g.id}:${r * 8 + c}`);
+      }
     }
     if (!st.over) kb.row().text('🏳 Сдаться', `${prefix}:${g.id}:r`);
     return { text, opts: { parse_mode: 'HTML', reply_markup: kb } };
@@ -84,12 +95,18 @@ export function registerDuel(bot, { cmd, prefix, engine, isOwner }) {
       return ctx.answerCallbackQuery();
     }
 
-    const i = Number(action);
-    if (!Number.isInteger(i) || i < 0 || i > 63) return ctx.answerCallbackQuery();
+    // подсмотреть свою руку можно в любой момент — ответ видит только нажавший
+    if (action === 'h' && engine.peek) return alert(engine.peek(g.state, color));
+
+    let arg = action;
+    if (!engine.buttons) {
+      arg = Number(action);
+      if (!Number.isInteger(arg) || arg < 0 || arg > 63) return ctx.answerCallbackQuery();
+    }
     const turn = engine.turn(g.state);
     if (color !== turn) return ctx.answerCallbackQuery({ text: `Сейчас ход соперника: ${player(g, turn).name}.` });
 
-    const res = engine.tap(g.state, i);
+    const res = engine.tap(g.state, arg);
     if (res.alert) return ctx.answerCallbackQuery({ text: res.alert });
     const st = engine.status(g.state);
     if (st.over) games.delete(gid);
