@@ -1,6 +1,10 @@
 import 'dotenv/config';
 import { Bot, InputFile, GrammyError } from 'grammy';
 import fs from 'node:fs/promises';
+import { registerMafia } from './games/mafia.js';
+import { registerDuel } from './games/duel.js';
+import { chess } from './games/chess.js';
+import { checkers } from './games/checkers.js';
 import { config, findLink, download, cleanup, cleanupAll } from './downloader.js';
 
 // видео на диске не храним: каждое удаляется сразу после отправки,
@@ -74,9 +78,20 @@ const HELP =
   'Поддерживается:\n' +
   '• YouTube — видео, Shorts\n' +
   '• Instagram — Reels, посты (в т.ч. карусели)\n\n' +
-  `Лимит Telegram для ботов — ${config.maxFileMb} МБ на файл, качество до ${config.maxHeight}p.`;
+  `Лимит Telegram для ботов — ${config.maxFileMb} МБ на файл, качество до ${config.maxHeight}p.\n\n` +
+  'Игры в группе:\n' +
+  '/mafia — мафия: охотники против мирных\n' +
+  '/chess — шахматы на двоих\n' +
+  '/checkers — шашки на двоих\n' +
+  '/stopmafia — остановить мафию';
 
 bot.command(['start', 'help'], (ctx) => ctx.reply(HELP));
+
+// игры — до обработчика ссылок, чтобы команды не ушли туда
+const isOwner = (id) => owners.has(id);
+registerMafia(bot, { isOwner });
+registerDuel(bot, { cmd: 'chess', prefix: 'ch', engine: chess, isOwner });
+registerDuel(bot, { cmd: 'checkers', prefix: 'ck', engine: checkers, isOwner });
 
 bot.on('message:text', async (ctx) => {
   const link = findLink(ctx.message.text);
@@ -127,6 +142,16 @@ bot.on('message:text', async (ctx) => {
 bot.catch((err) => console.error('Ошибка бота:', err.error));
 
 await bot.api.setMyCommands([{ command: 'help', description: 'Что умеет бот' }]);
+await bot.api.setMyCommands(
+  [
+    { command: 'mafia', description: 'Мафия: охотники против мирных' },
+    { command: 'chess', description: 'Шахматы на двоих' },
+    { command: 'checkers', description: 'Шашки на двоих' },
+    { command: 'stopmafia', description: 'Остановить мафию' },
+    { command: 'help', description: 'Что умеет бот' },
+  ],
+  { scope: { type: 'all_group_chats' } },
+);
 console.log('Бот запущен. Ctrl+C — остановить.');
 bot.start({ drop_pending_updates: true });
 
