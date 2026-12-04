@@ -78,12 +78,6 @@ export const bura = {
   /** Чьё сейчас действие. */
   turn: (s) => (s.table ? s.table.need[0] : s.leader),
 
-  peek(s, id) {
-    const sel = this.turn(s) === id ? s.sel : [];
-    const cards = s.hands[id].map((c, i) => `${i + 1}) ${label(c)}${sel.includes(i) ? '✅' : ''}`);
-    return `Kartalaringiz: ${cards.join('  ') || 'yoʻq'}\nKozir: ${s.trump}. Ochkolaringiz: ${points(s.taken[id])}.`;
-  },
-
   /** Бот делает своё действие (ход или ответ) за того, чья сейчас очередь. */
   botPlay(s) {
     const who = this.turn(s);

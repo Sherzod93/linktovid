@@ -2,14 +2,11 @@
 // за один ход шашку нельзя перепрыгнуть дважды, сбитые снимаются после хода,
 // шашка, дошедшая до последней горизонтали во время боя, продолжает бить уже дамкой.
 // Клетка i = r*8 + c, r = 0 — верх доски (там начинают чёрные), белые внизу.
-import { LIGHT, DARK, TARGET } from './util.js';
 import { checkersBotMoves, CHECKERS_LEVELS } from './ai.js';
 
 const DEFAULT_LEVEL = 2;
 
 const DIRS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
-const PIECE = { w: '⚪', b: '⚫' };
-const KING = { w: '🤍', b: '🖤' };
 const on = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
 const dark = (i) => (Math.floor(i / 8) + (i % 8)) % 2 === 1;
 const sqName = (i) => 'abcdefgh'[i % 8] + (8 - Math.floor(i / 8));
@@ -118,7 +115,6 @@ function step(s, t) {
 
 export const checkers = {
   title: '⚪ Shashka',
-  icons: { w: '⚪ Oqlar', b: '⚫ Qoralar' },
 
   /** Уровни силы бота — перед партией с ботом игрок выбирает один. */
   levels: CHECKERS_LEVELS.map((l) => l.name),
@@ -130,15 +126,6 @@ export const checkers = {
   },
 
   turn: (s) => s.turn,
-
-  cell(s, i) {
-    if (!dark(i)) return LIGHT;
-    const p = s.b[i];
-    const g = p ? (s.captured.has(i) ? '❌' : (p.k ? KING : PIECE)[p.c]) : null;
-    if (s.sel === i) return `[${g}]`;
-    if (s.targets.some((t) => t.to === i)) return TARGET;
-    return g ?? DARK;
-  },
 
   tap(s, i) {
     const t = s.targets.find((x) => x.to === i);

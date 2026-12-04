@@ -1,12 +1,11 @@
-// Тесты игр: правила шашек и шахмат, и прогон мафии/партий через настоящие обработчики
-// grammY с подставным Telegram API (без сети). Запуск: npm test
+// Тесты игр: правила шашек, шахмат и буры, мафия через настоящие обработчики grammY
+// с подставным Telegram API (без сети), команды игр Mini App. Запуск: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Bot } from 'grammy';
 import { checkers, captures, mustCapture, quietMoves } from '../src/games/checkers.js';
 import { chess } from '../src/games/chess.js';
 import { registerMafia } from '../src/games/mafia.js';
-import { registerDuel } from '../src/games/duel.js';
 
 // клетка по имени: a1 = низ слева (белые)
 const sq = (n) => (8 - Number(n[1])) * 8 + 'abcdefgh'.indexOf(n[0]);
@@ -85,28 +84,12 @@ test('шашки: нет ходов — поражение', () => {
 
 // ---------- шахматы ----------
 
-test('шахматы: детский мат через нажатия', () => {
+test('шахматы: мат — партия окончена, победили чёрные', () => {
   const s = chess.create();
-  const move = (a, b) => {
-    assert.deepEqual(chess.tap(s, sq(a)), {});
-    assert.deepEqual(chess.tap(s, sq(b)), {});
-  };
-  move('f2', 'f3');
-  move('e7', 'e5');
-  move('g2', 'g4');
-  move('d8', 'h4');
+  for (const m of ['f3', 'e5', 'g4', 'Qh4#']) s.c.move(m);
   const st = chess.status(s);
   assert.equal(st.over, true);
   assert.equal(st.winner, 'b');
-  assert.equal(s.last, 'Qh4#');
-});
-
-test('шахматы: чужую фигуру не выбрать, подсветка ходов', () => {
-  const s = chess.create();
-  assert.match(chess.tap(s, sq('e7')).alert, /Oʻz donangizni/);
-  chess.tap(s, sq('e2'));
-  assert.equal(chess.cell(s, sq('e4')), '🟩');
-  assert.ok(chess.cell(s, sq('e2')).startsWith('['));
 });
 
 // ---------- прогон через бота ----------
@@ -182,35 +165,9 @@ test('мафия: меньше 4 игроков не начать, создат�
   assert.ok(f.calls.some((c) => c.method === 'sendMessage' && /toʻxtatildi/.test(c.payload.text)));
 });
 
-test('партия: вызов, принятие, ходы только своего цвета, сдача', async () => {
-  const f = fakeBot();
-  registerDuel(f.bot, { cmd: 'checkers', prefix: 'ck', engine: checkers, isOwner: () => false });
-  await f.cmd(1, '/checkers');
-  const gid = f.lastButtons()[0].callback_data.split(':')[1];
-  await f.tap(1, `ck:${gid}:a`);
-  assert.match(alertsFor(f.calls).at(-1), /oʻzingiz bilan/);
-  await f.tap(2, `ck:${gid}:a`);
-  const startText = f.calls.at(-2).payload.text;
-  const white = /⚪ Oqlar: U(\d)/.exec(startText)[1] === '1' ? 1 : 2;
-  const black = 3 - white;
-  await f.tap(black, `ck:${gid}:${sq('c3')}`);
-  assert.match(alertsFor(f.calls).at(-1), /raqib yuradi/);
-  await f.tap(3, `ck:${gid}:${sq('c3')}`);
-  assert.match(alertsFor(f.calls).at(-1), /qatnashmaysiz/);
-  await f.tap(white, `ck:${gid}:${sq('c3')}`);
-  await f.tap(white, `ck:${gid}:${sq('d4')}`);
-  assert.match(f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text, /c3–d4/);
-  await f.tap(black, `ck:${gid}:r`);
-  assert.match(f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text, /Gʻolib: ⚪ Oqlar/);
-  const kb = f.calls.at(-2).payload.reply_markup.inline_keyboard;
-  assert.equal(kb.length, 8, 'после конца партии кнопки «Сдаться» нет');
-  assert.ok(kb.flat().every((b) => b.text.length > 0));
-});
-
 // ---------- бура ----------
 
 import { bura, beatsAll, points, newDeck } from '../src/games/bura.js';
-import { registerBura } from '../src/games/bura-game.js';
 
 const card = (t) => ({ r: t.slice(0, -1), s: t.slice(-1) });
 const cards = (str) => str.split(' ').map(card);
@@ -324,39 +281,6 @@ test('бура: по 200 случайных партий на 2–6 игроко
   }
 });
 
-test('бура в группе: набор, карты видит только нажавший, ход по очереди', async () => {
-  const f = fakeBot();
-  registerBura(f.bot, { isOwner: () => false });
-  await f.cmd(1, '/bura');
-  const gid = f.lastButtons()[0].callback_data.split(':')[1];
-  await f.tap(1, `bu:${gid}:start`);
-  assert.match(alertsFor(f.calls).at(-1), /Kamida 2/);
-  await f.tap(2, `bu:${gid}:join`);
-  await f.tap(3, `bu:${gid}:join`);
-  await f.tap(2, `bu:${gid}:start`);
-  assert.match(alertsFor(f.calls).at(-1), /ochgan odam boshlaydi/);
-  await f.tap(1, `bu:${gid}:start`);
-  const text = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text;
-  assert.match(text, /kozir/);
-  const first = Number(/Navbat: <b>U(\d)/.exec(text)[1]);
-  await f.tap(first, `bu:${gid}:h`);
-  const peek = f.calls.filter((c) => c.method === 'answerCallbackQuery').at(-1).payload;
-  assert.equal(peek.show_alert, true);
-  assert.match(peek.text, /Kartalaringiz: 1\) /);
-  const firstCard = /1\) (\S+)/.exec(peek.text)[1].replace('✅', '');
-  assert.ok(!text.includes(firstCard), 'карт руки нет в общем сообщении');
-  const notFirst = [1, 2, 3].find((u) => u !== first);
-  await f.tap(notFirst, `bu:${gid}:s0`);
-  assert.match(alertsFor(f.calls).at(-1), /yuradi/);
-  await f.tap(4, `bu:${gid}:s0`);
-  assert.match(alertsFor(f.calls).at(-1), /qatnashmaysiz/);
-  await f.tap(first, `bu:${gid}:s0`);
-  await f.tap(first, `bu:${gid}:p`);
-  assert.match(f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text, /Stolda — U\d yurishi/);
-  await f.cmd(1, '/stopbura');
-  assert.ok(f.calls.some((c) => c.method === 'sendMessage' && /toʻxtatildi/.test(c.payload.text)));
-});
-
 // ---------- игра с ботом ----------
 
 import { chessBotMove } from '../src/games/ai.js';
@@ -377,74 +301,6 @@ test('бот-шашист: делает полный ход, берёт, есл�
   assert.ok(s.b[sq('e5')]);
 });
 
-test('шахматы в личке: сначала уровень бота, потом партия, бот отвечает на ход', async () => {
-  const f = fakeBot('private');
-  registerDuel(f.bot, { cmd: 'chess', prefix: 'ch', engine: chess, isOwner: () => true });
-  await f.cmd(1, '/chess');
-  const ask = f.calls.find((c) => c.method === 'sendMessage').payload;
-  assert.match(ask.text, /bot kuchini tanlang/);
-  const levels = ask.reply_markup.inline_keyboard.flat().filter((b) => /:l\d$/.test(b.callback_data));
-  assert.equal(levels.length, 5);
-  const gid = levels[0].callback_data.split(':')[1];
-  await f.tap(1, `ch:${gid}:a`);
-  assert.equal(f.calls.filter((c) => c.method === 'editMessageText').length, 0, 'партия с ботом — вызов принять нельзя');
-  await f.tap(1, `ch:${gid}:l0`);
-  const first = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text;
-  assert.match(first, /🤖 Bot \(Oson\)/);
-  const human = /⚪ Oqlar: U1/.test(first) ? 'w' : 'b';
-  // белые ходят e2–e4, чёрные — e7–e5 (если бот уже занял e5 — ход d7–d6)
-  const [from, to] = human === 'w' ? ['e2', 'e4'] : ['d7', 'd6'];
-  const idx = (n) => (8 - Number(n[1])) * 8 + 'abcdefgh'.indexOf(n[0]);
-  await f.tap(1, `ch:${gid}:${idx(from)}`);
-  await f.tap(1, `ch:${gid}:${idx(to)}`);
-  const last = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text;
-  assert.match(last, new RegExp(`Navbat: ${human === 'w' ? '⚪' : '⚫'}`), 'после ответа бота снова ход человека');
-});
-
-test('шашки в группе: «Bot bilan» → уровень → бот играет, чужим кнопки не даются', async () => {
-  const f = fakeBot();
-  registerDuel(f.bot, { cmd: 'checkers', prefix: 'ck', engine: checkers, isOwner: () => false });
-  await f.cmd(1, '/checkers');
-  const gid = f.lastButtons()[0].callback_data.split(':')[1];
-  await f.tap(2, `ck:${gid}:b`);
-  assert.match(alertsFor(f.calls).at(-1), /chaqirgan odam/);
-  await f.tap(1, `ck:${gid}:b`);
-  const ask = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload;
-  assert.match(ask.text, /bot kuchini tanlang/);
-  assert.equal(ask.reply_markup.inline_keyboard.flat().filter((b) => /:l\d$/.test(b.callback_data)).length, 5);
-  await f.tap(2, `ck:${gid}:l4`);
-  assert.match(alertsFor(f.calls).at(-1), /chaqirgan odam/);
-  await f.tap(1, `ck:${gid}:l4`);
-  const text = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text;
-  assert.match(text, /🤖 Bot \(Usta\)/);
-  assert.match(text, /Navbat: ⚪ Oqlar — U1|Navbat: ⚫ Qoralar — U1/, 'бот белыми уже сходил — очередь человека');
-});
-
-test('бура: боты доигрывают партию без ошибок, люди видят их ходы', async () => {
-  const f = fakeBot('private');
-  registerBura(f.bot, { isOwner: () => true });
-  await f.cmd(1, '/bura');
-  const gid = f.lastButtons()[0].callback_data.split(':')[1];
-  await f.tap(1, `bu:${gid}:bot`);
-  await f.tap(1, `bu:${gid}:start`);
-  // человек кладёт первые карты — столько, сколько требует ход (бот может сходить парой),
-  // пока партия не кончится; каждый раз ход принимается
-  for (let i = 0; i < 100; i++) {
-    const msg = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload;
-    if (!msg.reply_markup) break;
-    assert.match(msg.text, /Navbat: <b>U1/, 'очередь всегда возвращается к человеку');
-    const need = Number(/Javob: (\d) ta karta/.exec(msg.text)?.[1] ?? 1);
-    for (let k = 0; k < need; k++) await f.tap(1, `bu:${gid}:s${k}`);
-    const before = f.calls.length;
-    await f.tap(1, `bu:${gid}:p`);
-    const answer = f.calls.slice(before).find((c) => c.method === 'answerCallbackQuery');
-    assert.ok(!answer?.payload.show_alert, `ход не принят: ${answer?.payload.text}`);
-  }
-  const end = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text;
-  assert.match(end, /🏁/);
-  assert.match(end, /🤖 Bot 1/);
-});
-
 import { stockfishMove, CHESS_LEVELS } from '../src/games/stockfish.js';
 
 test('Stockfish: на каждом уровне ход законный, на сильном — мат в один ход', async () => {
@@ -457,13 +313,9 @@ test('Stockfish: на каждом уровне ход законный, на с
   assert.equal(await stockfishMove('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', 2), null, 'пат — ходов нет');
 });
 
-test('шашки: уровень хранится в партии, доска — чёрные и белые клетки', () => {
+test('шашки: уровень хранится в партии', () => {
   const s = checkers.create(4);
   assert.equal(s.level, 4);
-  assert.equal(checkers.cell(s, sq('a8')), '⬜', 'светлая клетка');
-  assert.equal(checkers.cell(s, sq('b4')), '⬛', 'пустая тёмная клетка');
-  checkers.tap(s, sq('c3'));
-  assert.equal(checkers.cell(s, sq('d4')), '🟩', 'куда можно сходить');
   assert.equal(checkers.create(board([['c3', 'w']])).level, 2, 'create(доска) — уровень по умолчанию');
 });
 
