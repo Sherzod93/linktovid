@@ -5,8 +5,9 @@ const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 const SYSTEM =
   'Sen Telegram guruhidagi yordamchi botsan. Savol qaysi tilda berilgan boʻlsa, oʻsha tilda javob ber ' +
-  '(oʻzbekcha savolga — oʻzbek lotin yozuvida). Qisqa va aniq javob ber, odatda 2–6 gap; ' +
-  'roʻyxat kerak boʻlsa — oddiy chiziqcha bilan. Markdown, jadval va ** belgilarini ishlatma: ' +
+  '(oʻzbekcha savolga — oʻzbek lotin yozuvida). Javob juda qisqa boʻlsin: eng koʻpi 4–5 qator, ' +
+  'taxminan 350 belgigacha, xatboshilarga boʻlma — faqat eng asosiysi. Roʻyxat kerak boʻlsa — ' +
+  'koʻpi bilan 4 ta qisqa band, oddiy chiziqcha bilan. Markdown, jadval va ** belgilarini ishlatma: ' +
   'javob oddiy matn sifatida koʻrsatiladi. Bilmasang — bilmasligingni ayt, toʻqib chiqarma.';
 
 // retry — можно спросить другую модель (перегрузка, лимит, таймаут); иначе ошибка общая для всех
