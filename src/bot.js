@@ -92,6 +92,17 @@ const HELP =
 
 bot.command(['start', 'help'], (ctx) => ctx.reply(HELP));
 
+// /del ответом на сообщение бота — бот его удаляет (только владелец)
+bot.command('del', async (ctx) => {
+  if (!owners.has(ctx.from?.id)) return;
+  const target = ctx.message.reply_to_message;
+  if (!target || target.from?.id !== ctx.me.id) {
+    return ctx.reply('/del ni bot xabariga javob qilib yuboring.');
+  }
+  await ctx.api.deleteMessage(ctx.chat.id, target.message_id).catch((e) => ctx.reply(`Oʻchirib boʻlmadi: ${e.description ?? e.message}`));
+  await ctx.deleteMessage().catch(() => {}); // свою команду бот удалит, только если он админ группы
+});
+
 // игры — до обработчика ссылок, чтобы команды не ушли туда
 const isOwner = (id) => owners.has(id);
 registerMafia(bot, { isOwner });

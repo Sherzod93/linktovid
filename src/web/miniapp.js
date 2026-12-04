@@ -15,7 +15,12 @@ export function startMiniApp(bot, { config, isOwner }) {
   });
   server.listen(web.port, web.host, () => console.log(`Mini App: http://${web.host}:${web.port} → ${web.url}`));
 
-  const link = (room) => `https://t.me/${bot.botInfo.username}/${web.miniAppShortName}?startapp=${room.id}`;
+  // miniAppShortName = null — главное Mini App бота (BotFather → Bot Settings → Configure Mini App),
+  // иначе — приложение, заведённое через /newapp с этим коротким именем
+  const link = (room) =>
+    web.miniAppShortName
+      ? `https://t.me/${bot.botInfo.username}/${web.miniAppShortName}?startapp=${room.id}`
+      : `https://t.me/${bot.botInfo.username}?startapp=${room.id}`;
 
   bot.command('play', async (ctx) => {
     if (!isGroupChat(ctx)) return ctx.reply('Комнату игры создают в группе.');
