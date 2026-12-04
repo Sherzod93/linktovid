@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import { registerMafia } from './games/mafia.js';
 import { startMiniApp } from './web/miniapp.js';
 import { parseMessageLink, parseChatId } from './tg-link.js';
+import { isRussian, translate } from './translate.js';
 import { config, findLink, download, cleanup, cleanupAll } from './downloader.js';
 
 // видео на диске не храним: каждое удаляется сразу после отправки,
@@ -162,11 +163,26 @@ registerMafia(bot, { isOwner });
 // шахматы, шашки и бура — только в Mini App: их команды открывают её (miniapp.js); в чате — одна мафия
 startMiniApp(bot, { config, isOwner });
 
+// Перевод русских сообщений в группах — настройка translate в config.json, null выключает.
+const translateReply = async (ctx) => {
+  const text = ctx.message.text;
+  if (!config.translate || ctx.from?.is_bot || text.startsWith('/') || !isRussian(text)) return;
+  try {
+    const out = await translate(text, config.translate);
+    await ctx.reply(`🇺🇿 ${out}`.slice(0, 4096), {
+      reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true },
+    });
+  } catch (e) {
+    console.error(new Date().toISOString(), 'перевод:', e.message);
+  }
+};
+
 bot.on('message:text', async (ctx) => {
   const link = findLink(ctx.message.text);
   if (!link) {
-    // в группе обычная переписка — не наше дело
-    return isGroup(ctx) ? undefined : ctx.reply('YouTube yoki Instagram havolasini koʻrmayapman. /help');
+    // в группе обычная переписка: русский текст бот переводит на узбекский, остальное не трогает
+    if (isGroup(ctx)) return translateReply(ctx);
+    return ctx.reply('YouTube yoki Instagram havolasini koʻrmayapman. /help');
   }
 
   console.log(`${new Date().toISOString()} ${ctx.chat.type} ${ctx.chat.id} от ${ctx.from?.id} ${link.source} ${link.url}`);
