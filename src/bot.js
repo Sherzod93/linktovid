@@ -5,7 +5,7 @@ import { registerMafia } from './games/mafia.js';
 import { registerDuel } from './games/duel.js';
 import { chess } from './games/chess.js';
 import { checkers } from './games/checkers.js';
-import { bura } from './games/bura.js';
+import { registerBura } from './games/bura-game.js';
 import { config, findLink, download, cleanup, cleanupAll } from './downloader.js';
 
 // видео на диске не храним: каждое удаляется сразу после отправки,
@@ -84,7 +84,8 @@ const HELP =
   '/mafia — мафия: охотники против мирных\n' +
   '/chess — шахматы на двоих\n' +
   '/checkers — шашки на двоих\n' +
-  '/bura — бура на двоих\n' +
+  '/bura — бура на 2–6 игроков\n' +
+  '/stopbura — остановить буру\n' +
   '/stopmafia — остановить мафию';
 
 bot.command(['start', 'help'], (ctx) => ctx.reply(HELP));
@@ -94,7 +95,7 @@ const isOwner = (id) => owners.has(id);
 registerMafia(bot, { isOwner });
 registerDuel(bot, { cmd: 'chess', prefix: 'ch', engine: chess, isOwner });
 registerDuel(bot, { cmd: 'checkers', prefix: 'ck', engine: checkers, isOwner });
-registerDuel(bot, { cmd: 'bura', prefix: 'bu', engine: bura, isOwner });
+registerBura(bot, { isOwner });
 
 bot.on('message:text', async (ctx) => {
   const link = findLink(ctx.message.text);
@@ -150,7 +151,8 @@ await bot.api.setMyCommands(
     { command: 'mafia', description: 'Мафия: охотники против мирных' },
     { command: 'chess', description: 'Шахматы на двоих' },
     { command: 'checkers', description: 'Шашки на двоих' },
-    { command: 'bura', description: 'Бура на двоих' },
+    { command: 'bura', description: 'Бура на 2–6 игроков' },
+    { command: 'stopbura', description: 'Остановить буру' },
     { command: 'stopmafia', description: 'Остановить мафию' },
     { command: 'help', description: 'Что умеет бот' },
   ],

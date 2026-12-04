@@ -210,9 +210,23 @@ test('партия: вызов, принятие, ходы только свое
 // ---------- бура ----------
 
 import { bura, beatsAll, points, newDeck } from '../src/games/bura.js';
+import { registerBura } from '../src/games/bura-game.js';
 
 const card = (t) => ({ r: t.slice(0, -1), s: t.slice(-1) });
 const cards = (str) => str.split(' ').map(card);
+/** Колода, где руки при раздаче по кругу будут ровно такими; козырь — trump. */
+function rigged(hands, trump) {
+  const fixed = [...hands.flat(), trump].map((c) => c.r + c.s);
+  const rest = newDeck().filter((c) => !fixed.includes(c.r + c.s));
+  const deal = [];
+  for (let i = 0; i < 3; i++) for (const h of hands) deal.push(h[i]);
+  return [...deal, ...rest, trump];
+}
+const play = (s, picks) => {
+  const hand = s.hands[bura.turn(s)];
+  for (const t of picks) bura.tap(s, `s${hand.findIndex((c) => c.r + c.s === t)}`);
+  return bura.tap(s, 'p');
+};
 
 test('бура: кто чем бьёт', () => {
   assert.equal(beatsAll(cards('Т♠ 6♥'), cards('9♠ К♠'), '♥'), true, 'туз бьёт короля, козырь — девятку');
@@ -223,84 +237,121 @@ test('бура: кто чем бьёт', () => {
 });
 
 test('бура: ход разными мастями и ответ не тем числом карт запрещены', () => {
-  // раздача по одной по очереди: первому Т♠ 7♣ 8♠, второму 6♦ 7♦ 8♦; последняя карта — козырь
-  const deck = [...cards('Т♠ 6♦ 7♣ 7♦ 8♠ 8♦'), ...newDeck().filter((c) => !['Т♠', '7♣', '8♠', '6♦', '7♦', '8♦', '9♥'].includes(c.r + c.s)), card('9♥')];
-  const s = bura.create(deck);
+  const s = bura.create(['a', 'b'], rigged([cards('Т♠ 7♣ 8♠'), cards('6♦ 7♦ 8♦')], card('9♥')));
   assert.equal(s.trump, '♥');
-  const iA = s.hands.w.findIndex((c) => c.r === 'Т');
-  const iC = s.hands.w.findIndex((c) => c.s === '♣');
-  bura.tap(s, `s${iA}`);
-  bura.tap(s, `s${iC}`);
-  assert.match(bura.tap(s, 'p').alert, /одной масти/);
-  bura.tap(s, `s${iC}`); // снять трефу
-  const i8 = s.hands.w.findIndex((c) => c.r === '8');
-  bura.tap(s, `s${i8}`);
-  assert.deepEqual(bura.tap(s, 'p'), {});
+  assert.match(play(s, ['Т♠', '7♣']).alert, /одной масти/);
+  s.sel = [];
+  assert.deepEqual(play(s, ['Т♠', '8♠']), {});
   assert.equal(bura.turn(s), 'b');
-  bura.tap(s, 's0');
-  assert.match(bura.tap(s, 'p').alert, /столько же карт: 2/);
-  bura.tap(s, 's1');
-  bura.tap(s, 'p'); // бубнами пики не побить — взятка первого
-  assert.equal(s.leader, 'w');
-  assert.equal(points(s.taken.w), 11);
-  assert.equal(s.hands.w.length, 3);
+  assert.match(play(s, ['6♦']).alert, /столько же карт: 2/);
+  s.sel = [];
+  play(s, ['6♦', '7♦']); // бубнами пики не побить — взятка ходившего
+  assert.equal(s.leader, 'a');
+  assert.equal(points(s.taken.a), 11);
+  assert.equal(s.hands.a.length, 3);
   assert.equal(s.hands.b.length, 3);
 });
 
+test('бура на троих: бьёт тот, кто перебил сильнейшие карты, взятка ему', () => {
+  const s = bura.create(['a', 'b', 'c'], rigged([cards('9♠ 6♣ 6♦'), cards('К♠ 7♣ 7♦'), cards('Т♠ 8♣ 8♦')], card('9♥')));
+  play(s, ['9♠']);
+  assert.equal(bura.turn(s), 'b');
+  play(s, ['К♠']); // b бьёт 9♠
+  assert.deepEqual(s.table.best.map((c) => c.r), ['К']);
+  assert.equal(bura.turn(s), 'c');
+  play(s, ['Т♠']); // c бьёт уже короля
+  assert.equal(s.table, null);
+  assert.equal(s.lastTrick.winner, 'c');
+  assert.equal(points(s.taken.c), 15); // Т 11 + К 4
+  assert.equal(s.leader, 'c');
+});
+
+test('бура на троих: ответ слабее уже побивших — не перебивает', () => {
+  const s = bura.create(['a', 'b', 'c'], rigged([cards('9♠ 6♣ 6♦'), cards('Т♠ 7♣ 7♦'), cards('К♠ 8♣ 8♦')], card('9♥')));
+  play(s, ['9♠']);
+  play(s, ['Т♠']);
+  play(s, ['К♠']); // король бьёт девятку, но не туза
+  assert.equal(s.lastTrick.winner, 'b');
+});
+
 test('бура: три козыря на руке — победа сразу', () => {
-  // первому по очереди достаются 6♥ 7♥ 8♥ — три козыря
-  const rest = newDeck().filter((c) => c.s !== '♥');
-  const deck = [card('6♥'), rest[0], card('7♥'), rest[1], card('8♥'), rest[2], ...rest.slice(3), ...cards('9♥ 10♥ В♥ Д♥ К♥ Т♥')];
-  const s = bura.create(deck);
+  const s = bura.create(['a', 'b'], rigged([cards('6♥ 7♥ 8♥'), cards('6♠ 7♠ 8♠')], card('Т♥')));
   const st = bura.status(s);
   assert.equal(st.over, true);
-  assert.equal(st.winner, 'w');
+  assert.deepEqual(st.winners, ['a']);
   assert.match(st.text, /Бура/);
 });
 
-test('бура: 300 случайных партий до конца — карты не теряются, очков 120', () => {
-  const pick = (arr, n) => shuffle([...arr.keys()]).slice(0, n);
-  const shuffle = (a) => a.sort(() => Math.random() - 0.5);
-  for (let game = 0; game < 300; game++) {
-    const s = bura.create();
-    let st = bura.status(s);
-    let guard = 0;
-    while (!st.over && guard++ < 100) {
-      const who = bura.turn(s);
-      const hand = s.hands[who];
-      let idx;
-      if (!s.table) {
-        const suit = hand[Math.floor(Math.random() * hand.length)].s;
-        const same = [...hand.keys()].filter((i) => hand[i].s === suit);
-        idx = shuffle(same).slice(0, 1 + Math.floor(Math.random() * same.length));
-      } else {
-        idx = pick(hand, s.table.length);
+test('бура: сдались все, кроме одного — он победил', () => {
+  const s = bura.create(['a', 'b', 'c']);
+  bura.resign(s, 'b');
+  assert.equal(bura.status(s).over, false);
+  bura.resign(s, 'a');
+  const st = bura.status(s);
+  assert.equal(st.over, true);
+  assert.deepEqual(st.winners, ['c']);
+});
+
+test('бура: по 200 случайных партий на 2–6 игроков — карты не теряются, очков 120', () => {
+  const mix = (a) => a.sort(() => Math.random() - 0.5);
+  for (let n = 2; n <= 6; n++) {
+    const ids = [...'abcdef'].slice(0, n);
+    for (let game = 0; game < 200; game++) {
+      const s = bura.create(ids);
+      let st = bura.status(s);
+      let guard = 0;
+      while (!st.over && guard++ < 200) {
+        const hand = s.hands[bura.turn(s)];
+        let idx;
+        if (!s.table) {
+          const suit = hand[Math.floor(Math.random() * hand.length)].s;
+          const same = [...hand.keys()].filter((i) => hand[i].s === suit);
+          idx = mix(same).slice(0, 1 + Math.floor(Math.random() * Math.min(same.length, bura.maxLead(s))));
+        } else {
+          idx = mix([...hand.keys()]).slice(0, s.table.lead.length);
+        }
+        for (const i of idx) bura.tap(s, `s${i}`);
+        assert.deepEqual(bura.tap(s, 'p'), {}, `${n} игроков`);
+        st = bura.status(s);
+        const onTable = s.table ? s.table.lead.length + s.table.answers.reduce((k, a) => k + a.cards.length, 0) : 0;
+        const total = s.deck.length + onTable + ids.reduce((k, id) => k + s.hands[id].length + s.taken[id].length, 0);
+        assert.equal(total, 36);
       }
-      for (const i of idx) bura.tap(s, `s${i}`);
-      assert.deepEqual(bura.tap(s, 'p'), {});
-      st = bura.status(s);
-      const total = s.deck.length + s.hands.w.length + s.hands.b.length + s.taken.w.length + s.taken.b.length + (s.table?.length ?? 0);
-      assert.equal(total, 36);
+      assert.ok(st.over, `${n} игроков: партия закончилась`);
+      if (!/Бура/.test(st.text)) assert.equal(ids.reduce((k, id) => k + points(s.taken[id]), 0), 120);
     }
-    assert.ok(st.over, 'партия закончилась');
-    if (!/Бура/.test(st.text)) assert.equal(points(s.taken.w) + points(s.taken.b), 120);
   }
 });
 
-test('бура: «Мои карты» видит только нажавший, чужой ход не сделать', async () => {
+test('бура в группе: набор, карты видит только нажавший, ход по очереди', async () => {
   const f = fakeBot();
-  registerDuel(f.bot, { cmd: 'bura', prefix: 'bu', engine: bura, isOwner: () => false });
+  registerBura(f.bot, { isOwner: () => false });
   await f.cmd(1, '/bura');
   const gid = f.lastButtons()[0].callback_data.split(':')[1];
-  await f.tap(2, `bu:${gid}:a`);
-  await f.tap(1, `bu:${gid}:h`);
+  await f.tap(1, `bu:${gid}:start`);
+  assert.match(alertsFor(f.calls).at(-1), /минимум 2/);
+  await f.tap(2, `bu:${gid}:join`);
+  await f.tap(3, `bu:${gid}:join`);
+  await f.tap(2, `bu:${gid}:start`);
+  assert.match(alertsFor(f.calls).at(-1), /Начать может/);
+  await f.tap(1, `bu:${gid}:start`);
+  const text = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text;
+  assert.match(text, /козырь/);
+  const first = Number(/Ход: <b>U(\d)/.exec(text)[1]);
+  await f.tap(first, `bu:${gid}:h`);
   const peek = f.calls.filter((c) => c.method === 'answerCallbackQuery').at(-1).payload;
   assert.equal(peek.show_alert, true);
   assert.match(peek.text, /Ваши карты: 1\) /);
-  const text = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text;
-  assert.match(text, /Козырь: /);
-  assert.ok(!text.includes(peek.text.split('\n')[0].slice(13, 18)), 'карт руки нет в общем сообщении');
-  const first = /🔹 Первый: U(\d)/.exec(text)[1] === '1' ? 1 : 2;
-  await f.tap(3 - first, `bu:${gid}:s0`);
-  assert.match(alertsFor(f.calls).at(-1), /ход соперника/);
+  const firstCard = /1\) (\S+)/.exec(peek.text)[1].replace('✅', '');
+  assert.ok(!text.includes(firstCard), 'карт руки нет в общем сообщении');
+  const notFirst = [1, 2, 3].find((u) => u !== first);
+  await f.tap(notFirst, `bu:${gid}:s0`);
+  assert.match(alertsFor(f.calls).at(-1), /Сейчас ходит/);
+  await f.tap(4, `bu:${gid}:s0`);
+  assert.match(alertsFor(f.calls).at(-1), /не участвуете/);
+  await f.tap(first, `bu:${gid}:s0`);
+  await f.tap(first, `bu:${gid}:p`);
+  assert.match(f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text, /На столе — ход U/);
+  await f.cmd(1, '/stopbura');
+  assert.ok(f.calls.some((c) => c.method === 'sendMessage' && /остановлена/.test(c.payload.text)));
 });
