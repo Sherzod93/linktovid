@@ -1,5 +1,6 @@
-// Переписка группы за сегодня (день по Ташкенту) — для вопросов /ai вида «идём в ресторан или нет?».
-// Хранится в памяти и в data/history.json (переживает перезапуск); вчерашнее удаляется само.
+// Переписка группы за последние дни (по Ташкенту) — для вопросов /ai вида «идём в ресторан или нет?»
+// и «что решили во вторник?». Хранится в памяти и в data/history.json (переживает перезапуск);
+// старше days дней удаляется само.
 // Опросы: Telegram не присылает боту голоса в чужих опросах, поэтому перед ответом бот
 // пересылает опрос в служебный чат — у пересланной копии видны текущие итоги — и сразу удаляет копию.
 import fs from 'node:fs/promises';
@@ -8,14 +9,17 @@ const TZ = 'Asia/Tashkent';
 const dayOf = (unix) => new Date(unix * 1000).toLocaleDateString('en-CA', { timeZone: TZ });
 const timeOf = (unix) => new Date(unix * 1000).toLocaleTimeString('ru-RU', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
 const today = () => dayOf(Date.now() / 1000);
+// первый хранимый день: сегодня и ещё days − 1 дней назад
+const firstDay = (days) => dayOf(Date.now() / 1000 - (days - 1) * 86400);
 
 const nameOf = (u) => (u ? [u.first_name, u.last_name].filter(Boolean).join(' ') || u.title || u.username || '?' : '?');
 const originName = (o) => (o ? (o.sender_user ? nameOf(o.sender_user) : o.sender_user_name ?? o.chat?.title ?? o.sender_chat?.title ?? '?') : null);
 
 export class ChatHistory {
   /** maxChars — сколько последних знаков переписки отдавать модели. */
-  constructor({ file = null, maxChars = 40000, maxMessages = 2000, maxRows = 5 } = {}) {
+  constructor({ file = null, days = 7, maxChars = 120000, maxMessages = 10000, maxRows = 5 } = {}) {
     this.file = file;
+    this.days = days;
     this.maxRows = maxRows;
     this.maxChars = maxChars;
     this.maxMessages = maxMessages;
@@ -52,9 +56,9 @@ export class ChatHistory {
     this.record({ ...sent, chat: { id: chatId }, text, from: { first_name: 'Bot (siz)' } });
   }
 
-  /** Сегодняшние опросы чата: [{ id }] — для обновления итогов. */
-  polls(chatId) {
-    return (this.chats[chatId] ?? []).filter((m) => m.poll && dayOf(m.date) === today());
+  /** Незакрытые опросы чата, последние limit штук: [{ id }] — для обновления итогов. */
+  polls(chatId, limit = 10) {
+    return (this.chats[chatId] ?? []).filter((m) => m.poll && !m.poll.closed).slice(-limit);
   }
 
   updatePoll(chatId, messageId, poll) {
@@ -64,9 +68,16 @@ export class ChatHistory {
     this.scheduleSave();
   }
 
-  /** Сегодняшняя переписка текстом для модели; длинная — последние maxChars знаков. */
-  todayText(chatId) {
-    const lines = (this.chats[chatId] ?? []).filter((m) => dayOf(m.date) === today()).map(lineOf);
+  /** Переписка за хранимые дни текстом для модели, с заголовком на каждый день; длинная — последние maxChars знаков. */
+  recentText(chatId) {
+    const lines = [];
+    let day = null;
+    for (const m of this.chats[chatId] ?? []) {
+      const d = dayOf(m.date);
+      if (d !== day) lines.push(`=== ${d}${d === today() ? ' (bugun)' : ''} ===`);
+      day = d;
+      lines.push(lineOf(m));
+    }
     let out = '';
     for (let i = lines.length - 1; i >= 0; i--) {
       if (out.length + lines[i].length > this.maxChars) return `[…oldingi xabarlar qisqartirildi]\n${out}`.trim();
@@ -76,9 +87,9 @@ export class ChatHistory {
   }
 
   prune() {
-    const d = today();
+    const from = firstDay(this.days);
     for (const [id, list] of Object.entries(this.chats)) {
-      const keep = list.filter((m) => dayOf(m.date) === d && (m.poll || !m.text || rowsOf(m.text) <= this.maxRows));
+      const keep = list.filter((m) => dayOf(m.date) >= from && (m.poll || !m.text || rowsOf(m.text) <= this.maxRows));
       if (keep.length) this.chats[id] = keep;
       else delete this.chats[id];
     }
@@ -140,7 +151,7 @@ function lineOf(m) {
 }
 
 /**
- * Обновляет итоги сегодняшних опросов чата: пересылает каждый в служебный чат peekChatId
+ * Обновляет итоги незакрытых опросов чата: пересылает каждый в служебный чат peekChatId
  * (личка владельца с ботом), берёт итоги у копии и удаляет её. Не вышло — остаются прежние итоги.
  */
 export async function refreshPolls(api, history, chatId, peekChatId) {

@@ -39,14 +39,16 @@ export async function askAi(question, { models, model, ...opts }) {
   throw last;
 }
 
-// переписка группы за сегодня — к системной подсказке, чтобы модель отвечала по ней
+// переписка группы за последние дни — к системной подсказке, чтобы модель отвечала по ней
 const withChatLog = (chatLog) =>
   chatLog
-    ? `${SYSTEM}\n\nQuyida shu guruhning bugungi yozishmasi (Toshkent vaqti bilan) va soʻrovnomalar natijalari. ` +
+    ? `${SYSTEM}\n\nQuyida shu guruhning soʻnggi kunlardagi yozishmasi (Toshkent vaqti bilan, har kun ` +
+      '«=== sana ===» sarlavhasi bilan, «(bugun)» — bugungi kun) va soʻrovnomalar natijalari. ' +
       'Savol guruhdagi gaplar, kelishuvlar yoki soʻrovnoma haqida boʻlsa — faqat shu yozishmaga tayanib javob ber: ' +
-      'kim nima degan, nimaga kelishilgan, soʻrovnomada qaysi variant nechta ovoz olgan va natija qanday. ' +
+      'kim nima degan, qaysi kuni nimaga kelishilgan, soʻrovnomada qaysi variant nechta ovoz olgan va natija qanday. ' +
+      'Savolda kun aytilmagan boʻlsa — eng soʻnggi gaplarga tayan. ' +
       'Yozishmada javob boʻlmasa — shuni ayt. Boshqa savollarga oʻz bilimingdan javob ber.\n\n' +
-      `--- BUGUNGI YOZISHMA ---\n${chatLog}\n--- YOZISHMA OXIRI ---`
+      `--- YOZISHMA ---\n${chatLog}\n--- YOZISHMA OXIRI ---`
     : SYSTEM;
 
 async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeoutSec = 60, context = [], chatLog = '' }) {

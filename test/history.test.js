@@ -22,8 +22,8 @@ test('сообщения, ответы, медиа и опрос — строк�
   h.record({ message_id: 3, date: now, chat, from: vali, text: '/ai salom' });
   h.record({ message_id: 4, date: now, chat, from: ali, photo: [{}], caption: 'menyu' });
   h.record({ message_id: 5, date: now, chat, from: ali, poll: poll([0, 0]) });
-  const text = h.todayText(chat.id);
-  assert.match(text, /^\[\d\d:\d\d\] Ali Valiyev: Bugun «Afsona»/);
+  const text = h.recentText(chat.id);
+  assert.match(text, /^=== \d{4}-\d\d-\d\d \(bugun\) ===\n\[\d\d:\d\d\] Ali Valiyev: Bugun «Afsona»/);
   assert.match(text, /Vali → Ali Valiyev ga javob: Men roziman/);
   assert.match(text, /\[foto\] menyu/);
   assert.match(text, /SOʻROVNOMA\] «Kechqurun restoranga boramizmi\?»: Ha — 0 ovoz; Yoʻq — 0 ovoz/);
@@ -38,29 +38,38 @@ test('длиннее 5 строк (с переносами по ширине т�
   h.record({ message_id: 2, date: now, chat, from: ali, text: 'qator 1\nqator 2\nqator 3\nqator 4\nqator 5\nqator 6' });
   h.record({ message_id: 3, date: now, chat, from: vali, text: 'Soat 8 da restoranda uchrashamiz, kim boradi? Javob bering' });
   h.record({ message_id: 4, date: now, chat, from: vali, text: 'a\nb\nc\nd\ne' });
-  const text = h.todayText(chat.id);
+  const text = h.recentText(chat.id);
   assert.doesNotMatch(text, /Keshbek|qator/);
   assert.match(text, /Soat 8 da restoranda/);
   assert.match(text, /Vali: a\nb\nc\nd\ne$/);
   // исправили короткое на длинное — убирается
   h.record({ message_id: 3, date: now, chat, from: vali, text: post });
-  assert.doesNotMatch(h.todayText(chat.id), /restoranda/);
+  assert.doesNotMatch(h.recentText(chat.id), /restoranda/);
 });
 
-test('исправленное сообщение заменяет прежнее; вчерашнее не попадает', () => {
+test('исправленное сообщение заменяет прежнее', () => {
   const h = new ChatHistory();
   h.record({ message_id: 1, date: now, chat, from: ali, text: 'soat 7 da' });
   h.record({ message_id: 1, date: now, chat, from: ali, text: 'soat 8 da' });
-  h.record({ message_id: 2, date: now - 2 * 86400, chat, from: ali, text: 'eski gap' });
-  assert.equal(h.todayText(chat.id).split('\n').length, 1);
-  assert.match(h.todayText(chat.id), /soat 8 da/);
-  assert.equal(h.todayText(-1), '');
+  assert.equal(h.recentText(chat.id).split('\n').length, 2); // заголовок дня и одно сообщение
+  assert.match(h.recentText(chat.id), /soat 8 da/);
+  assert.equal(h.recentText(-1), '');
+});
+
+test('хранится 7 дней, по заголовку на день; старше — удаляется', () => {
+  const h = new ChatHistory({ days: 7 });
+  h.record({ message_id: 1, date: now - 10 * 86400, chat, from: ali, text: 'juda eski gap' });
+  h.record({ message_id: 2, date: now - 3 * 86400, chat, from: ali, text: 'seshanba kuni kelishdik' });
+  h.record({ message_id: 3, date: now, chat, from: vali, text: 'bugungi gap' });
+  const text = h.recentText(chat.id);
+  assert.doesNotMatch(text, /juda eski/);
+  assert.match(text, /^=== \d{4}-\d\d-\d\d ===\n\[\d\d:\d\d\] Ali Valiyev: seshanba kuni kelishdik\n=== \d{4}-\d\d-\d\d \(bugun\) ===\n.*bugungi gap$/);
 });
 
 test('длинная переписка — последние сообщения, начало отрезано с пометкой', () => {
   const h = new ChatHistory({ maxChars: 300 });
   for (let i = 1; i <= 50; i++) h.record({ message_id: i, date: now, chat, from: ali, text: `xabar ${i}` });
-  const text = h.todayText(chat.id);
+  const text = h.recentText(chat.id);
   assert.ok(text.length < 400);
   assert.match(text, /qisqartirildi/);
   assert.match(text, /xabar 50$/);
@@ -79,5 +88,5 @@ test('итоги опроса берутся у пересланной копи�
   };
   await refreshPolls(api, h, chat.id, 555);
   assert.deepEqual(calls, [['fwd', 555, chat.id, 7, true], ['del', 555, 99]]);
-  assert.match(h.todayText(chat.id), /Ha — 5 ovoz; Yoʻq — 2 ovoz; jami 7 kishi/);
+  assert.match(h.recentText(chat.id), /Ha — 5 ovoz; Yoʻq — 2 ovoz; jami 7 kishi/);
 });

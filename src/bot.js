@@ -75,7 +75,7 @@ bot.use(async (ctx, next) => {
 });
 
 // переписка группы за сегодня — для /ai (config.ai.chatHistory); пишется до всех обработчиков
-const history = new ChatHistory({ file: new URL('../data/history.json', import.meta.url), maxChars: config.ai?.historyMaxChars, maxRows: config.ai?.historyMaxRows });
+const history = new ChatHistory({ file: new URL('../data/history.json', import.meta.url), maxChars: config.ai?.historyMaxChars, maxRows: config.ai?.historyMaxRows, days: config.ai?.historyDays });
 await fs.mkdir(new URL('../data/', import.meta.url), { recursive: true });
 await history.load();
 bot.use((ctx, next) => {
@@ -210,7 +210,7 @@ async function answerAi(ctx, question, context = []) {
     let chatLog = '';
     if (isGroup(ctx) && config.ai.chatHistory) {
       await refreshPolls(ctx.api, history, ctx.chat.id, config.ai.pollPeekChatId ?? config.ownerIds[0]);
-      chatLog = history.todayText(ctx.chat.id);
+      chatLog = history.recentText(ctx.chat.id);
     }
     const { text: answer, model } = await askAi(question.slice(0, config.ai.maxQuestionChars), { apiKey: aiKey, ...config.ai, context, chatLog });
     console.log(`${new Date().toISOString()} ИИ ${ctx.chat.id} от ${uid} (${model}): вопрос ${question.length} зн., переписка ${chatLog.length} зн., ответ ${answer.length} зн.`);

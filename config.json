@@ -18,7 +18,8 @@
     "maxOutputTokens": 1024,
     "timeoutSec": 25,
     "chatHistory": true,
-    "historyMaxChars": 40000,
+    "historyDays": 7,
+    "historyMaxChars": 120000,
     "historyMaxRows": 5,
     "pollPeekChatId": null
   },
