@@ -10,6 +10,7 @@ const fakeApi = () => {
     calls,
     sendPoll: async (...a) => (calls.push(['poll', ...a]), { message_id: 5, poll: { question: a[1] } }),
     sendVenue: async (...a) => (calls.push(['venue', ...a]), { message_id: 6 }),
+    sendMessage: async (...a) => (calls.push(['message', ...a]), { message_id: 7 }),
   };
 };
 
@@ -38,12 +39,34 @@ test('опрос: повторы и пустые варианты убирают
   await assert.rejects(runAiAction(api, -100, { name: 'create_poll', args: { question: 'Q', options: ['bitta'] } }), /kamida 2/);
 });
 
-test('место: найдено — sendVenue с координатами; не найдено — понятная ошибка', async () => {
+test('место: найдено — sendVenue; не найдено или поиск упал — кнопки Google и Яндекс Карт', async () => {
   const api = fakeApi();
-  const geocode = async (q) => (q.includes('Avra') ? { lat: 41.3, lon: 69.2, name: 'Avra', address: 'Toshkent' } : null);
+  const geocode = async (q) => {
+    if (q.includes('Avra')) return { lat: 41.3, lon: 69.2, name: 'Avra', address: 'Toshkent' };
+    if (q.includes('xato')) throw new Error('503');
+    return null;
+  };
   await runAiAction(api, -100, { name: 'send_location', args: { place: 'Avra restoran, Toshkent' } }, {}, { geocode });
   assert.deepEqual(api.calls[0].slice(0, 6), ['venue', -100, 41.3, 69.2, 'Avra', 'Toshkent']);
-  await assert.rejects(runAiAction(api, -100, { name: 'send_location', args: { place: 'yoʻq joy' } }, {}, { geocode }), /topilmadi/);
+
+  await runAiAction(api, -100, { name: 'send_location', args: { place: 'Saydillo ota baliqlari' } }, { reply_parameters: { message_id: 3 } }, { geocode });
+  const [kind, chat, text, extra] = api.calls[1];
+  assert.equal(kind, 'message');
+  assert.equal(chat, -100);
+  assert.match(text, /Saydillo ota baliqlari/);
+  assert.equal(extra.reply_parameters.message_id, 3);
+  const [google, yandex] = extra.reply_markup.inline_keyboard[0];
+  assert.equal(google.url, 'https://www.google.com/maps/search/?api=1&query=Saydillo%20ota%20baliqlari');
+  assert.equal(yandex.url, 'https://yandex.uz/maps/?text=Saydillo%20ota%20baliqlari');
+
+  const err = console.error;
+  console.error = () => {};
+  try {
+    await runAiAction(api, -100, { name: 'send_location', args: { place: 'xato joy' } }, {}, { geocode });
+  } finally {
+    console.error = err;
+  }
+  assert.equal(api.calls[2][0], 'message');
   await assert.rejects(runAiAction(api, -100, { name: 'delete_all', args: {} }), /Nomaʼlum/);
 });
 

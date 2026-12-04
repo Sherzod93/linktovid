@@ -29,7 +29,10 @@ export const AI_TOOLS = [
     parameters: {
       type: 'object',
       properties: {
-        place: { type: 'string', description: 'Qidiruv uchun joy nomi va shahar, masalan «Avra restoran, Toshkent»' },
+        place: {
+          type: 'string',
+          description: 'Qidiruv uchun joy nomi — foydalanuvchi qanday yozgan boʻlsa, shunday. Shaharni faqat foydalanuvchi aytgan boʻlsa qoʻsh, oʻzingdan qoʻshma',
+        },
         title: { type: 'string', description: 'Xaritadagi sarlavha — joyning qisqa nomi' },
       },
       required: ['place'],
@@ -56,9 +59,20 @@ export async function runAiAction(api, chatId, { name, args }, extra = {}, { geo
   }
   if (name === 'send_location') {
     const place = clip(args.place, 200);
-    const found = place && (await geocode(place));
-    if (!found) throw new Error(`«${place}» xaritada topilmadi. Aniqroq yozing: joy nomi va shahar.`);
-    return api.sendVenue(chatId, found.lat, found.lon, clip(args.title, 100) || found.name, found.address, extra);
+    if (!place) throw new Error('Qaysi joy kerakligini yozing.');
+    const found = await geocode(place).catch((e) => (console.error(new Date().toISOString(), 'карта:', e.message), null));
+    if (found) return api.sendVenue(chatId, found.lat, found.lon, clip(args.title, 100) || found.name, found.address, extra);
+    // в OpenStreetMap нет многих кафе и чайхан — даём кнопки поиска в Google и Яндекс Картах
+    const q = encodeURIComponent(place);
+    return api.sendMessage(chatId, `📍 «${place}» — aniq nuqta topilmadi. Xaritada qidiring:`, {
+      ...extra,
+      reply_markup: {
+        inline_keyboard: [[
+          { text: 'Google Maps', url: `https://www.google.com/maps/search/?api=1&query=${q}` },
+          { text: 'Yandex Maps', url: `https://yandex.uz/maps/?text=${q}` },
+        ]],
+      },
+    });
   }
   throw new Error(`Nomaʼlum amal: ${name}`);
 }
