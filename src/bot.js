@@ -5,6 +5,7 @@ import { startMiniApp } from './web/miniapp.js';
 import { parseMessageLink, parseChatId } from './tg-link.js';
 import { isRussian, translate } from './translate.js';
 import { askAi, AiError, splitMessage } from './ai.js';
+import { AI_TOOLS, runAiAction } from './ai-actions.js';
 import { ChatHistory, refreshPolls } from './history.js';
 import { config, findLink, download, cleanup, cleanupAll } from './downloader.js';
 
@@ -212,12 +213,28 @@ async function answerAi(ctx, question, context = []) {
       await refreshPolls(ctx.api, history, ctx.chat.id, config.ai.pollPeekChatId ?? config.ownerIds[0]);
       chatLog = history.recentText(ctx.chat.id);
     }
-    const { text: answer, model } = await askAi(question.slice(0, config.ai.maxQuestionChars), { apiKey: aiKey, ...config.ai, context, chatLog });
-    console.log(`${new Date().toISOString()} ИИ ${ctx.chat.id} от ${uid} (${model}): вопрос ${question.length} зн., переписка ${chatLog.length} зн., ответ ${answer.length} зн.`);
+    const tools = config.ai.actions ? AI_TOOLS : [];
+    const { text: answer, calls, model } = await askAi(question.slice(0, config.ai.maxQuestionChars), { apiKey: aiKey, ...config.ai, context, chatLog, tools });
+    console.log(`${new Date().toISOString()} ИИ ${ctx.chat.id} от ${uid} (${model}): вопрос ${question.length} зн., переписка ${chatLog.length} зн., ответ ${answer?.length ?? 0} зн.${calls.length ? `, действия: ${calls.map((c) => c.name).join(', ')}` : ''}`);
     let sent;
-    for (const part of splitMessage(answer)) sent = await ctx.reply(part, replyTo);
-    aiAnswers.set(`${ctx.chat.id}:${sent.message_id}`, { question, answer });
-    if (aiAnswers.size > 1000) aiAnswers.delete(aiAnswers.keys().next().value);
+    if (answer) for (const part of splitMessage(answer)) sent = await ctx.reply(part, replyTo);
+    if (sent) {
+      aiAnswers.set(`${ctx.chat.id}:${sent.message_id}`, { question, answer });
+      if (aiAnswers.size > 1000) aiAnswers.delete(aiAnswers.keys().next().value);
+    }
+    for (const call of calls.slice(0, 3)) {
+      try {
+        const done = await runAiAction(ctx.api, ctx.chat.id, call, replyTo);
+        // опрос, созданный ботом, — в переписку от имени попросившего: /ai потом видит его итоги
+        if (done?.poll && isGroup(ctx) && config.ai.chatHistory) {
+          const who = [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' ');
+          history.record({ ...done, chat: ctx.chat, from: { first_name: `${who} (bot orqali)` } });
+        }
+      } catch (e) {
+        console.error(new Date().toISOString(), `ИИ действие ${call.name}:`, e.description ?? e.message);
+        await ctx.reply(`❌ ${e.description ? `Telegram rad etdi: ${e.description}` : e.message}`, replyTo).catch(() => {});
+      }
+    }
   } catch (e) {
     console.error(new Date().toISOString(), 'ИИ:', e.message);
     await ctx.reply(`❌ ${e instanceof AiError ? e.message : 'Javob olib boʻlmadi.'}`, replyTo).catch(() => {});

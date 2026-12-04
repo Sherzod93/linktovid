@@ -21,7 +21,8 @@
     "historyDays": 7,
     "historyMaxChars": 120000,
     "historyMaxRows": 5,
-    "pollPeekChatId": null
+    "pollPeekChatId": null,
+    "actions": true
   },
   "web": {
     "host": "127.0.0.1",

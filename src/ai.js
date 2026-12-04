@@ -7,7 +7,9 @@ const SYSTEM =
   'Sen Telegram guruhidagi yordamchi botsan. Savol qaysi tilda berilgan boʻlsa, oʻsha tilda javob ber ' +
   '(oʻzbekcha savolga — oʻzbek lotin yozuvida). Qisqa va aniq javob ber, odatda 2–6 gap; ' +
   'roʻyxat kerak boʻlsa — oddiy chiziqcha bilan. Markdown, jadval va ** belgilarini ishlatma: ' +
-  'javob oddiy matn sifatida koʻrsatiladi. Bilmasang — bilmasligingni ayt, toʻqib chiqarma.';
+  'javob oddiy matn sifatida koʻrsatiladi. Bilmasang — bilmasligingni ayt, toʻqib chiqarma. ' +
+  'Senda amallar (funksiyalar) bor: soʻrovnoma tuzish, joyni xaritada yuborish. Ularni faqat foydalanuvchi ' +
+  'shuni soʻraganda yoki savoldan aniq kerakligi koʻrinib turganda chaqir; amal bilan birga 1 qisqa gap yoz.';
 
 // retry — можно спросить другую модель (перегрузка, лимит, таймаут); иначе ошибка общая для всех
 export class AiError extends Error {
@@ -22,14 +24,15 @@ export class AiError extends Error {
  * в лимит (429) или молчит дольше timeoutSec — вопрос уходит следующей. Бесплатные модели
  * Gemini часто отвечают 503 «high demand», а лимиты у каждой модели свои.
  * context — прошлый обмен в цепочке ответов: [{ role: 'user'|'model', text }].
- * Возвращает { text, model }; при отказе всех бросает AiError с понятным пользователю текстом.
+ * tools — описания действий (function calling): модель может попросить, например, создать опрос.
+ * Возвращает { text, calls: [{ name, args }], model }; при отказе всех бросает AiError с понятным текстом.
  */
 export async function askAi(question, { models, model, ...opts }) {
   const list = models ?? [model];
   let last;
   for (const m of list) {
     try {
-      return { text: await askModel(question, { ...opts, model: m }), model: m };
+      return { ...(await askModel(question, { ...opts, model: m })), model: m };
     } catch (e) {
       if (!(e instanceof AiError) || !e.retry) throw e;
       console.error(new Date().toISOString(), `ИИ: ${m} — ${e.message}`);
@@ -51,7 +54,7 @@ const withChatLog = (chatLog) =>
       `--- YOZISHMA ---\n${chatLog}\n--- YOZISHMA OXIRI ---`
     : SYSTEM;
 
-async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeoutSec = 60, context = [], chatLog = '' }) {
+async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeoutSec = 60, context = [], chatLog = '', tools = [] }) {
   const contents = [...context, { role: 'user', text: question }].map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
   let res;
   try {
@@ -62,6 +65,7 @@ async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeo
         systemInstruction: { parts: [{ text: withChatLog(chatLog) }] },
         contents,
         generationConfig: { maxOutputTokens },
+        ...(tools.length ? { tools: [{ functionDeclarations: tools }] } : {}),
       }),
       signal: AbortSignal.timeout(timeoutSec * 1000),
     });
@@ -72,8 +76,15 @@ async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeo
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new AiError(httpError(res.status, body), res.status === 429 || res.status >= 500);
   const text = parseAiReply(body);
-  if (!text) throw new AiError('Javob boʻsh keldi (savol filtrdan oʻtmagan boʻlishi mumkin). Boshqacha soʻrab koʻring.');
-  return text;
+  const calls = parseAiCalls(body);
+  if (!text && !calls.length) throw new AiError('Javob boʻsh keldi (savol filtrdan oʻtmagan boʻlishi mumkin). Boshqacha soʻrab koʻring.');
+  return { text, calls };
+}
+
+/** Действия, которые просит модель: [{ name, args }] из частей functionCall первого варианта. */
+export function parseAiCalls(body) {
+  const parts = body?.candidates?.[0]?.content?.parts ?? [];
+  return parts.filter((p) => p.functionCall?.name).map((p) => ({ name: p.functionCall.name, args: p.functionCall.args ?? {} }));
 }
 
 /** Текст из ответа generateContent — куски первого варианта, склеенные; нет текста — null. */

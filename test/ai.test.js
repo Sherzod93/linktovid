@@ -26,7 +26,7 @@ test('запрос: ключ в заголовке, а не в адресе; п�
     model: 'gemini-flash-latest',
     context: [{ role: 'user', text: 'Toshkent' }, { role: 'model', text: 'Poytaxt' }],
   });
-  assert.deepEqual(out, { text: '345 km', model: 'gemini-flash-latest' });
+  assert.deepEqual(out, { text: '345 km', calls: [], model: 'gemini-flash-latest' });
   assert.match(seen.url, /models\/gemini-flash-latest:generateContent$/);
   assert.equal(seen.url.includes('k-123'), false);
   assert.equal(seen.init.headers['x-goog-api-key'], 'k-123');
@@ -56,7 +56,7 @@ test('перегружена или лимит — спрашиваем след
   const err = console.error;
   console.error = () => {};
   try {
-    assert.deepEqual(await askAi('?', { apiKey: 'k', models: ['a', 'b', 'c'] }), { text: 'ok', model: 'c' });
+    assert.deepEqual(await askAi('?', { apiKey: 'k', models: ['a', 'b', 'c'] }), { text: 'ok', calls: [], model: 'c' });
     assert.deepEqual(asked, ['a', 'b', 'c']);
     await assert.rejects(askAi('?', { apiKey: 'k', models: ['a', 'b'] }), /limit/);
   } finally {
