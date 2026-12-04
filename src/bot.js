@@ -7,6 +7,7 @@ import { chess } from './games/chess.js';
 import { checkers } from './games/checkers.js';
 import { registerBura } from './games/bura-game.js';
 import { startMiniApp } from './web/miniapp.js';
+import { parseMessageLink } from './tg-link.js';
 import { config, findLink, download, cleanup, cleanupAll } from './downloader.js';
 
 // видео на диске не храним: каждое удаляется сразу после отправки,
@@ -38,7 +39,7 @@ const saveChats = async () => {
 if (openMode) console.warn('ownerIds в config.json пуст — бот открыт всем. Узнать свой ID: /id');
 
 // /id — до проверки доступа, чтобы владелец мог узнать свой ID
-bot.command('id', (ctx) => ctx.reply(`Ваш ID: ${ctx.from?.id}\nID этого чата: ${ctx.chat.id}`));
+bot.command('id', (ctx) => ctx.reply(`Sizning ID: ${ctx.from?.id}\nBu chat ID si: ${ctx.chat.id}`));
 
 // бота добавили в группу или убрали из неё
 bot.on('my_chat_member', async (ctx) => {
@@ -52,10 +53,10 @@ bot.on('my_chat_member', async (ctx) => {
         await saveChats();
       }
       console.log(`${new Date().toISOString()} добавлен владельцем в ${chatId} «${ctx.chat.title}»`);
-      await ctx.reply('Готово: пришлите ссылку на YouTube или Instagram — верну видео.').catch(() => {});
+      await ctx.reply('Tayyor: YouTube yoki Instagram havolasini yuboring — videoni qaytaraman.').catch(() => {});
     } else if (!chatAllowed(chatId)) {
       console.log(`${new Date().toISOString()} чужая группа ${chatId} «${ctx.chat.title}», добавил ${ctx.from.id} — выхожу`);
-      await ctx.reply('Это личный бот, в этой группе он не работает.').catch(() => {});
+      await ctx.reply('Bu shaxsiy bot, bu guruhda ishlamaydi.').catch(() => {});
       await ctx.leaveChat().catch(() => {});
     }
   } else if ((status === 'left' || status === 'kicked') && addedChats.delete(chatId)) {
@@ -72,32 +73,44 @@ bot.use(async (ctx, next) => {
     return ctx.leaveChat().catch(() => {});
   }
   if (ctx.chat.type === 'private' && owners.has(ctx.from?.id)) return next();
-  if (ctx.chat.type === 'private') return ctx.reply('Это личный бот.');
+  if (ctx.chat.type === 'private') return ctx.reply('Bu shaxsiy bot.');
 });
 
 const HELP =
-  'Пришлите ссылку на видео — верну файл.\n\n' +
-  'Поддерживается:\n' +
-  '• YouTube — видео, Shorts\n' +
-  '• Instagram — Reels, посты (в т.ч. карусели)\n\n' +
-  `Лимит Telegram для ботов — ${config.maxFileMb} МБ на файл, качество до ${config.maxHeight}p.\n\n` +
-  'Игры в группе:\n' +
-  '/mafia — мафия: охотники против мирных\n' +
-  '/chess — шахматы на двоих\n' +
-  '/checkers — шашки на двоих\n' +
-  '/bura — бура на 2–6 игроков\n' +
-  '/stopbura — остановить буру\n' +
-  '/play — игра в окне Telegram (Mini App)\n' +
-  '/stopmafia — остановить мафию';
+  'Video havolasini yuboring — faylni qaytaraman.\n\n' +
+  'Qoʻllab-quvvatlanadi:\n' +
+  '• YouTube — video, Shorts\n' +
+  '• Instagram — Reels, postlar (karusellar ham)\n\n' +
+  `Telegram botlar uchun cheklovi — fayl ${config.maxFileMb} MB gacha, sifat ${config.maxHeight}p gacha.\n\n` +
+  'Oʻyinlar:\n' +
+  '/chess — shaxmat (guruhda — ikki kishi yoki bot bilan, shaxsiy chatda — bot bilan)\n' +
+  '/checkers — shashka (xuddi shunday)\n' +
+  '/bura — bura, 2–6 oʻyinchi, botlar ham qoʻshsa boʻladi\n' +
+  '/stopbura — burani toʻxtatish\n' +
+  '/mafia — mafiya: ovchilar tinch aholiga qarshi (faqat guruhda)\n' +
+  '/stopmafia — mafiyani toʻxtatish\n' +
+  '/play — Telegram oynasida oʻyin (Mini App, guruhda)';
 
 bot.command(['start', 'help'], (ctx) => ctx.reply(HELP));
 
-// /del ответом на сообщение бота — бот его удаляет (только владелец)
+// /del ответом на сообщение бота — бот его удаляет (только владелец).
+// /del <ссылка на сообщение> — то же по ссылке, из любого чата, хоть из лички с ботом.
 bot.command('del', async (ctx) => {
   if (!owners.has(ctx.from?.id)) return;
+  if (ctx.match) {
+    const link = parseMessageLink(ctx.match);
+    if (!link) return ctx.reply('Havola tushunarsiz. Masalan: /del https://t.me/c/1234567890/42');
+    try {
+      await ctx.api.deleteMessage(link.chatId, link.messageId);
+      await ctx.reply('Oʻchirildi.');
+    } catch (e) {
+      await ctx.reply(`Oʻchirib boʻlmadi: ${e.description ?? e.message}`);
+    }
+    return;
+  }
   const target = ctx.message.reply_to_message;
   if (!target || target.from?.id !== ctx.me.id) {
-    return ctx.reply('/del ni bot xabariga javob qilib yuboring.');
+    return ctx.reply('/del ni bot xabariga javob qilib yuboring yoki havolasini qoʻshing: /del https://t.me/c/…/…');
   }
   await ctx.api.deleteMessage(ctx.chat.id, target.message_id).catch((e) => ctx.reply(`Oʻchirib boʻlmadi: ${e.description ?? e.message}`));
   await ctx.deleteMessage().catch(() => {}); // свою команду бот удалит, только если он админ группы
@@ -115,7 +128,7 @@ bot.on('message:text', async (ctx) => {
   const link = findLink(ctx.message.text);
   if (!link) {
     // в группе обычная переписка — не наше дело
-    return isGroup(ctx) ? undefined : ctx.reply('Не вижу ссылки на YouTube или Instagram. /help');
+    return isGroup(ctx) ? undefined : ctx.reply('YouTube yoki Instagram havolasini koʻrmayapman. /help');
   }
 
   console.log(`${new Date().toISOString()} ${ctx.chat.type} ${ctx.chat.id} от ${ctx.from?.id} ${link.source} ${link.url}`);
@@ -124,10 +137,10 @@ bot.on('message:text', async (ctx) => {
   const replyTo = { reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true } };
 
   const uid = ctx.from.id;
-  if (busy.has(uid)) return ctx.reply('Подождите, предыдущее видео ещё качается.', replyTo);
+  if (busy.has(uid)) return ctx.reply('Kuting, oldingi video hali yuklanyapti.', replyTo);
   busy.add(uid);
 
-  const status = await ctx.reply('⏳ Скачиваю…', replyTo);
+  const status = await ctx.reply('⏳ Yuklanyapti…', replyTo);
   await ctx.replyWithChatAction('upload_video').catch(() => {});
 
   let result;
@@ -145,10 +158,10 @@ bot.on('message:text', async (ctx) => {
       }
       sent++;
     }
-    if (!sent) throw new Error(`Файл больше ${config.maxFileMb} МБ — Telegram не даст его отправить.`);
+    if (!sent) throw new Error(`Fayl ${config.maxFileMb} MB dan katta — Telegram uni yuborishga ruxsat bermaydi.`);
     await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
   } catch (err) {
-    const msg = err instanceof GrammyError ? `Telegram отказал: ${err.description}` : err.message;
+    const msg = err instanceof GrammyError ? `Telegram rad etdi: ${err.description}` : err.message;
     console.error(new Date().toISOString(), link.url, msg);
     await ctx.api.editMessageText(ctx.chat.id, status.message_id, '❌ ' + msg).catch(() => ctx.reply('❌ ' + msg, replyTo));
   } finally {
@@ -159,17 +172,23 @@ bot.on('message:text', async (ctx) => {
 
 bot.catch((err) => console.error('Ошибка бота:', err.error));
 
-await bot.api.setMyCommands([{ command: 'help', description: 'Что умеет бот' }]);
+await bot.api.setMyCommands([
+  { command: 'chess', description: 'Shaxmat bot bilan' },
+  { command: 'checkers', description: 'Shashka bot bilan' },
+  { command: 'bura', description: 'Bura botlar bilan' },
+  { command: 'stopbura', description: 'Burani toʻxtatish' },
+  { command: 'help', description: 'Bot nima qila oladi' },
+]);
 await bot.api.setMyCommands(
   [
-    { command: 'mafia', description: 'Мафия: охотники против мирных' },
-    { command: 'chess', description: 'Шахматы на двоих' },
-    { command: 'checkers', description: 'Шашки на двоих' },
-    { command: 'bura', description: 'Бура на 2–6 игроков' },
-    { command: 'stopbura', description: 'Остановить буру' },
-    { command: 'play', description: 'Игра в окне Telegram (Mini App)' },
-    { command: 'stopmafia', description: 'Остановить мафию' },
-    { command: 'help', description: 'Что умеет бот' },
+    { command: 'mafia', description: 'Mafiya: ovchilar tinch aholiga qarshi' },
+    { command: 'chess', description: 'Shaxmat: ikki kishi yoki bot bilan' },
+    { command: 'checkers', description: 'Shashka: ikki kishi yoki bot bilan' },
+    { command: 'bura', description: 'Bura: 2–6 oʻyinchi, botlar bilan ham' },
+    { command: 'stopbura', description: 'Burani toʻxtatish' },
+    { command: 'play', description: 'Telegram oynasida oʻyin (Mini App)' },
+    { command: 'stopmafia', description: 'Mafiyani toʻxtatish' },
+    { command: 'help', description: 'Bot nima qila oladi' },
   ],
   { scope: { type: 'all_group_chats' } },
 );
