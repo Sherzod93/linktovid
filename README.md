@@ -13,6 +13,8 @@
 2. `copy .env.example .env` и впишите `BOT_TOKEN=...`.
 3. `npm install` (один раз), затем `npm start`.
 
+На сервере бот работает под `pm2` — пошагово в [docs/deploy.md](docs/deploy.md).
+
 Проверка загрузчика без Telegram: `npm run check -- https://youtu.be/jNQXAC9IVRw`
 
 ## Настройки — `config.json`
