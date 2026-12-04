@@ -30,6 +30,23 @@ test('сообщения, ответы, медиа и опрос — строк�
   assert.doesNotMatch(text, /\/ai/);
 });
 
+test('длиннее 5 строк (с переносами по ширине телефона) — в анализ не берётся', () => {
+  const h = new ChatHistory();
+  const post = 'Keshbekni yechib olishga shoshiling: Oʻzbekistonda 1 apreldan boshlab Soliqda xaridlar uchun ' +
+    'odatdagi 1% toʻlovni bekor qilish mumkin.\n\nRasmiylar Soliq ilovasida cashback islohotini muhokama qilmoqda.';
+  h.record({ message_id: 1, date: now, chat, from: ali, text: post, forward_origin: { type: 'channel', chat: { title: 'Kun.uz' } } });
+  h.record({ message_id: 2, date: now, chat, from: ali, text: 'qator 1\nqator 2\nqator 3\nqator 4\nqator 5\nqator 6' });
+  h.record({ message_id: 3, date: now, chat, from: vali, text: 'Soat 8 da restoranda uchrashamiz, kim boradi? Javob bering' });
+  h.record({ message_id: 4, date: now, chat, from: vali, text: 'a\nb\nc\nd\ne' });
+  const text = h.todayText(chat.id);
+  assert.doesNotMatch(text, /Keshbek|qator/);
+  assert.match(text, /Soat 8 da restoranda/);
+  assert.match(text, /Vali: a\nb\nc\nd\ne$/);
+  // исправили короткое на длинное — убирается
+  h.record({ message_id: 3, date: now, chat, from: vali, text: post });
+  assert.doesNotMatch(h.todayText(chat.id), /restoranda/);
+});
+
 test('исправленное сообщение заменяет прежнее; вчерашнее не попадает', () => {
   const h = new ChatHistory();
   h.record({ message_id: 1, date: now, chat, from: ali, text: 'soat 7 da' });

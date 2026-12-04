@@ -19,6 +19,7 @@
     "timeoutSec": 25,
     "chatHistory": true,
     "historyMaxChars": 40000,
+    "historyMaxRows": 5,
     "pollPeekChatId": null
   },
   "web": {

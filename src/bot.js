@@ -75,7 +75,7 @@ bot.use(async (ctx, next) => {
 });
 
 // переписка группы за сегодня — для /ai (config.ai.chatHistory); пишется до всех обработчиков
-const history = new ChatHistory({ file: new URL('../data/history.json', import.meta.url), maxChars: config.ai?.historyMaxChars });
+const history = new ChatHistory({ file: new URL('../data/history.json', import.meta.url), maxChars: config.ai?.historyMaxChars, maxRows: config.ai?.historyMaxRows });
 await fs.mkdir(new URL('../data/', import.meta.url), { recursive: true });
 await history.load();
 bot.use((ctx, next) => {

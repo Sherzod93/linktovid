@@ -14,8 +14,9 @@ const originName = (o) => (o ? (o.sender_user ? nameOf(o.sender_user) : o.sender
 
 export class ChatHistory {
   /** maxChars — сколько последних знаков переписки отдавать модели. */
-  constructor({ file = null, maxChars = 40000, maxMessages = 2000 } = {}) {
+  constructor({ file = null, maxChars = 40000, maxMessages = 2000, maxRows = 5 } = {}) {
     this.file = file;
+    this.maxRows = maxRows;
     this.maxChars = maxChars;
     this.maxMessages = maxMessages;
     this.chats = {}; // chatId → [{ id, date, from, text, reply?, fwd?, poll? }]
@@ -31,9 +32,14 @@ export class ChatHistory {
   /** Записывает сообщение группы (новое или исправленное). Команды и пустое не пишутся. */
   record(msg) {
     const entry = toEntry(msg);
-    if (!entry) return;
     const list = (this.chats[msg.chat.id] ??= []);
-    const i = list.findIndex((m) => m.id === entry.id);
+    const i = list.findIndex((m) => m.id === msg.message_id);
+    // длинное (пересланный пост, статья) в анализ не берём; исправили на длинное — убираем
+    if (entry?.text && rowsOf(entry.text) > this.maxRows && !entry.poll) {
+      if (i >= 0) list.splice(i, 1);
+      return;
+    }
+    if (!entry) return;
     if (i >= 0) list[i] = { ...list[i], ...entry, poll: entry.poll ?? list[i].poll };
     else list.push(entry);
     if (list.length > this.maxMessages) list.splice(0, list.length - this.maxMessages);
@@ -87,6 +93,11 @@ export class ChatHistory {
     this.saveTimer.unref?.();
   }
 }
+
+// Строк в сообщении так, как их видно в Telegram на телефоне: длинная строка переносится
+// примерно по 45 знаков, и каждый перенос — тоже строка.
+const ROW_CHARS = 45;
+export const rowsOf = (text) => text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / ROW_CHARS)), 0);
 
 function toEntry(msg) {
   const poll = msg.poll ? pollOf(msg.poll) : null;
