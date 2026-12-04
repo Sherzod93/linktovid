@@ -160,8 +160,9 @@ const isOwner = (id) => owners.has(id);
 startMiniApp(bot, { config, isOwner });
 
 // Перевод русских сообщений в группах — настройка translate в config.json, null выключает.
+// Переводится и текст, и подпись к фото или видео: посты из каналов часто пересылают с картинкой.
 const translateReply = async (ctx) => {
-  const text = ctx.message.text;
+  const text = ctx.message.text ?? ctx.message.caption ?? '';
   if (!config.translate || ctx.from?.is_bot || text.startsWith('/') || !isRussian(text)) return;
   try {
     const out = await translate(text, config.translate);
@@ -173,6 +174,8 @@ const translateReply = async (ctx) => {
     console.error(new Date().toISOString(), 'перевод:', e.message);
   }
 };
+
+bot.on('message:caption', (ctx) => (isGroup(ctx) ? translateReply(ctx) : undefined));
 
 bot.on('message:text', async (ctx) => {
   const link = findLink(ctx.message.text);

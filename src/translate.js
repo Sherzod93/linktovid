@@ -5,7 +5,7 @@
 const CYR = /[А-Яа-яЁё]/g;
 const LATIN = /[A-Za-z]/g;
 // буквы узбекской кириллицы — такого текста русским не считаем
-const UZ_CYR = /[ЎўҚқҒғҲҳ]/;
+const UZ_CYR_ALL = /[ЎўҚқҒғҲҳ]/g;
 const count = (s, re) => s.match(re)?.length ?? 0;
 
 // Узбекские слова, которые часто пишут кириллицей с русской клавиатуры (без ў қ ғ ҳ).
@@ -20,13 +20,16 @@ const UZ_WORDS = new Set(
 
 // Русский текст: кириллицы не меньше 3 букв и больше, чем латиницы; ссылки, @имена и /команды не в счёт.
 // Это только грубый отбор: окончательно язык определяет Google (см. translate).
+// Узбекские буквы и слова считаются долей: в длинном русском посте (переслан из канала) случайное
+// «бор» или имя с «ў» не должно отменять перевод — отменяет, только если узбекского заметно много.
 export function isRussian(text) {
-  const s = String(text ?? '').replace(/https?:\/\/\S+|[@/]\w+/g, ' ');
-  if (UZ_CYR.test(s)) return false;
+  const s = String(text ?? '').replace(/https?:\/\/\S+|[@/#]\w+/g, ' ');
   const cyr = count(s, CYR);
   if (cyr < 3 || cyr <= count(s, LATIN)) return false;
-  const words = s.toLowerCase().match(/[а-яё]+/g) ?? [];
-  return !words.some((w) => UZ_WORDS.has(w));
+  if (count(s, UZ_CYR_ALL) * 50 >= cyr) return false; // ў қ ғ ҳ — от 2% кириллицы
+  const words = s.toLowerCase().match(/[а-яёўқғҳ]+/g) ?? [];
+  const uz = words.filter((w) => UZ_WORDS.has(w)).length;
+  return uz * 5 < words.length; // узбекских слов меньше 20%
 }
 
 // Ответ Google: [[["перевод", "оригинал", …], …], null, "ru", …] — куски перевода по
