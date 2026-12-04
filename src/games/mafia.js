@@ -1,15 +1,9 @@
-// Мафия в группе: только охотники и мирные жители. Тексты — узбекские.
+// Мафия в группе кнопками: только охотники и мирные жители. Тексты — узбекские.
 // Роль и ночной выбор — кнопками в группе: ответ на нажатие видит только нажавший.
+// Правила (роли, подсчёт голосов, победа) — общие с Mini App, в mafia-core.js.
 import { InlineKeyboard } from 'grammy';
-import { esc, userName, rid, safe, shuffle, isGroupChat } from './util.js';
-
-const MIN_PLAYERS = 4;
-const MAX_PLAYERS = 20;
-const NIGHT_SEC = 60;
-const DAY_SEC = 120;
-
-const ROLE = { hunter: '🔫 ovchi', citizen: '🙂 tinch aholi' };
-const huntersCount = (n) => Math.max(1, Math.floor(n / 4)); // 4–7 → 1, 8–11 → 2, …
+import { esc, userName, rid, safe, isGroupChat } from './util.js';
+import { MIN_PLAYERS, MAX_PLAYERS, NIGHT_SEC, DAY_SEC, ROLE, huntersCount, top, winnerOf, WIN_TEXT, dealRoles } from './mafia-core.js';
 
 const games = new Map(); // chatId → игра
 
@@ -23,17 +17,6 @@ function finish(g) {
   clearTimeout(g.timer);
   g.phase = 'over';
   games.delete(g.chatId);
-}
-
-/** Победитель голосования: при равенстве — случайный из лидеров (allowTie) или никто. */
-function top(votes, allowTie) {
-  const tally = new Map();
-  for (const t of votes.values()) tally.set(t, (tally.get(t) ?? 0) + 1);
-  if (!tally.size) return null;
-  const max = Math.max(...tally.values());
-  const leaders = [...tally].filter(([, n]) => n === max).map(([id]) => id);
-  if (leaders.length > 1 && !allowTie) return null;
-  return leaders[Math.floor(Math.random() * leaders.length)];
 }
 
 const rolesList = (g) =>
@@ -73,9 +56,10 @@ function playersKb(g, action, extra) {
 // ---------- ход игры ----------
 
 async function startGame(g) {
-  const ids = shuffle([...g.players.keys()]);
+  const ids = [...g.players.keys()];
   const h = huntersCount(ids.length);
-  ids.forEach((id, i) => (g.players.get(id).role = i < h ? 'hunter' : 'citizen'));
+  const roles = dealRoles(ids);
+  for (const id of ids) g.players.get(id).role = roles[id];
   g.phase = 'started';
   await safe(g.api.editMessageText(g.chatId, g.lobbyMsg, lobbyText(g) + '\n\nQabul yopildi.', { parse_mode: 'HTML' }));
   await send(
@@ -158,12 +142,9 @@ async function endDay(g, round) {
 }
 
 async function checkWin(g) {
-  const a = alive(g);
-  const h = a.filter((p) => p.role === 'hunter').length;
-  let win = null;
-  if (h === 0) win = '🙂 Tinch aholi gʻalaba qildi!';
-  else if (h >= a.length - h) win = '🔫 Ovchilar gʻalaba qildi!';
-  if (!win) return false;
+  const w = winnerOf(alive(g).map((p) => p.role));
+  if (!w) return false;
+  const win = WIN_TEXT[w];
   finish(g);
   await send(g, `🏁 <b>${win}</b>\n\n${rolesList(g)}`);
   return true;
@@ -172,8 +153,8 @@ async function checkWin(g) {
 // ---------- регистрация ----------
 
 export function registerMafia(bot, { isOwner }) {
-  bot.command('mafia', async (ctx) => {
-    if (!isGroupChat(ctx)) return ctx.reply('Mafiya guruhda oʻynaladi.');
+  bot.command('mafia', async (ctx, next) => {
+    if (!isGroupChat(ctx)) return next(); // в личке — Mini App с ботами (miniapp.js)
     if (games.has(ctx.chat.id)) return ctx.reply('Bu chatda oʻyin allaqachon ketyapti. Toʻxtatish: /stopmafia');
     const g = { id: rid(), chatId: ctx.chat.id, creator: ctx.from.id, phase: 'lobby', players: new Map(), round: 0, api: ctx.api };
     g.players.set(ctx.from.id, { id: ctx.from.id, name: userName(ctx.from), role: null, alive: true });

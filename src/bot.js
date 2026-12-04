@@ -80,13 +80,13 @@ const HELP =
   '• Instagram — Reels, postlar (karusellar ham)\n\n' +
   `Telegram botlar uchun cheklovi — fayl ${config.maxFileMb} MB gacha, sifat ${config.maxHeight}p gacha.\n\n` +
   'Oʻyinlar:\n' +
-  '/mafia — mafiya: ovchilar tinch aholiga qarshi (faqat guruhda)\n' +
+  '/mafia — mafiya: ovchilar tinch aholiga qarshi (guruhda — tugmalar bilan, shaxsiy chatda — Mini App, botlar bilan)\n' +
   '/stopmafia — mafiyani toʻxtatish\n\n' +
   'Telegram oynasida (Mini App) — guruhda odamlar bilan, shaxsiy chatda bot bilan:\n' +
   '/chess — shaxmat\n' +
   '/checkers — shashka\n' +
   '/bura — bura, 2–6 oʻyinchi, botlar ham qoʻshsa boʻladi\n' +
-  '/play — oʻyinni tanlash';
+  '/play — oʻyinni tanlash (mafiya ham: guruhda Mini App xonasi)';
 
 bot.command(['start', 'help'], (ctx) => ctx.reply(HELP));
 
@@ -230,6 +230,7 @@ await bot.api.setMyCommands([
   { command: 'chess', description: 'Shaxmat bot bilan (Mini App)' },
   { command: 'checkers', description: 'Shashka bot bilan (Mini App)' },
   { command: 'bura', description: 'Bura botlar bilan (Mini App)' },
+  { command: 'mafia', description: 'Mafiya botlar bilan (Mini App)' },
   { command: 'play', description: 'Oʻyinlar Telegram oynasida (Mini App)' },
   { command: 'help', description: 'Bot nima qila oladi' },
 ]);

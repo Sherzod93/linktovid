@@ -1,4 +1,4 @@
-// Mini App: шахматы, шашки, бура. Сервер — источник правды: присылает, что видит этот
+// Mini App: шахматы, шашки, бура, мафия. Сервер — источник правды: присылает, что видит этот
 // человек (позицию, свои карты, свои возможные ходы); страница только рисует и шлёт ход.
 // Открыт по ссылке из группы — комната группы; открыт из чата с ботом (без комнаты) —
 // меню игр и партия с ботом.
@@ -21,6 +21,7 @@ let picked = []; // бура: выбранные карты руки (индек
 let handKey = ''; // бура: рука изменилась — выбор сбрасывается
 // меню в чате с ботом: выбранная игра; /chess, /checkers, /bura открывают сразу свою (?game=)
 let menuGame = new URLSearchParams(location.search).get('game');
+let tick = null; // мафия: обратный отсчёт фазы
 
 // ---------- связь с сервером ----------
 
@@ -143,9 +144,11 @@ function render(v) {
   $('board').className = 'board ' + (v.game ?? '');
   $('table').replaceChildren();
   $('moves').textContent = '';
+  clearInterval(tick);
   if (v.menu) return renderMenu(v);
   if (v.phase === 'waiting') return renderWaiting(v);
   if (v.game === 'bura') return renderBura(v);
+  if (v.game === 'mafia') return renderMafia(v);
   return renderDuel(v);
 }
 
@@ -176,8 +179,9 @@ function renderMenu(v) {
     setStatus('Bot kuchini tanlang:');
     g.levels.forEach((name, level) => box.append(button(`${level + 1}. ${name}`, () => startSolo({ level }))));
   } else {
-    setStatus('Stolga nechta bot oʻtirsin?');
-    for (let n = 1; n < g.max; n++) box.append(button(`🤖 ${n} ta bot`, () => startSolo({ bots: n })));
+    setStatus(g.key === 'mafia' ? 'Siz bilan nechta bot oʻynasin?' : 'Stolga nechta bot oʻtirsin?');
+    const [lo, hi] = g.soloBots ?? [1, g.max - 1];
+    for (let n = lo; n <= hi; n++) box.append(button(`🤖 ${n} ta bot`, () => startSolo({ bots: n })));
   }
   box.append(back);
   actions(box);
@@ -187,8 +191,9 @@ function renderMenu(v) {
 
 function renderWaiting(v) {
   for (const name of v.waiting) $('players').append(playerRow(null, name, false, false));
-  if (v.game === 'bura') {
-    const lead = v.you.creator ? 'Botlarni qoʻshing va «Boshlash»ni bosing.' : 'Xonani ochgan odam boshlaydi.';
+  if (!v.levels) {
+    // бура, мафия: набор за стол, начинает создатель комнаты
+    const lead = v.you.creator ? `Kamida ${v.min} kishi kerak — kam boʻlsa botlarni qoʻshing va «Boshlash»ni bosing.` : 'Xonani ochgan odam boshlaydi.';
     setStatus(`Oʻyinchilar: ${v.waiting.length} / ${v.max}. Shu havolani ochganlar qoʻshiladi. ${lead}`);
     if (!v.you.creator) return actions();
     return actions(
@@ -412,6 +417,80 @@ function renderBura(v) {
     : null;
   const mine = v.seats.find((x) => x.id === v.you.id);
   actions(play, mine && !mine.out && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' ? againBtn() : null);
+}
+
+// ---------- мафия ----------
+
+const mmss = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+
+function renderMafia(v) {
+  const me = v.me;
+  const night = v.stage === 'night';
+
+  // статус и обратный отсчёт до конца фазы
+  if (v.status.over) setStatus(`🏁 ${v.status.text}`, 'alert');
+  else {
+    const head = night ? `🌙 ${v.round}-kecha` : `☀️ ${v.round}-kun`;
+    const what = !me ? 'Siz tomosha qilyapsiz.'
+      : !me.alive ? 'Siz oʻyindan chiqdingiz — tomosha qiling.'
+      : night ? (me.role === 'hunter' ? 'Qurbonni tanlang.' : 'Shahar uxlaydi — ovchilar tanlayapti.')
+      : 'Muhokama qiling va kimni haydashga ovoz bering.';
+    const until = Date.now() + (v.left ?? 0) * 1000;
+    const draw = () => setStatus(`${head} · ${mmss(Math.max(0, Math.round((until - Date.now()) / 1000)))} · ${what}`, v.canVote && me.vote === null ? 'turn' : '');
+    draw();
+    if (v.left !== null) tick = setInterval(draw, 1000);
+  }
+
+  // своя роль — видна только себе
+  const table = $('table');
+  if (me) {
+    const role = el('div', 'role ' + me.role);
+    role.append(el('div', 'big', `Siz — ${me.roleName}`));
+    let hint = me.role === 'hunter'
+      ? (me.mates.length ? `Boshqa ovchilar: ${me.mates.join(', ')}.` : 'Siz yagona ovchisiz.') + ' Kechasi qurbonni tanlaysiz.'
+      : 'Kunduzi ovchilarni aniqlang va ularga qarshi ovoz bering.';
+    if (!me.alive) hint = 'Siz oʻyindan chiqdingiz.';
+    role.append(el('div', 'hint', hint));
+    table.append(role);
+  }
+
+  // игроки: нажать — голос; видны голоса (днём — всем, ночью — охотникам)
+  const list = el('div', 'seats');
+  for (const s of v.seats) {
+    const can = !v.status.over && v.targets.includes(s.id);
+    const row = el(can ? 'button' : 'div', 'seat' + (s.alive ? '' : ' dead') + (me?.vote === s.id ? ' voted' : '') + (s.id === v.you.id ? ' me' : ''));
+    row.append(el('span', 'nm', (s.alive ? '' : '💀 ') + s.name + (s.id === v.you.id ? ' (siz)' : '')));
+    if (s.role) row.append(el('span', 'rl', s.role));
+    if (s.votes) row.append(el('span', 'vt', `🗳 ${s.votes}`));
+    if (can) row.onclick = () => vote(s.id);
+    list.append(row);
+  }
+  if (!v.status.over && v.targets.includes(0)) {
+    const none = button(`🤷 Hech kim${v.noneVotes ? ` · 🗳 ${v.noneVotes}` : ''}`, () => vote(0), 'seat' + (me?.vote === 0 ? ' voted' : ''));
+    list.append(none);
+  }
+  table.append(list);
+  if (!v.status.over && v.waitingFor) table.append(el('div', 'label', `Ovoz bermaganlar: ${v.waitingFor}`));
+
+  // журнал: что было ночью и днём
+  $('moves').textContent = v.log.join('\n');
+  $('moves').scrollTop = 1e6;
+
+  const leave = me?.alive && !v.status.over ? button('🚪 Oʻyindan chiqish', confirmLeave, 'danger') : null;
+  actions(leave, v.phase === 'over' ? againBtn() : null);
+}
+
+async function vote(target) {
+  if (await run('move', { target })) tg?.HapticFeedback?.impactOccurred('light');
+}
+
+function confirmLeave() {
+  const go = (ok) => ok && run('resign');
+  try {
+    tg.showConfirm('Oʻyindan chiqasizmi? Qaytib boʻlmaydi.', go);
+  } catch {
+    go(confirm('Oʻyindan chiqasizmi? Qaytib boʻlmaydi.'));
+  }
 }
 
 function rowOfBacks(n) {

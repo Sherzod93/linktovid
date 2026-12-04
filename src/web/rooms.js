@@ -1,4 +1,4 @@
-// Комнаты Mini App: шахматы, шашки, бура. Правила каждой игры — в adapters.js,
+// Комнаты Mini App: шахматы, шашки, бура, мафия. Правила каждой игры — в adapters.js,
 // здесь общее: кто в комнате, начало, ходы, сдача, боты и рассылка обновлений.
 // Боты ходят с небольшой задержкой, чтобы ход человека (и каждого бота) успел отрисоваться.
 // Комната живёт в памяти: перезапуск бота её обрывает.
@@ -8,6 +8,8 @@ import { rid, userName } from '../games/util.js';
 const IDLE_MS = 24 * 3600 * 1000;
 const BOT_DELAY_MS = 400;
 const BURA_BOT_DELAY_MS = 900; // в буре ботов несколько — каждый ход должно быть видно
+const MAFIA_BOT_DELAY_MS = 2500; // в мафии бот «думает», ночь не кончается мгновенно
+const botDelay = (game) => ({ bura: BURA_BOT_DELAY_MS, mafia: MAFIA_BOT_DELAY_MS })[game] ?? BOT_DELAY_MS;
 const rooms = new Map(); // id → комната
 
 setInterval(() => {
@@ -19,13 +21,13 @@ export { BOT_ID };
 
 /** Что показать в меню Mini App: игры, их уровни ботов и сколько игроков. */
 export const gameList = () =>
-  Object.entries(ADAPTERS).map(([key, a]) => ({ key, title: a.title, levels: a.levels, min: a.min, max: a.max }));
+  Object.entries(ADAPTERS).map(([key, a]) => ({ key, title: a.title, levels: a.levels, min: a.min, max: a.max, soloBots: a.soloBots ?? null }));
 
 export function createRoom({ game, chatId }) {
   if (!ADAPTERS[game]) throw new Error(`нет игры ${game}`);
   const room = {
     id: rid() + rid(), game, chatId, msgId: null, creator: null, bots: 0,
-    players: [], names: new Map(), colors: null, state: null, over: null, botPending: false,
+    players: [], names: new Map(), colors: null, state: null, over: null, botPending: false, timer: null, timerAt: 0,
     subs: new Set(), members: new Map(), bosses: new Set(), touched: Date.now(), onChange: null,
   };
   rooms.set(room.id, room);
@@ -64,8 +66,24 @@ function changed(room, event) {
   const a = rules(room);
   if (!room.over && room.state && !room.botPending && isBot(a.turnId(room))) {
     room.botPending = true;
-    setTimeout(() => botStep(room).catch(console.error), room.game === 'bura' ? BURA_BOT_DELAY_MS : BOT_DELAY_MS);
+    setTimeout(() => botStep(room).catch(console.error), botDelay(room.game));
   }
+  // фаза по времени (мафия): кончилась — итог фазы и рассылка
+  const at = !room.over && room.state && a.deadline ? a.deadline(room) : null;
+  if (at !== room.timerAt) {
+    clearTimeout(room.timer);
+    room.timerAt = at;
+    room.timer = at ? setTimeout(() => phaseTimeout(room, at), Math.max(0, at - Date.now())) : null;
+    room.timer?.unref?.();
+  }
+}
+
+function phaseTimeout(room, at) {
+  const a = rules(room);
+  if (room.over || room.timerAt !== at) return;
+  room.timerAt = null;
+  a.timeout(room);
+  settle(room, 'move');
 }
 
 async function botStep(room) {
@@ -137,12 +155,12 @@ export function start(room, uid, boss = false) {
   return null;
 }
 
-/** Ход: body — { from, to } в шахматах, { cell } в шашках, { cards } в буре. */
+/** Ход: body — { from, to } в шахматах, { cell } в шашках, { cards } в буре, { target } в мафии. */
 export function act(room, uid, body) {
   const a = rules(room);
   if (!room.state || room.over) return 'Oʻyin ketmayapti.';
   if (a.status(room).over) return 'Oʻyin tugagan.';
-  if (a.turnId(room) !== uid) return 'Hozir sizning navbatingiz emas.';
+  if (!a.simultaneous && a.turnId(room) !== uid) return 'Hozir sizning navbatingiz emas.';
   const error = a.act(room, uid, body ?? {});
   if (error) return error;
   settle(room, 'move');

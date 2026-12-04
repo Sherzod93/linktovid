@@ -329,7 +329,7 @@ test('/chess, /checkers, /bura в личке не начинают игру в �
   const f = fakeBot('private');
   const server = startMiniApp(f.bot, { config: miniConfig, isOwner: () => true });
   try {
-    for (const game of ['chess', 'checkers', 'bura']) {
+    for (const game of ['chess', 'checkers', 'bura', 'mafia']) {
       await f.cmd(1, `/${game}`);
       const [btn] = f.lastButtons();
       assert.equal(btn.web_app?.url, `https://example.test?game=${game}`);

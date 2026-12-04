@@ -141,3 +141,20 @@ button.danger { background: var(--card); color: var(--danger); }
 .card.big.picked { transform: translateY(-12px); outline: 3px solid var(--accent); }
 .scores { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 10px; background: var(--card); }
 .scores .win { font-weight: 700; }
+
+/* ---------- мафия ---------- */
+.moves { white-space: pre-line; }
+.role { border-radius: 12px; padding: 10px 12px; background: var(--card); }
+.role.hunter { background: #4a1414; color: #ffd9d9; }
+.role.citizen { background: #14334a; color: #d9ecff; }
+.role .big { font-size: 18px; font-weight: 700; }
+.role .hint { font-size: 13px; opacity: .85; margin-top: 2px; }
+.seats { display: flex; flex-direction: column; gap: 6px; }
+.seat { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; border-radius: 10px;
+  background: var(--card); color: var(--text); font-size: 15px; text-align: left; border: 2px solid transparent; }
+button.seat { cursor: pointer; }
+.seat.voted { border-color: var(--accent); }
+.seat.dead { opacity: .5; }
+.seat.me .nm { font-weight: 600; }
+.seat .rl { font-size: 13px; color: var(--hint); }
+.seat .vt { margin-left: auto; font-weight: 600; }

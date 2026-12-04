@@ -80,8 +80,9 @@ export function createWebServer({ botToken, checkMember, isOwner }) {
         if (body === null) return send(res, 400, { error: 'Notoʻgʻri soʻrov.' });
         const game = body.game ?? 'chess';
         if (!GAMES[game]) return send(res, 400, { error: 'Bunday oʻyin yoʻq.' });
-        const bots = game === 'bura' ? body.bots : null; // бура: сколько ботов за столом
-        if (bots !== null && !(Number.isInteger(bots) && bots >= 1 && bots <= 5)) return send(res, 409, { error: 'Botlar sonini tanlang: 1–5.' });
+        const range = gameList().find((g) => g.key === game).soloBots; // бура, мафия: сколько ботов за столом
+        const bots = range ? body.bots : null;
+        if (bots !== null && !(Number.isInteger(bots) && bots >= range[0] && bots <= range[1])) return send(res, 409, { error: `Botlar sonini tanlang: ${range[0]}–${range[1]}.` });
         const room = createRoom({ game, chatId: null });
         join(room, who.user);
         let error = null;

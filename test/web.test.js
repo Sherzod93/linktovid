@@ -129,7 +129,7 @@ test('Mini App: игра с ботом — бот отвечает сам', asyn
 
 test('Mini App из чата с ботом: уровни, партия с ботом только для владельца', async () => {
   const lv = await (await fetch(`${base}/api/levels`)).json();
-  assert.deepEqual(lv.games.map((g) => g.key), ['chess', 'checkers', 'bura']);
+  assert.deepEqual(lv.games.map((g) => g.key), ['chess', 'checkers', 'bura', 'mafia']);
   assert.equal(lv.games[0].levels.length, 5);
   assert.equal(lv.games[2].levels, null, 'в буре вместо уровня — число ботов');
   const solo = (id, body) =>
@@ -237,4 +237,84 @@ test('бура в чате с ботом: 2 бота, человек ходит,
   const end = (await call(room.id, 'join', 99)).body;
   assert.equal(end.phase, 'over');
   assert.equal(end.status.scores.length, 3);
+});
+
+// ---------- мафия ----------
+
+test('мафия: набор, роль видит только сам, ночью голосуют только охотники, днём — все', async () => {
+  const room = createRoom({ game: 'mafia', chatId: -5 });
+  for (const id of [1, 2, 3]) await call(room.id, 'join', id);
+  assert.equal((await call(room.id, 'start', 1)).status, 409, 'меньше 4 — не начать');
+  assert.equal((await call(room.id, 'start', 2)).status, 409, 'начинает только создатель');
+  await call(room.id, 'join', 99);
+  const started = await call(room.id, 'start', 1);
+  assert.equal(started.body.phase, 'playing');
+  assert.equal(started.body.stage, 'night');
+  assert.ok(started.body.left > 50, 'ночь идёт по времени');
+
+  const s = getRoom(room.id).state;
+  const ids = [1, 2, 3, 99];
+  const hunter = ids.find((id) => s.roles[id] === 'hunter');
+  const citizens = ids.filter((id) => id !== hunter);
+  // чужие роли не уходят с сервера: мирный видит только свою
+  const cv = (await call(room.id, 'join', citizens[0])).body;
+  assert.equal(cv.me.role, 'citizen');
+  assert.ok(cv.seats.every((x) => x.role === null), 'роли живых скрыты');
+  assert.deepEqual(cv.targets, [], 'мирный ночью не выбирает');
+  assert.equal((await call(room.id, 'move', citizens[0], { target: citizens[1] })).status, 409);
+
+  // охотник выбирает — ночь кончается сразу (охотник один), утро
+  assert.equal((await call(room.id, 'move', hunter, { target: hunter })).status, 409, 'себя/охотника нельзя');
+  const day = (await call(room.id, 'move', hunter, { target: citizens[0] })).body;
+  assert.equal(day.stage, 'day');
+  assert.ok(day.log.some((l) => l.includes('Ovchilar oʻldirdi: U' + citizens[0])));
+  assert.equal(day.seats.find((x) => x.id === citizens[0]).role, '🙂 tinch aholi', 'роль убитого открыта');
+  assert.equal((await call(room.id, 'move', citizens[0], { target: hunter })).status, 409, 'мёртвый не голосует');
+
+  // день: живые голосуют против охотника — мирные победили
+  await call(room.id, 'move', citizens[1], { target: hunter });
+  await call(room.id, 'move', citizens[2], { target: hunter });
+  const end = (await call(room.id, 'move', hunter, { target: citizens[1] })).body;
+  assert.equal(end.phase, 'over');
+  assert.equal(end.status.winner, 'citizen');
+  assert.ok(end.seats.every((x) => x.role), 'после игры роли видны всем');
+});
+
+test('мафия: время вышло — фаза кончается сама, ночью без выбора никто не погиб', async () => {
+  const { mafia } = await import('../src/games/mafia-core.js');
+  const t0 = 1_000_000;
+  const s = mafia.create([1, 2, 3, 4], t0);
+  assert.equal(s.deadline, t0 + 60_000);
+  mafia.resolve(s, (id) => `U${id}`, t0 + 60_000);
+  assert.equal(s.phase, 'day');
+  assert.equal(s.alive.size, 4);
+  assert.match(s.log.at(-1), /hech kim halok boʻlmadi/);
+  // днём ничья — никто не изгнан, снова ночь
+  const [a, b] = [1, 2];
+  mafia.vote(s, a, b, String); mafia.vote(s, b, a, String);
+  mafia.resolve(s, String, t0 + 200_000);
+  assert.equal(s.phase, 'night');
+  assert.equal(s.round, 2);
+  assert.equal(s.alive.size, 4);
+});
+
+test('мафия в чате с ботом: 3 бота, человек вышел — боты доигрывают до конца', async () => {
+  const res = await fetch(`${base}/api/solo`, {
+    method: 'POST',
+    headers: { Authorization: `tma ${init(99)}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ game: 'mafia', bots: 3 }),
+  });
+  const v = await res.json();
+  assert.equal(res.status, 200, v.error);
+  assert.equal(v.seats.length, 4);
+  assert.ok(v.me.role);
+  const bad = await fetch(`${base}/api/solo`, {
+    method: 'POST',
+    headers: { Authorization: `tma ${init(99)}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ game: 'mafia', bots: 1 }),
+  });
+  assert.equal(bad.status, 409, 'ботов меньше 3 — мафию не собрать');
+  const end = await call(v.id, 'resign', 99);
+  assert.equal(end.body.phase, 'over');
+  assert.ok(['citizen', 'hunter'].includes(end.body.status.winner));
 });

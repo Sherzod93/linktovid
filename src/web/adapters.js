@@ -1,5 +1,5 @@
 // Правила игр для комнат Mini App: как начать, что показать игроку, как ходить, ход бота.
-// Сами правила — те же движки, что и в игре кнопками (src/games/*), здесь только обвязка.
+// Сами правила — движки из src/games/*, здесь только обвязка.
 //
 // Общий вид адаптера:
 //   title, min, max — название и сколько игроков; autoStart — начинать, как только набрались;
@@ -8,13 +8,17 @@
 //   status(room) → { over, … }; view(room, uid, st) — что видит этот человек;
 //   act(room, uid, body) → текст отказа или null; botAct(room) — ход бота (false — ход отменён);
 //   resign(room, uid) → текст отказа или null; summary(room) — строки для сообщения в группе.
+//   Необязательные: soloBots [от, до] — сколько ботов предложить в чате с ботом;
+//   simultaneous — ходят все сразу, а не по очереди (мафия); deadline(room) → время (мс),
+//   когда фаза кончится сама, и timeout(room) — что тогда сделать.
 import { chess } from '../games/chess.js';
 import { checkers, captures, quietMoves, mustCapture } from '../games/checkers.js';
 import { bura, points, MIN_PLAYERS, MAX_PLAYERS } from '../games/bura.js';
+import { mafia, top, ROLE, MIN_PLAYERS as MAFIA_MIN, MAX_PLAYERS as MAFIA_MAX } from '../games/mafia-core.js';
 import { shuffle } from '../games/util.js';
 
-export const BOT_ID = 0; // бот в шахматах и шашках; боты буры — отрицательные id
-export const isBot = (id) => id <= 0; // id людей в Telegram — положительные
+export const BOT_ID = 0; // бот в шахматах и шашках; боты буры и мафии — отрицательные id
+export const isBot = (id) => typeof id === 'number' && id <= 0; // id людей в Telegram — положительные
 
 // ---------- партии на двоих ----------
 
@@ -143,6 +147,7 @@ const buraRoom = {
   max: MAX_PLAYERS,
   autoStart: false,
   levels: null,
+  soloBots: [1, 5],
   begin(room) {
     room.state = bura.create(shuffle([...room.players])); // порядок за столом — случайный
   },
@@ -212,4 +217,104 @@ const buraRoom = {
   },
 };
 
-export const ADAPTERS = { chess: chessRoom, checkers: checkersRoom, bura: buraRoom };
+// ---------- мафия: голосуют все сразу, фазы по времени ----------
+
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+const mafiaRoom = {
+  title: '🎭 Mafiya',
+  min: MAFIA_MIN,
+  max: MAFIA_MAX,
+  autoStart: false,
+  levels: null,
+  soloBots: [3, 7],
+  simultaneous: true, // ходит не один по очереди: голосуют все, кому положено
+  begin(room) {
+    room.state = mafia.create(room.players);
+  },
+  // чей «ход» — для ботов: первый бот, который ещё не проголосовал в этой фазе
+  turnId: (room) => mafia.voters(room.state).find((id) => isBot(id) && !room.state.votes.has(id)) ?? null,
+  status: (room) => mafia.status(room.state),
+  deadline: (room) => room.state.deadline || null,
+  timeout(room) {
+    mafia.resolve(room.state, (id) => room.names.get(id));
+  },
+  view(room, uid, st) {
+    const s = room.state;
+    const name = (id) => room.names.get(id);
+    const myRole = s.roles[uid] ?? null;
+    const iAmHunter = myRole === 'hunter';
+    const night = s.phase === 'night';
+    // чьи голоса видны: днём — всем, ночью — только охотникам (их выбор), после игры — всем
+    const showVotes = st.over || !night || iAmHunter;
+    const tally = {};
+    if (showVotes) for (const t of s.votes.values()) tally[t] = (tally[t] ?? 0) + 1;
+    return {
+      stage: s.phase,
+      round: s.round,
+      left: s.deadline ? Math.max(0, Math.round((s.deadline - Date.now()) / 1000)) : null,
+      me: myRole && {
+        role: myRole,
+        roleName: ROLE[myRole],
+        alive: s.alive.has(uid),
+        mates: iAmHunter ? s.ids.filter((id) => id !== uid && s.roles[id] === 'hunter').map(name) : [],
+        vote: s.votes.has(uid) ? s.votes.get(uid) : null,
+      },
+      canVote: mafia.voters(s).includes(uid),
+      targets: mafia.targets(s, uid),
+      seats: s.ids.map((id) => ({
+        id,
+        name: name(id),
+        alive: s.alive.has(id),
+        // роль видна у выбывших, у своих охотников и у всех после игры
+        role: st.over || !s.alive.has(id) || (iAmHunter && s.roles[id] === 'hunter') ? ROLE[s.roles[id]] : null,
+        votes: tally[id] ?? 0,
+      })),
+      noneVotes: showVotes && !night ? tally[0] ?? 0 : 0,
+      votes: showVotes ? [...s.votes].map(([from, to]) => ({ from: name(from), to: to ? name(to) : 'hech kim' })) : [],
+      waitingFor: mafia.voters(s).filter((id) => !s.votes.has(id)).length,
+      log: s.log.slice(-8),
+      status: { over: st.over, text: st.text ?? '', winner: st.winner ?? null },
+    };
+  },
+  act(room, uid, { target }) {
+    if (!Number.isInteger(target)) return 'Oʻyinchini tanlang.';
+    return mafia.vote(room.state, uid, target, (id) => room.names.get(id));
+  },
+  botAct(room) {
+    const s = room.state;
+    const bot = mafiaRoom.turnId(room);
+    if (bot === null) return false;
+    const options = mafia.targets(s, bot).filter((id) => id !== 0);
+    let choice;
+    if (s.phase === 'day' && s.roles[bot] === 'hunter') {
+      choice = pick(options.filter((id) => s.roles[id] !== 'hunter').length ? options.filter((id) => s.roles[id] !== 'hunter') : options);
+    } else if (s.phase === 'day' && s.votes.size && Math.random() < 0.5) {
+      const lead = top(new Map([...s.votes].filter(([, t]) => t !== bot && t !== 0)), true); // бот поддерживает лидера
+      choice = lead && options.includes(lead) ? lead : pick(options);
+    } else choice = pick(options);
+    mafia.vote(s, bot, choice, (id) => room.names.get(id));
+    return true;
+  },
+  resign(room, uid) {
+    const s = room.state;
+    if (!s.ids.includes(uid)) return 'Siz bu oʻyinda qatnashmaysiz.';
+    const error = mafia.leave(s, uid, (id) => room.names.get(id));
+    if (error) return error;
+    // людей не осталось — боты доигрывают сразу
+    if (!s.ids.some((id) => !isBot(id) && s.alive.has(id))) {
+      for (let i = 0; i < 1000 && !s.winner; i++) if (!mafiaRoom.botAct(room)) mafia.resolve(s, (id) => room.names.get(id));
+    }
+    return null;
+  },
+  summary(room) {
+    const names = room.players.map((id) => room.names.get(id)).join(', ');
+    const st = room.over;
+    if (!st) return { players: names, result: null };
+    const s = room.state;
+    const roles = s.ids.map((id) => `${room.names.get(id)} — ${ROLE[s.roles[id]]}`).join(', ');
+    return { players: names, result: `${st.text} Rollar: ${roles}.` };
+  },
+};
+
+export const ADAPTERS = { chess: chessRoom, checkers: checkersRoom, bura: buraRoom, mafia: mafiaRoom };

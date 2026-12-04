@@ -41,7 +41,8 @@ export function startMiniApp(bot, { config, isOwner }) {
     await ctx.reply('Nima oʻynaymiz? Oʻyin Telegram ichida toʻliq taxta bilan ochiladi.', { reply_markup: kb });
   });
 
-  // /chess, /checkers, /bura — в личке кнопка Mini App, в группе сразу комната этой игры
+  // /chess, /checkers, /bura — в личке кнопка Mini App, в группе сразу комната этой игры.
+  // /mafia в группе перехватывает мафия кнопками (mafia.js), сюда доходит только из лички
   for (const game of Object.keys(GAMES)) {
     bot.command(game, async (ctx) => {
       if (!isGroupChat(ctx)) return soloButton(ctx, game);
@@ -72,6 +73,8 @@ export function startMiniApp(bot, { config, isOwner }) {
     };
     const how = game === 'bura'
       ? 'Xona ochiq: «Oʻynash»ni bosganlar (2–6 kishi) oʻyinga qoʻshiladi, xonani ochgan odam botlarni qoʻshib, oʻyinni boshlaydi.'
+      : game === 'mafia'
+      ? 'Xona ochiq: «Oʻynash»ni bosganlar (4–20 kishi) oʻyinga qoʻshiladi, xonani ochgan odam oʻyinni boshlaydi (kam boʻlsa — botlar bilan). Rolingizni faqat oʻzingiz koʻrasiz.'
       : 'Xona ochiq: «Oʻynash»ni birinchi bosgan ikki kishi oʻynaydi, qolganlar tomosha qiladi. Bitta oʻyinchi bot bilan ham oʻynashi mumkin.';
     await safe(ctx.api.editMessageText(room.chatId, room.msgId, `<b>${GAMES[game]}</b>\n${how}`, { parse_mode: 'HTML', reply_markup: kb }));
   }
