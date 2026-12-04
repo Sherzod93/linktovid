@@ -1,6 +1,7 @@
 // Вопросы к ИИ: разбор ответа Gemini, ошибки API и деление длинного ответа (без сети).
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import Anthropic from '@anthropic-ai/sdk';
 import { askAi, AiError, parseAiReply, splitMessage } from '../src/ai.js';
 
 const realFetch = globalThis.fetch;
@@ -65,6 +66,72 @@ test('перегружена или лимит — спрашиваем след
   asked.length = 0;
   fakeFetch(400, { error: { message: 'API key not valid' } });
   await assert.rejects(askAi('?', { apiKey: 'k', models: ['x', 'y'] }), /kaliti/);
+});
+
+const fakeClaude = (reply, seen = {}) => ({
+  messages: { create: async (p) => (Object.assign(seen, p), typeof reply === 'function' ? reply() : reply) },
+});
+const quiet = async (fn) => {
+  const err = console.error;
+  console.error = () => {};
+  try {
+    return await fn();
+  } finally {
+    console.error = err;
+  }
+};
+const claude = { model: 'claude-haiku-5-5', maxOutputTokens: 2048 };
+
+test('Gemini отвечает — Claude не спрашивается (за него не платим)', async () => {
+  fakeFetch(200, { candidates: [{ content: { parts: [{ text: 'ok' }] } }] });
+  const out = await askAi('?', { apiKey: 'k', models: ['a'], claude, claudeClient: fakeClaude(() => assert.fail('Claude не нужен')) });
+  assert.equal(out.model, 'a');
+});
+
+test('все Gemini перегружены или ответили пусто — вопрос уходит в Claude с той же перепиской и действиями', async () => {
+  for (const [status, body] of [[503, { error: { message: 'high demand' } }], [200, { candidates: [{ finishReason: 'SAFETY' }] }]]) {
+    fakeFetch(status, body);
+    const seen = {};
+    const reply = {
+      stop_reason: 'tool_use',
+      content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: 'Mana' }, { type: 'tool_use', id: 't1', name: 'create_poll', input: { question: 'Q', options: ['a', 'b'] } }],
+    };
+    const out = await quiet(() =>
+      askAi('Kim boradi?', {
+        apiKey: 'k',
+        models: ['a', 'b'],
+        claude,
+        claudeClient: fakeClaude(reply, seen),
+        context: [{ role: 'user', text: 'Toshkent' }, { role: 'model', text: 'Poytaxt' }],
+        chatLog: 'Ali: baluga boramiz',
+        tools: [{ name: 'create_poll', description: 'd', parameters: { type: 'object', properties: {} } }],
+      }),
+    );
+    assert.deepEqual(out, { text: 'Mana', calls: [{ name: 'create_poll', args: { question: 'Q', options: ['a', 'b'] } }], model: 'claude-haiku-5-5' });
+    assert.equal(seen.model, 'claude-haiku-5-5');
+    assert.equal('temperature' in seen, false);
+    assert.deepEqual(seen.messages.map((m) => m.role), ['user', 'assistant', 'user']);
+    assert.match(seen.system, /Ali: baluga boramiz/);
+    assert.deepEqual(seen.tools[0], { name: 'create_poll', description: 'd', input_schema: { type: 'object', properties: {} } });
+  }
+});
+
+test('Claude: оборванный ответ — действия не выполняются; таймаут и неверный ключ — понятная ошибка', async () => {
+  fakeFetch(503, {});
+  const cut = { stop_reason: 'max_tokens', content: [{ type: 'text', text: 'Mana' }, { type: 'tool_use', id: 't', name: 'create_poll', input: {} }] };
+  const out = await quiet(() => askAi('?', { apiKey: 'k', models: ['a'], claude, claudeClient: fakeClaude(cut) }));
+  assert.deepEqual(out.calls, []);
+  const timeout = fakeClaude(() => Promise.reject(new Anthropic.APIConnectionTimeoutError()));
+  await assert.rejects(quiet(() => askAi('?', { apiKey: 'k', models: ['a'], claude, claudeClient: timeout })), (e) => e instanceof AiError && /uzoq/.test(e.message));
+  const auth = fakeClaude(() => Promise.reject(new Anthropic.AuthenticationError(401, { error: { message: 'invalid x-api-key' } }, 'invalid x-api-key', new Headers())));
+  await assert.rejects(quiet(() => askAi('?', { apiKey: 'k', models: ['a'], claude, claudeClient: auth })), /Claude kaliti/);
+});
+
+test('нет ключа Gemini — сразу Claude; нет ни одного ключа — «не настроено»', async () => {
+  globalThis.fetch = async () => assert.fail('Gemini без ключа не спрашиваем');
+  const out = await askAi('?', { models: ['a'], claude, claudeClient: fakeClaude({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }] }) });
+  assert.equal(out.text, 'ok');
+  await assert.rejects(askAi('?', { models: ['a'] }), /sozlanmagan/);
 });
 
 test('длинный ответ делится по строкам, ничего не теряется', () => {

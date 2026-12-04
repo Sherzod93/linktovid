@@ -22,7 +22,8 @@
     "historyMaxChars": 120000,
     "historyMaxRows": 5,
     "pollPeekChatId": null,
-    "actions": true
+    "actions": true,
+    "claude": { "model": "claude-haiku-5-5", "maxOutputTokens": 2048, "timeoutSec": 40 }
   },
   "web": {
     "host": "127.0.0.1",

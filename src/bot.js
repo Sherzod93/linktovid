@@ -188,9 +188,10 @@ bot.command('del', async (ctx) => {
   await ctx.deleteMessage().catch(() => {}); // свою команду бот удалит, только если он админ группы
 });
 
-// Вопросы к ИИ (Gemini): /ai <вопрос>, или /ai ответом на сообщение — вопрос о нём,
+// Вопросы к ИИ (Gemini, запасной — Claude): /ai <вопрос>, или /ai ответом на сообщение — вопрос о нём,
 // или ответ на ответ бота — продолжение разговора. Настройка ai в config.json, null выключает.
 const aiKey = process.env.GEMINI_API_KEY;
+const claudeKey = process.env.ANTHROPIC_API_KEY;
 const aiAnswers = new Map(); // `${chat}:${message}` → { question, answer } — для продолжения разговора
 const aiLastAsk = new Map(); // id пользователя → время прошлого вопроса, для cooldownSec
 const aiBusy = new Set();
@@ -198,7 +199,7 @@ const aiBusy = new Set();
 async function answerAi(ctx, question, context = []) {
   const replyTo = { reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true } };
   if (!config.ai) return;
-  if (!aiKey) return ctx.reply('Savol-javob hali sozlanmagan (GEMINI_API_KEY yoʻq).', replyTo);
+  if (!aiKey && !(claudeKey && config.ai.claude)) return ctx.reply('Savol-javob hali sozlanmagan (GEMINI_API_KEY yoʻq).', replyTo);
   const uid = ctx.from.id;
   if (aiBusy.has(uid)) return ctx.reply('Kuting, oldingi savolingizga javob tayyorlanyapti.', replyTo);
   const wait = ((aiLastAsk.get(uid) ?? 0) + config.ai.cooldownSec * 1000 - Date.now()) / 1000;
@@ -214,7 +215,7 @@ async function answerAi(ctx, question, context = []) {
       chatLog = history.recentText(ctx.chat.id);
     }
     const tools = config.ai.actions ? AI_TOOLS : [];
-    const { text: answer, calls, model } = await askAi(question.slice(0, config.ai.maxQuestionChars), { apiKey: aiKey, ...config.ai, context, chatLog, tools });
+    const { text: answer, calls, model } = await askAi(question.slice(0, config.ai.maxQuestionChars), { apiKey: aiKey, claudeKey, ...config.ai, context, chatLog, tools });
     console.log(`${new Date().toISOString()} ИИ ${ctx.chat.id} от ${uid} (${model}): вопрос ${question.length} зн., переписка ${chatLog.length} зн., ответ ${answer?.length ?? 0} зн.${calls.length ? `, действия: ${calls.map((c) => c.name).join(', ')}` : ''}`);
     let sent;
     if (answer) for (const part of splitMessage(answer)) sent = await ctx.reply(part, replyTo);

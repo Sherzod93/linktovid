@@ -1,5 +1,7 @@
-// Вопросы к ИИ в группе: Google Gemini API (ключ из Google AI Studio, бесплатный тариф).
-// Ключ — GEMINI_API_KEY в .env; модель и лимиты — открыто в config.json, раздел ai.
+// Вопросы к ИИ в группе: Google Gemini API (ключ из Google AI Studio, бесплатный тариф),
+// запасной — Claude (Anthropic API, платный): только когда ни одна модель Gemini не ответила.
+// Ключи — GEMINI_API_KEY и ANTHROPIC_API_KEY в .env; модели и лимиты — открыто в config.json, раздел ai.
+import Anthropic from '@anthropic-ai/sdk';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 
@@ -25,10 +27,12 @@ export class AiError extends Error {
  * Gemini часто отвечают 503 «high demand», а лимиты у каждой модели свои.
  * context — прошлый обмен в цепочке ответов: [{ role: 'user'|'model', text }].
  * tools — описания действий (function calling): модель может попросить, например, создать опрос.
+ * claude — { model, maxOutputTokens, timeoutSec } и claudeKey: если все модели Gemini перегружены,
+ * в лимите, молчат или ответили пусто, вопрос уходит в Claude (платно — только такие вопросы).
  * Возвращает { text, calls: [{ name, args }], model }; при отказе всех бросает AiError с понятным текстом.
  */
-export async function askAi(question, { models, model, ...opts }) {
-  const list = models ?? [model];
+export async function askAi(question, { models, model, claude, claudeKey, claudeClient, ...opts }) {
+  const list = opts.apiKey ? models ?? [model] : [];
   let last;
   for (const m of list) {
     try {
@@ -39,7 +43,51 @@ export async function askAi(question, { models, model, ...opts }) {
       last = e;
     }
   }
-  throw last;
+  if (claude && (claudeKey || claudeClient)) {
+    return { ...(await askClaude(question, { ...opts, ...claude, apiKey: claudeKey, client: claudeClient })), model: claude.model };
+  }
+  throw last ?? new AiError('Savol-javob hali sozlanmagan — bot egasiga ayting.');
+}
+
+/**
+ * Вопрос Claude через официальный SDK. Тот же системный текст, переписка и действия, что у Gemini;
+ * действия приходят блоками tool_use. Думает модель сама (adaptive), effort low — короткие ответы.
+ */
+export async function askClaude(question, { apiKey, client, model, maxOutputTokens = 2048, timeoutSec = 60, context = [], chatLog = '', tools = [] }) {
+  const anthropic = client ?? new Anthropic({ apiKey, timeout: timeoutSec * 1000, maxRetries: 0 });
+  const messages = [...context, { role: 'user', text: question }].map((m) => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text }));
+  let res;
+  try {
+    res = await anthropic.messages.create({
+      model,
+      max_tokens: maxOutputTokens,
+      system: withChatLog(chatLog),
+      messages,
+      output_config: { effort: 'low' },
+      ...(tools.length ? { tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })) } : {}),
+    });
+  } catch (e) {
+    throw claudeError(e);
+  }
+  const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim() || null;
+  // ответ, оборванный лимитом или отказом, может нести недописанный tool_use — такие действия не выполняем
+  const calls = res.stop_reason === 'max_tokens' || res.stop_reason === 'refusal' ? [] : res.content.filter((b) => b.type === 'tool_use').map((b) => ({ name: b.name, args: b.input ?? {} }));
+  if (!text && !calls.length) throw new AiError('Javob boʻsh keldi. Boshqacha soʻrab koʻring.');
+  return { text, calls };
+}
+
+function claudeError(e) {
+  if (e instanceof Anthropic.APIConnectionTimeoutError) return new AiError('Javob juda uzoq kutildi, keyinroq urinib koʻring.', true);
+  if (e instanceof Anthropic.AuthenticationError) return new AiError('Claude kaliti notoʻgʻri — bot egasiga ayting.');
+  if (e instanceof Anthropic.RateLimitError) return new AiError('Soʻrovlar juda koʻp. Birozdan keyin urinib koʻring.', true);
+  if (e instanceof Anthropic.APIConnectionError) return new AiError(`Tarmoq xatosi: ${e.message}`, true);
+  if (e instanceof Anthropic.APIError) {
+    if (e.status >= 500) return new AiError('Claude hozir javob bermayapti, birozdan keyin urinib koʻring.', true);
+    // 400 «credit balance is too low», 403, 404 модели — владельцу видно в логе
+    console.error(new Date().toISOString(), 'Claude:', e.status, e.message);
+    return new AiError(`Claude xatosi ${e.status} — bot egasiga ayting.`);
+  }
+  return e;
 }
 
 // переписка группы за последние дни — к системной подсказке, чтобы модель отвечала по ней
@@ -77,7 +125,8 @@ async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeo
   if (!res.ok) throw new AiError(httpError(res.status, body), res.status === 429 || res.status >= 500);
   const text = parseAiReply(body);
   const calls = parseAiCalls(body);
-  if (!text && !calls.length) throw new AiError('Javob boʻsh keldi (savol filtrdan oʻtmagan boʻlishi mumkin). Boshqacha soʻrab koʻring.');
+  // пусто (фильтр, «нечего сказать») — тоже повод спросить следующую модель
+  if (!text && !calls.length) throw new AiError('Javob boʻsh keldi (savol filtrdan oʻtmagan boʻlishi mumkin). Boshqacha soʻrab koʻring.', true);
   return { text, calls };
 }
 
