@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { findPhones, burnPhones } from './phone.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const config = JSON.parse(await fs.readFile(path.join(root, 'config.json'), 'utf8'));
@@ -31,7 +32,8 @@ const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp']);
 
 /**
  * Скачивает медиа по ссылке во временную папку.
- * Возвращает { dir, title, files: [{ path, kind: 'video'|'photo', sizeMb }] }.
+ * Возвращает { dir, title, phones, files: [{ path, kind: 'video'|'photo', sizeMb }] }.
+ * Номер телефона из подписи поста Instagram накладывается на видео (config.phoneSubtitle).
  * Папку dir вызывающий удаляет сам через cleanup().
  */
 export async function download({ url, source }) {
@@ -63,10 +65,11 @@ export async function download({ url, source }) {
   }
 
   let title = '';
+  let description = '';
   try {
     const out = await youtubedl.exec(url, opts, { timeout: config.downloadTimeoutSec * 1000 });
     const firstLine = String(out.stdout || '').split('\n').find((l) => l.trim().startsWith('{'));
-    if (firstLine) title = JSON.parse(firstLine).title ?? '';
+    if (firstLine) ({ title = '', description = '' } = JSON.parse(firstLine));
   } catch (err) {
     await cleanup(dir);
     throw new Error(humanError(err));
@@ -85,7 +88,22 @@ export async function download({ url, source }) {
     await cleanup(dir);
     throw new Error(`Fayl yuklanmadi: video ${config.maxFileMb} MB dan katta yoki mavjud emas boʻlishi mumkin.`);
   }
-  return { dir, title, files };
+  const phones = source === 'instagram' && config.phoneSubtitle ? findPhones(description ?? '') : [];
+  if (phones.length) await addPhones(files, phones);
+  return { dir, title, phones, files };
+}
+
+/** Накладывает номер на каждое видео; не вышло — остаётся видео как было. */
+async function addPhones(files, phones) {
+  for (const f of files) {
+    if (f.kind !== 'video') continue;
+    try {
+      f.path = await burnPhones(f.path, phones, { timeoutSec: config.downloadTimeoutSec });
+      f.sizeMb = (await fs.stat(f.path)).size / 1024 / 1024;
+    } catch (err) {
+      console.error(new Date().toISOString(), 'номер на видео не наложен:', err.message);
+    }
+  }
 }
 
 /** Удаляет всё из временной папки — при старте, если прошлый запуск упал посреди загрузки. */

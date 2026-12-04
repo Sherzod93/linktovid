@@ -273,8 +273,8 @@ const mafiaRoom = {
         id,
         name: name(id),
         alive: s.alive.has(id),
-        // роль видна у выбывших, у своих охотников и у всех после игры
-        role: st.over || !s.alive.has(id) || (iAmHunter && s.roles[id] === 'hunter') ? ROLE[s.roles[id]] : null,
+        // роль видна у выбывших, у своих охотников, всем выбывшим игрокам и всем после игры
+        role: st.over || dead || !s.alive.has(id) || (iAmHunter && s.roles[id] === 'hunter') ? ROLE[s.roles[id]] : null,
         votes: tally[id] ?? 0,
         by: by[id] ?? [],
       })),

@@ -380,7 +380,9 @@ test('мафия: ночью охотники и выбывшие видят, к
   await call(room.id, 'move', h1, { target: citizens[1] });
   const dv = (await call(room.id, 'join', citizens[0])).body;
   assert.deepEqual(dv.seats.find((x) => x.id === citizens[1]).by, [`U${h1}`], 'выбывший видит ночной выбор');
+  assert.ok(dv.seats.every((x) => x.role), 'выбывший видит роли всех');
   const lv = (await call(room.id, 'join', citizens[2])).body;
   assert.ok(lv.seats.every((x) => x.by.length === 0), 'живой мирный — по-прежнему нет');
+  assert.ok(lv.seats.filter((x) => s.alive.has(x.id)).every((x) => x.role === null), 'живой мирный ролей живых не видит');
   for (const id of [4, 5, 6, 7]) members.delete(id);
 });

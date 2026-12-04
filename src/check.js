@@ -9,5 +9,6 @@ if (!link) {
 console.log('Источник:', link.source);
 const res = await download(link);
 console.log('Название:', res.title);
+if (res.phones.length) console.log('Номер на видео:', res.phones.join(', '));
 for (const f of res.files) console.log(`${f.kind}\t${f.sizeMb.toFixed(1)} МБ\t${f.path}`);
 await cleanup(res.dir);
