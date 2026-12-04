@@ -165,6 +165,7 @@ const translateReply = async (ctx) => {
   if (!config.translate || ctx.from?.is_bot || text.startsWith('/') || !isRussian(text)) return;
   try {
     const out = await translate(text, config.translate);
+    if (!out) return; // Google не узнал русский — например, узбекский кириллицей
     await ctx.reply(`🇺🇿 ${out}`.slice(0, 4096), {
       reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true },
     });
