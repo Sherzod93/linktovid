@@ -95,6 +95,15 @@ export class ChatHistory {
     }
   }
 
+  /** Порядок по времени — после загрузки старых сообщений из выгрузки. */
+  sort(chatId) {
+    this.chats[chatId]?.sort((a, b) => a.date - b.date || a.id - b.id);
+  }
+
+  async save() {
+    if (this.file) await fs.writeFile(this.file, JSON.stringify(this.chats));
+  }
+
   scheduleSave() {
     if (!this.file || this.saveTimer) return;
     this.saveTimer = setTimeout(() => {
