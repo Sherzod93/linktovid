@@ -100,13 +100,11 @@ bot.on('message:text', async (ctx) => {
   let result;
   try {
     result = await download(link);
-    const me = ctx.me.username;
-    const caption = `Video by <a href="https://t.me/${me}">@${me}</a>`;
     let sent = 0;
     for (const f of result.files) {
       if (f.sizeMb > config.maxFileMb) continue;
       const file = new InputFile(f.path);
-      const extra = sent === 0 ? { ...replyTo, caption, parse_mode: 'HTML' } : { ...replyTo };
+      const extra = { ...replyTo };
       if (f.kind === 'video') {
         await ctx.replyWithVideo(file, { ...extra, supports_streaming: true });
       } else {
