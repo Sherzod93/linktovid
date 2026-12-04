@@ -352,3 +352,24 @@ test('мафия: «+30 soniya» — любой в комнате (и зрите
   assert.equal((await call(room.id, 'join', 4)).body.canExtend, true, 'зрителю показывается кнопка');
   members.delete(4);
 });
+
+test('мафия: ночью охотники видят, кто из них кого выбрал; мирным голоса не приходят', async () => {
+  const ids = [1, 2, 3, 4, 5, 6, 7, 99];
+  for (const id of [4, 5, 6, 7]) members.add(id);
+  const room = createRoom({ game: 'mafia', chatId: -5 });
+  for (const id of ids) await call(room.id, 'join', id);
+  await call(room.id, 'start', 1);
+  const s = getRoom(room.id).state;
+  const [h1, h2] = ids.filter((id) => s.roles[id] === 'hunter');
+  const citizens = ids.filter((id) => s.roles[id] === 'citizen');
+  assert.ok(h1 && h2 && citizens.length === 6, '8 игроков — 2 охотника');
+
+  await call(room.id, 'move', h1, { target: citizens[0] });
+  const hv = (await call(room.id, 'join', h2)).body;
+  assert.deepEqual(hv.seats.find((x) => x.id === citizens[0]).by, [`U${h1}`], 'второй охотник видит выбор первого');
+  assert.deepEqual(hv.votes, [{ from: `U${h1}`, to: `U${citizens[0]}` }]);
+  const cv = (await call(room.id, 'join', citizens[1])).body;
+  assert.ok(cv.seats.every((x) => x.by.length === 0 && x.votes === 0), 'мирный ночью не видит голосов');
+  assert.deepEqual(cv.votes, []);
+  for (const id of [4, 5, 6, 7]) members.delete(id);
+});

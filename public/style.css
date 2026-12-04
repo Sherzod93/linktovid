@@ -158,3 +158,5 @@ button.seat { cursor: pointer; }
 .seat.me .nm { font-weight: 600; }
 .seat .rl { font-size: 13px; color: var(--hint); }
 .seat .vt { margin-left: auto; font-weight: 600; }
+.seat { flex-wrap: wrap; }
+.seat .by { flex-basis: 100%; font-size: 12px; color: var(--hint); }

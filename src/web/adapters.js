@@ -248,7 +248,11 @@ const mafiaRoom = {
     // чьи голоса видны: днём — всем, ночью — только охотникам (их выбор), после игры — всем
     const showVotes = st.over || !night || iAmHunter;
     const tally = {};
-    if (showVotes) for (const t of s.votes.values()) tally[t] = (tally[t] ?? 0) + 1;
+    const by = {}; // за кого → кто голосовал (имена)
+    if (showVotes) for (const [from, t] of s.votes) {
+      tally[t] = (tally[t] ?? 0) + 1;
+      (by[t] ??= []).push(name(from));
+    }
     return {
       stage: s.phase,
       round: s.round,
@@ -271,8 +275,10 @@ const mafiaRoom = {
         // роль видна у выбывших, у своих охотников и у всех после игры
         role: st.over || !s.alive.has(id) || (iAmHunter && s.roles[id] === 'hunter') ? ROLE[s.roles[id]] : null,
         votes: tally[id] ?? 0,
+        by: by[id] ?? [],
       })),
       noneVotes: showVotes && !night ? tally[0] ?? 0 : 0,
+      noneBy: showVotes && !night ? by[0] ?? [] : [],
       votes: showVotes ? [...s.votes].map(([from, to]) => ({ from: name(from), to: to ? name(to) : 'hech kim' })) : [],
       waitingFor: mafia.voters(s).filter((id) => !s.votes.has(id)).length,
       log: s.log.slice(-8),

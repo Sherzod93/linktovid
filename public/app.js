@@ -462,11 +462,13 @@ function renderMafia(v) {
     row.append(el('span', 'nm', (s.alive ? '' : '💀 ') + s.name + (s.id === v.you.id ? ' (siz)' : '')));
     if (s.role) row.append(el('span', 'rl', s.role));
     if (s.votes) row.append(el('span', 'vt', `🗳 ${s.votes}`));
+    // кто голосовал: днём — всем, ночью — только охотникам (сервер другим не присылает)
+    if (s.by.length) row.append(el('span', 'by', `${night ? '🔫' : '←'} ${s.by.join(', ')}`));
     if (can) row.onclick = () => vote(s.id);
     list.append(row);
   }
   if (!v.status.over && v.targets.includes(0)) {
-    const none = button(`🤷 Hech kim${v.noneVotes ? ` · 🗳 ${v.noneVotes}` : ''}`, () => vote(0), 'seat' + (me?.vote === 0 ? ' voted' : ''));
+    const none = button(`🤷 Hech kim${v.noneVotes ? ` · 🗳 ${v.noneVotes}` : ''}${v.noneBy.length ? ` ← ${v.noneBy.join(', ')}` : ''}`, () => vote(0), 'seat' + (me?.vote === 0 ? ' voted' : ''));
     list.append(none);
   }
   table.append(list);
