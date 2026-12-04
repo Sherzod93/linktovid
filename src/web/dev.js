@@ -1,0 +1,19 @@
+// Проверка Mini App в браузере без Telegram: npm run dev:web
+// Поднимает веб-сервер с тестовым токеном (не настоящим), заводит комнату шахмат и печатает
+// две ссылки — за двух игроков. initData подписаны тестовым токеном, как это делает Telegram.
+import { createWebServer } from './server.js';
+import { createRoom } from './rooms.js';
+import { signInitData } from './auth.js';
+
+const TOKEN = '123456:dev-token-not-real';
+const PORT = 3100;
+
+const server = createWebServer({ botToken: TOKEN, isOwner: () => false, checkMember: async () => true });
+const room = createRoom({ game: 'chess', chatId: -1 });
+
+server.listen(PORT, '127.0.0.1', () => {
+  for (const [id, name] of [[1001, 'Игрок Один'], [1002, 'Игрок Два'], [1003, 'Зритель']]) {
+    const data = signInitData({ auth_date: Math.floor(Date.now() / 1000), user: { id, first_name: name }, start_param: room.id }, TOKEN);
+    console.log(`${name}: http://127.0.0.1:${PORT}/#tgWebAppData=${encodeURIComponent(data)}&tgWebAppVersion=8.0&tgWebAppPlatform=web`);
+  }
+});

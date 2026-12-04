@@ -6,6 +6,7 @@ import { registerDuel } from './games/duel.js';
 import { chess } from './games/chess.js';
 import { checkers } from './games/checkers.js';
 import { registerBura } from './games/bura-game.js';
+import { startMiniApp } from './web/miniapp.js';
 import { config, findLink, download, cleanup, cleanupAll } from './downloader.js';
 
 // видео на диске не храним: каждое удаляется сразу после отправки,
@@ -86,6 +87,7 @@ const HELP =
   '/checkers — шашки на двоих\n' +
   '/bura — бура на 2–6 игроков\n' +
   '/stopbura — остановить буру\n' +
+  '/play — игра в окне Telegram (Mini App)\n' +
   '/stopmafia — остановить мафию';
 
 bot.command(['start', 'help'], (ctx) => ctx.reply(HELP));
@@ -96,6 +98,7 @@ registerMafia(bot, { isOwner });
 registerDuel(bot, { cmd: 'chess', prefix: 'ch', engine: chess, isOwner });
 registerDuel(bot, { cmd: 'checkers', prefix: 'ck', engine: checkers, isOwner });
 registerBura(bot, { isOwner });
+startMiniApp(bot, { config, isOwner });
 
 bot.on('message:text', async (ctx) => {
   const link = findLink(ctx.message.text);
@@ -153,6 +156,7 @@ await bot.api.setMyCommands(
     { command: 'checkers', description: 'Шашки на двоих' },
     { command: 'bura', description: 'Бура на 2–6 игроков' },
     { command: 'stopbura', description: 'Остановить буру' },
+    { command: 'play', description: 'Игра в окне Telegram (Mini App)' },
     { command: 'stopmafia', description: 'Остановить мафию' },
     { command: 'help', description: 'Что умеет бот' },
   ],
