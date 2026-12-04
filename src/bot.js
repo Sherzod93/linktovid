@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { Bot, InputFile, GrammyError } from 'grammy';
+import fs from 'node:fs/promises';
 import { config, findLink, download, cleanup, cleanupAll } from './downloader.js';
 
 // видео на диске не храним: каждое удаляется сразу после отправки,
@@ -17,13 +18,55 @@ const busy = new Set(); // одна загрузка на пользовател
 
 const isGroup = (ctx) => ctx.chat?.type === 'group' || ctx.chat?.type === 'supergroup';
 
-bot.use(async (ctx, next) => {
-  const allowed = config.allowedUserIds;
-  if (allowed.length && !allowed.includes(ctx.from?.id)) {
-    // в группе молчим, чтобы не засорять чат
-    return isGroup(ctx) ? undefined : ctx.reply('Бот закрытый. Ваш ID: ' + ctx.from?.id);
+// --- Доступ: личка — только владельцы, группы — из config или куда бота добавил владелец ---
+const owners = new Set(config.ownerIds);
+const openMode = owners.size === 0; // владелец не задан — бот открыт всем (как раньше)
+const CHATS_FILE = new URL('../data/chats.json', import.meta.url);
+const allowedChats = new Set(config.allowedChatIds);
+const addedChats = new Set(await fs.readFile(CHATS_FILE, 'utf8').then(JSON.parse, () => []));
+const chatAllowed = (id) => allowedChats.has(id) || addedChats.has(id);
+const saveChats = async () => {
+  await fs.mkdir(new URL('../data/', import.meta.url), { recursive: true });
+  await fs.writeFile(CHATS_FILE, JSON.stringify([...addedChats]));
+};
+if (openMode) console.warn('ownerIds в config.json пуст — бот открыт всем. Узнать свой ID: /id');
+
+// /id — до проверки доступа, чтобы владелец мог узнать свой ID
+bot.command('id', (ctx) => ctx.reply(`Ваш ID: ${ctx.from?.id}\nID этого чата: ${ctx.chat.id}`));
+
+// бота добавили в группу или убрали из неё
+bot.on('my_chat_member', async (ctx) => {
+  if (!isGroup(ctx) || openMode) return;
+  const status = ctx.myChatMember.new_chat_member.status;
+  const chatId = ctx.chat.id;
+  if (status === 'member' || status === 'administrator') {
+    if (owners.has(ctx.from.id)) {
+      if (!chatAllowed(chatId)) {
+        addedChats.add(chatId);
+        await saveChats();
+      }
+      console.log(`${new Date().toISOString()} добавлен владельцем в ${chatId} «${ctx.chat.title}»`);
+      await ctx.reply('Готово: пришлите ссылку на YouTube или Instagram — верну видео.').catch(() => {});
+    } else if (!chatAllowed(chatId)) {
+      console.log(`${new Date().toISOString()} чужая группа ${chatId} «${ctx.chat.title}», добавил ${ctx.from.id} — выхожу`);
+      await ctx.reply('Это личный бот, в этой группе он не работает.').catch(() => {});
+      await ctx.leaveChat().catch(() => {});
+    }
+  } else if ((status === 'left' || status === 'kicked') && addedChats.delete(chatId)) {
+    await saveChats();
   }
-  return next();
+});
+
+bot.use(async (ctx, next) => {
+  if (openMode || !ctx.chat) return next();
+  if (isGroup(ctx)) {
+    if (chatAllowed(ctx.chat.id)) return next();
+    // попали в группу мимо my_chat_member (например, добавили до этой проверки) — уходим
+    console.log(`${new Date().toISOString()} сообщение из чужой группы ${ctx.chat.id} — выхожу`);
+    return ctx.leaveChat().catch(() => {});
+  }
+  if (ctx.chat.type === 'private' && owners.has(ctx.from?.id)) return next();
+  if (ctx.chat.type === 'private') return ctx.reply('Это личный бот.');
 });
 
 const HELP =
@@ -42,7 +85,7 @@ bot.on('message:text', async (ctx) => {
     return isGroup(ctx) ? undefined : ctx.reply('Не вижу ссылки на YouTube или Instagram. /help');
   }
 
-  console.log(`${new Date().toISOString()} ${ctx.chat.type} ${ctx.chat.id} ${link.source} ${link.url}`);
+  console.log(`${new Date().toISOString()} ${ctx.chat.type} ${ctx.chat.id} от ${ctx.from?.id} ${link.source} ${link.url}`);
 
   // всё отвечаем ответом на сообщение со ссылкой — в группе видно, к чему видео
   const replyTo = { reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true } };

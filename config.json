@@ -7,5 +7,6 @@
     "youtube": "cookies-youtube.txt",
     "instagram": "cookies-instagram.txt"
   },
-  "allowedUserIds": []
+  "ownerIds": [],
+  "allowedChatIds": [-1001453049574]
 }
