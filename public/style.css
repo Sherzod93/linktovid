@@ -37,6 +37,7 @@ header h1 { margin: 0; font-size: 20px; }
 .player .dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid #0006; flex: none; }
 .player .dot.w { background: #fff; }
 .player .dot.b { background: #222; }
+.player .dot:not(.w):not(.b) { display: none; } /* без цвета (бура, ожидание) — кружок ни о чём */
 .player.active { outline: 2px solid var(--accent); }
 .player .you { margin-left: auto; color: var(--hint); font-size: 13px; }
 
@@ -88,7 +89,55 @@ button.danger { background: var(--card); color: var(--danger); }
   background: #000c; color: #fff; padding: 8px 14px; border-radius: 10px; max-width: 90vw;
 }
 
-/* выбор силы бота */
-.levels { width: 100%; display: flex; flex-direction: column; gap: 8px; align-items: stretch; max-width: 320px; }
-.levels p { margin: 0; text-align: center; color: var(--hint); }
-.levels[hidden] { display: none; }
+/* выбор: игра, сила бота, число ботов */
+.choices { width: 100%; max-width: 320px; display: flex; flex-direction: column; gap: 8px; }
+.choices p { margin: 0; text-align: center; color: var(--hint); }
+.player .note { margin-left: auto; color: var(--hint); font-size: 13px; }
+.player .note + .you { margin-left: 8px; }
+
+/* шашки */
+.board.checkers .sq.d { cursor: pointer; }
+.board.checkers .sq.l { cursor: default; }
+.disc {
+  position: relative; z-index: 1; width: 74%; height: 74%; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: inset 0 -4px 0 #0003, inset 0 0 0 3px #0001, 0 2px 4px #0007;
+}
+.disc.w { background: radial-gradient(circle at 35% 30%, #ffffff, #e4dccc); }
+.disc.b { background: radial-gradient(circle at 35% 30%, #5b5b5b, #121212); }
+.disc.king::after { content: "♛"; font-size: calc(var(--size) / 8 * 0.42); line-height: 1; }
+.disc.w.king::after { color: #b8860b; }
+.disc.b.king::after { color: #f0c040; }
+.disc.gone { opacity: .35; }
+.sq.can .disc { outline: 3px solid #5ab0f6; outline-offset: 1px; }
+
+/* бура */
+.table:empty { display: none; }
+.table { display: flex; flex-direction: column; gap: 10px; }
+.table .info { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--hint); }
+.table .info .pts { margin-left: auto; color: var(--text); font-weight: 600; }
+.table .label { color: var(--hint); font-size: 13px; }
+.felt { background: #1f6b3d; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.felt .label { color: #d7f0dd; }
+.felt.quiet { background: var(--card); }
+.felt.quiet .label { color: var(--hint); }
+.cards { display: flex; gap: 6px; flex-wrap: wrap; }
+.card {
+  width: 46px; height: 66px; border-radius: 7px; background: #fff; color: #111;
+  border: 1px solid #0003; box-shadow: 0 1px 3px #0004;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
+}
+.card .r { font-weight: 700; font-size: 17px; }
+.card .s { font-size: 22px; }
+.card.red { color: #d42020; }
+.card.back { background: repeating-linear-gradient(45deg, #2f5fb3 0 6px, #3d72cc 6px 12px); border: 2px solid #fff; }
+.card.mini { width: 32px; height: 44px; }
+.card.mini .r { font-size: 13px; }
+.card.mini .s { font-size: 15px; }
+.hand { display: flex; gap: 10px; justify-content: center; padding: 6px 0 4px; }
+.card.big { width: 84px; height: 120px; border-radius: 10px; cursor: pointer; transition: transform .12s; }
+.card.big .r { font-size: 30px; }
+.card.big .s { font-size: 40px; }
+.card.big.picked { transform: translateY(-12px); outline: 3px solid var(--accent); }
+.scores { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 10px; background: var(--card); }
+.scores .win { font-weight: 700; }

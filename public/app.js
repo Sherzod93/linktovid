@@ -1,7 +1,7 @@
-// Mini App: шахматы. Сервер — источник правды: присылает позицию и список ваших ходов,
-// страница только рисует доску и отправляет выбранный ход.
+// Mini App: шахматы, шашки, бура. Сервер — источник правды: присылает, что видит этот
+// человек (позицию, свои карты, свои возможные ходы); страница только рисует и шлёт ход.
 // Открыт по ссылке из группы — комната группы; открыт из чата с ботом (без комнаты) —
-// меню уровней и партия с ботом.
+// меню игр и партия с ботом.
 const tg = window.Telegram?.WebApp;
 tg?.ready();
 tg?.expand();
@@ -12,9 +12,16 @@ let roomId = tg?.initDataUnsafe?.start_param ?? '';
 const solo = !roomId;
 const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
 const T = '︎';
+const RED = new Set(['♥', '♦']);
 
 let view = null;
-let selected = null;
+let selected = null; // шахматы: выбранная клетка
+let picking = false; // шахматы/шашки: открыт выбор силы бота
+let picked = []; // бура: выбранные карты руки (индексы, по порядку нажатия)
+let handKey = ''; // бура: рука изменилась — выбор сбрасывается
+let menuGame = null; // меню в чате с ботом: выбранная игра
+
+// ---------- связь с сервером ----------
 
 function toast(text) {
   const el = $('toast');
@@ -38,6 +45,17 @@ async function api(action, body, path = `/api/room/${roomId}/${action}`) {
   const data = await res.json().catch(() => ({ error: 'Server javob bermadi.' }));
   if (!res.ok) throw new Error(data.error ?? 'Xato.');
   return data;
+}
+
+/** Действие и перерисовка; отказ сервера — всплывающей подсказкой. */
+async function run(action, body) {
+  try {
+    render(await api(action, body));
+    return true;
+  } catch (e) {
+    toast(e.message);
+    return false;
+  }
 }
 
 /** Поток обновлений: fetch, чтобы передать заголовок авторизации (EventSource так не умеет). */
@@ -72,221 +90,344 @@ async function listen() {
   }
 }
 
-function boardFromFen(fen) {
-  const rows = fen.split(' ')[0].split('/');
-  const cells = {};
-  rows.forEach((row, r) => {
-    let c = 0;
-    for (const ch of row) {
-      if (/\d/.test(ch)) c += Number(ch);
-      else {
-        cells['abcdefgh'[c] + (8 - r)] = { color: ch === ch.toUpperCase() ? 'w' : 'b', type: ch.toLowerCase() };
-        c++;
-      }
-    }
-  });
-  return cells;
+// ---------- мелочи разметки ----------
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
 }
 
-function render(v) {
-  view = v;
-  $('title').textContent = v.title;
-  const status = $('status');
-  const players = $('players');
-  players.innerHTML = '';
-
-  if (v.phase === 'waiting') {
-    status.className = 'status';
-    status.textContent = v.menu
-      ? 'Bot bilan oʻyin.'
-      : v.waiting.length < 2 ? 'Ikkinchi oʻyinchi kutilyapti — u ham shu havolani ochsin. Yoki bot bilan oʻynang.' : 'Boshlayapmiz…';
-    for (const name of v.waiting) players.append(playerRow(null, name, false, false));
-    $('board').innerHTML = '';
-    $('moves').textContent = '';
-    $('resign').hidden = true;
-    $('vsbot').hidden = !v.you.player || picking;
-    drawLevels(v);
-    return;
-  }
-  $('vsbot').hidden = true;
-  $('levels').hidden = true;
-  $('again').hidden = !(solo && v.phase === 'over');
-
-  const meColor = v.you.color;
-  for (const c of meColor === 'b' ? ['w', 'b'] : ['b', 'w']) {
-    const p = v.players[c];
-    players.append(playerRow(c, p.name, p.id === v.you.id, v.phase === 'playing' && v.turn === c));
-  }
-
-  if (v.status.over) {
-    const who = v.status.winner ? ` Gʻolib: ${v.players[v.status.winner].name}.` : '';
-    status.className = 'status alert';
-    status.textContent = `${v.status.text}${who}`;
-  } else if (meColor && v.turn === meColor) {
-    status.className = 'status turn';
-    status.textContent = v.check ? 'Shoh! Sizning navbatingiz.' : 'Sizning navbatingiz.';
-  } else {
-    status.className = v.check ? 'status alert' : 'status';
-    status.textContent = `${v.check ? 'Shoh! ' : ''}${v.players[v.turn].name} yuradi.` + (meColor ? '' : ' Siz oʻyinni tomosha qilyapsiz.');
-  }
-
-  if (selected && !v.legal.some((m) => m.from === selected)) selected = null;
-  drawBoard(v);
-  const h = v.history;
-  $('moves').textContent = h.map((m, i) => (i % 2 ? m : `${i / 2 + 1}. ${m}`)).join(' ');
-  $('moves').scrollTop = 1e6;
-  $('resign').hidden = !(meColor && v.phase === 'playing');
+function button(text, onclick, cls) {
+  const b = el('button', cls, text);
+  b.onclick = onclick;
+  return b;
 }
 
-function playerRow(color, name, isMe, active) {
-  const el = document.createElement('div');
-  el.className = 'player' + (active ? ' active' : '');
-  const dot = document.createElement('span');
-  dot.className = 'dot ' + (color ?? '');
-  const nm = document.createElement('span');
-  nm.textContent = name;
-  el.append(dot, nm);
-  if (isMe) {
-    const you = document.createElement('span');
-    you.className = 'you';
-    you.textContent = 'siz';
-    el.append(you);
-  }
-  return el;
+const actions = (...items) => $('actions').replaceChildren(...items.filter(Boolean));
+
+function setStatus(text, kind = '') {
+  $('status').className = 'status' + (kind ? ' ' + kind : '');
+  $('status').textContent = text;
 }
 
-function drawBoard(v) {
-  const cells = boardFromFen(v.fen);
-  const flip = v.you.color === 'b';
-  const targets = selected ? v.legal.filter((m) => m.from === selected).map((m) => m.to) : [];
-  const kingInCheck = v.check ? Object.keys(cells).find((sq) => cells[sq].type === 'k' && cells[sq].color === v.turn) : null;
-  const board = $('board');
-  board.innerHTML = '';
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      const file = 'abcdefgh'[flip ? 7 - c : c];
-      const rank = flip ? r + 1 : 8 - r;
-      const sq = file + rank;
-      const el = document.createElement('div');
-      el.className = 'sq ' + ((r + c) % 2 ? 'd' : 'l');
-      if (v.last && (v.last.from === sq || v.last.to === sq)) el.classList.add('last');
-      if (sq === selected) el.classList.add('sel');
-      if (sq === kingInCheck) el.classList.add('check');
-      if (targets.includes(sq)) el.classList.add('target', cells[sq] ? 'capture' : 'empty');
-      if (c === 0) el.append(coord('rank', rank));
-      if (r === 7) el.append(coord('file', file));
-      const p = cells[sq];
-      if (p) {
-        const pc = document.createElement('span');
-        pc.className = 'piece ' + p.color;
-        pc.textContent = GLYPH[p.type] + T;
-        el.append(pc);
-      }
-      el.onclick = () => tap(sq);
-      board.append(el);
-    }
-  }
+function playerRow(color, name, isMe, active, note) {
+  const row = el('div', 'player' + (active ? ' active' : ''));
+  row.append(el('span', 'dot ' + (color ?? '')), el('span', '', name));
+  if (note) row.append(el('span', 'note', note));
+  if (isMe) row.append(el('span', 'you', 'siz'));
+  return row;
 }
 
-function coord(kind, text) {
-  const el = document.createElement('span');
-  el.className = 'coord ' + kind;
-  el.textContent = text;
-  return el;
-}
-
-async function tap(sq) {
-  if (!view || view.phase !== 'playing') return;
-  if (!view.you.color) return toast('Siz oʻyinni tomosha qilyapsiz.');
-  if (view.turn !== view.you.color) return toast('Hozir raqib yuradi.');
-  if (selected && view.legal.some((m) => m.from === selected && m.to === sq)) {
-    const from = selected;
-    selected = null;
-    try {
-      render(await api('move', { from, to: sq }));
-      tg?.HapticFeedback?.impactOccurred('light');
-    } catch (e) {
-      toast(e.message);
-    }
-    return;
-  }
-  selected = view.legal.some((m) => m.from === sq) ? sq : null;
-  drawBoard(view);
-}
-
-// игра с ботом: сначала выбор силы бота
-let picking = false;
-$('again').onclick = () => location.reload(); // снова меню уровней
-
-$('vsbot').onclick = () => {
-  picking = true;
-  render(view);
-};
-
-function drawLevels(v) {
-  const box = $('levels');
-  box.hidden = !picking;
-  if (!picking) return;
-  box.innerHTML = '';
-  const title = document.createElement('p');
-  title.textContent = 'Bot kuchini tanlang:';
-  box.append(title);
-  v.levels.forEach((name, level) => {
-    const b = document.createElement('button');
-    b.textContent = `${level + 1}. ${name}`;
-    b.onclick = async () => {
-      try {
-        picking = false;
-        if (v.menu) {
-          // партия с ботом из чата с ботом: комнату заводит сервер
-          const started = await api('solo', { level }, '/api/solo');
-          roomId = started.id;
-          render(started);
-          listen();
-          return;
-        }
-        render(await api('bot', { level }));
-      } catch (e) {
-        toast(e.message);
-      }
-    };
-    box.append(b);
-  });
-  if (v.menu) return; // в меню отменять нечего
-  const cancel = document.createElement('button');
-  cancel.className = 'danger';
-  cancel.textContent = 'Bekor qilish';
-  cancel.onclick = () => {
-    picking = false;
-    render(view);
-  };
-  box.append(cancel);
-}
-
-$('resign').onclick = () => {
-  const go = async (ok) => {
-    if (!ok) return;
-    try {
-      render(await api('resign'));
-    } catch (e) {
-      toast(e.message);
-    }
-  };
+function confirmResign() {
+  const go = (ok) => ok && run('resign');
   try {
     tg.showConfirm('Bu oʻyinda taslim boʻlasizmi?', go);
   } catch {
     go(confirm('Bu oʻyinda taslim boʻlasizmi?')); // вне Telegram (проверка в браузере)
   }
+}
+
+const resignBtn = () => button('🏳 Taslim boʻlish', confirmResign, 'danger');
+const againBtn = () => (solo ? button('🔄 Yana oʻynash', () => location.reload()) : null);
+
+// ---------- общая отрисовка ----------
+
+function render(v) {
+  view = v;
+  $('title').textContent = v.title;
+  $('players').replaceChildren();
+  $('board').replaceChildren();
+  $('board').className = 'board ' + (v.game ?? '');
+  $('table').replaceChildren();
+  $('moves').textContent = '';
+  if (v.menu) return renderMenu(v);
+  if (v.phase === 'waiting') return renderWaiting(v);
+  if (v.game === 'bura') return renderBura(v);
+  return renderDuel(v);
+}
+
+// ---------- меню в чате с ботом ----------
+
+function renderMenu(v) {
+  const g = v.games.find((x) => x.key === menuGame);
+  if (!g) {
+    setStatus('Qaysi oʻyinni bot bilan oʻynaymiz?');
+    const list = el('div', 'choices');
+    list.append(...v.games.map((x) => button(x.title, () => ((menuGame = x.key), render(v)))));
+    return actions(list);
+  }
+  $('title').textContent = g.title;
+  const startSolo = async (body) => {
+    try {
+      const started = await api('solo', { game: g.key, ...body }, '/api/solo');
+      roomId = started.id;
+      render(started);
+      listen();
+    } catch (e) {
+      toast(e.message);
+    }
+  };
+  const back = button('← Orqaga', () => ((menuGame = null), render(v)), 'danger');
+  const box = el('div', 'choices');
+  if (g.levels) {
+    setStatus('Bot kuchini tanlang:');
+    g.levels.forEach((name, level) => box.append(button(`${level + 1}. ${name}`, () => startSolo({ level }))));
+  } else {
+    setStatus('Stolga nechta bot oʻtirsin?');
+    for (let n = 1; n < g.max; n++) box.append(button(`🤖 ${n} ta bot`, () => startSolo({ bots: n })));
+  }
+  box.append(back);
+  actions(box);
+}
+
+// ---------- ожидание игроков ----------
+
+function renderWaiting(v) {
+  for (const name of v.waiting) $('players').append(playerRow(null, name, false, false));
+  if (v.game === 'bura') {
+    const lead = v.you.creator ? 'Botlarni qoʻshing va «Boshlash»ni bosing.' : 'Xonani ochgan odam boshlaydi.';
+    setStatus(`Oʻyinchilar: ${v.waiting.length} / ${v.max}. Shu havolani ochganlar qoʻshiladi. ${lead}`);
+    if (!v.you.creator) return actions();
+    return actions(
+      v.waiting.length < v.max ? button('🤖 Bot qoʻshish', () => run('bot')) : null,
+      button('▶️ Boshlash', () => run('start')),
+    );
+  }
+  setStatus(v.waiting.length < 2 ? 'Ikkinchi oʻyinchi kutilyapti — u ham shu havolani ochsin. Yoki bot bilan oʻynang.' : 'Boshlayapmiz…');
+  if (!v.you.player) return actions();
+  if (!picking) return actions(button('🤖 Bot bilan oʻynash', () => ((picking = true), render(view))));
+  const box = el('div', 'choices');
+  box.append(el('p', '', 'Bot kuchini tanlang:'));
+  v.levels.forEach((name, level) =>
+    box.append(button(`${level + 1}. ${name}`, () => {
+      picking = false;
+      run('bot', { level });
+    })),
+  );
+  box.append(button('Bekor qilish', () => ((picking = false), render(view)), 'danger'));
+  actions(box);
+}
+
+// ---------- шахматы и шашки ----------
+
+function renderDuel(v) {
+  const me = v.you.color;
+  for (const c of me === 'b' ? ['w', 'b'] : ['b', 'w']) {
+    const p = v.players[c];
+    $('players').append(playerRow(c, p.name, p.id === v.you.id, v.phase === 'playing' && v.turn === c));
+  }
+  const check = v.game === 'chess' && v.check;
+  if (v.status.over) {
+    const who = v.status.winner ? ` Gʻolib: ${v.players[v.status.winner].name}.` : '';
+    setStatus(`${v.status.text}${who}`, 'alert');
+  } else if (me && v.turn === me) {
+    setStatus((check ? 'Shoh! ' : '') + (v.chain ? 'Urishda davom eting!' : 'Sizning navbatingiz.'), 'turn');
+  } else {
+    setStatus(`${check ? 'Shoh! ' : ''}${v.players[v.turn].name} yuradi.` + (me ? '' : ' Siz oʻyinni tomosha qilyapsiz.'), check ? 'alert' : '');
+  }
+
+  if (v.game === 'chess') {
+    if (selected && !v.legal.some((m) => m.from === selected)) selected = null;
+    drawChess(v);
+    $('moves').textContent = v.history.map((m, i) => (i % 2 ? m : `${i / 2 + 1}. ${m}`)).join(' ');
+    $('moves').scrollTop = 1e6;
+  } else {
+    drawCheckers(v);
+    if (v.last) $('moves').textContent = `Oxirgi yurish: ${v.last}`;
+  }
+  actions(me && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' ? againBtn() : null);
+}
+
+function boardFromFen(fen) {
+  const cells = {};
+  fen.split(' ')[0].split('/').forEach((row, r) => {
+    let c = 0;
+    for (const ch of row) {
+      if (/\d/.test(ch)) c += Number(ch);
+      else cells['abcdefgh'[c++] + (8 - r)] = { color: ch === ch.toUpperCase() ? 'w' : 'b', type: ch.toLowerCase() };
+    }
+  });
+  return cells;
+}
+
+function coord(kind, text) {
+  return el('span', 'coord ' + kind, String(text));
+}
+
+function drawChess(v) {
+  const cells = boardFromFen(v.fen);
+  const flip = v.you.color === 'b';
+  const targets = selected ? v.legal.filter((m) => m.from === selected).map((m) => m.to) : [];
+  const kingInCheck = v.check ? Object.keys(cells).find((sq) => cells[sq].type === 'k' && cells[sq].color === v.turn) : null;
+  const board = $('board');
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const file = 'abcdefgh'[flip ? 7 - c : c];
+      const rank = flip ? r + 1 : 8 - r;
+      const sq = file + rank;
+      const cell = el('div', 'sq ' + ((r + c) % 2 ? 'd' : 'l'));
+      if (v.last && (v.last.from === sq || v.last.to === sq)) cell.classList.add('last');
+      if (sq === selected) cell.classList.add('sel');
+      if (sq === kingInCheck) cell.classList.add('check');
+      if (targets.includes(sq)) cell.classList.add('target', cells[sq] ? 'capture' : 'empty');
+      if (c === 0) cell.append(coord('rank', rank));
+      if (r === 7) cell.append(coord('file', file));
+      const p = cells[sq];
+      if (p) cell.append(el('span', 'piece ' + p.color, GLYPH[p.type] + T));
+      cell.onclick = () => tapChess(sq);
+      board.append(cell);
+    }
+  }
+}
+
+function canMove() {
+  if (!view || view.phase !== 'playing') return false;
+  if (!view.you.color) return toast('Siz oʻyinni tomosha qilyapsiz.'), false;
+  if (view.turn !== view.you.color) return toast('Hozir raqib yuradi.'), false;
+  return true;
+}
+
+async function tapChess(sq) {
+  if (!canMove()) return;
+  if (selected && view.legal.some((m) => m.from === selected && m.to === sq)) {
+    const from = selected;
+    selected = null;
+    if (await run('move', { from, to: sq })) tg?.HapticFeedback?.impactOccurred('light');
+    return;
+  }
+  selected = view.legal.some((m) => m.from === sq) ? sq : null;
+  $('board').replaceChildren();
+  drawChess(view);
+}
+
+// шашки: выбор шашки и ход считает сервер — страница отправляет нажатую клетку
+function drawCheckers(v) {
+  const flip = v.you.color === 'b';
+  const board = $('board');
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const i = flip ? 63 - (r * 8 + c) : r * 8 + c;
+      const dark = (Math.floor(i / 8) + (i % 8)) % 2 === 1;
+      const cell = el('div', 'sq ' + (dark ? 'd' : 'l'));
+      if (c === 0) cell.append(coord('rank', 8 - Math.floor(i / 8)));
+      if (r === 7) cell.append(coord('file', 'abcdefgh'[i % 8]));
+      if (dark) {
+        if (v.sel === i) cell.classList.add('sel');
+        if (v.targets.includes(i)) cell.classList.add('target', 'empty');
+        if (v.sel === null && v.movable.includes(i)) cell.classList.add('can');
+        const p = v.board[i];
+        if (p) cell.append(el('span', `disc ${p.c}${p.k ? ' king' : ''}${v.captured.includes(i) ? ' gone' : ''}`));
+        cell.onclick = () => canMove() && run('move', { cell: i }).then((ok) => ok && tg?.HapticFeedback?.impactOccurred('light'));
+      }
+      board.append(cell);
+    }
+  }
+}
+
+// ---------- бура ----------
+
+function cardEl(c, cls = '') {
+  const e = el('div', `card ${cls}${RED.has(c.s) ? ' red' : ''}`);
+  e.append(el('span', 'r', c.r), el('span', 's', c.s));
+  return e;
+}
+const backEl = (cls = '') => el('div', 'card back ' + cls);
+const cardRow = (cards, cls) => {
+  const row = el('div', 'cards');
+  row.append(...cards.map((c) => cardEl(c, cls)));
+  return row;
 };
+
+function renderBura(v) {
+  const myTurn = v.phase === 'playing' && v.turn === v.you.id;
+  const name = (id) => v.seats.find((x) => x.id === id)?.name ?? '';
+  for (const s of v.seats) {
+    const note = s.out ? '🏳' : `${s.cards} karta`;
+    $('players').append(playerRow(null, s.name, s.id === v.you.id, !v.status.over && s.id === v.turn, note));
+  }
+
+  if (v.status.over) {
+    setStatus(`🏁 ${v.status.text} Gʻolib: ${v.status.winners.join(', ')}.`, 'alert');
+  } else if (myTurn) {
+    setStatus(v.table ? `Javob bering: ${v.table.need} ta karta.` : `Sizning yurishingiz: bir xil mastdan 1–${v.maxLead} ta karta.`, 'turn');
+  } else {
+    setStatus(`${name(v.turn)} ${v.table ? 'javob beryapti' : 'yuryapti'}…` + (v.you.player ? '' : ' Siz tomosha qilyapsiz.'));
+  }
+
+  const table = $('table');
+  const info = el('div', 'info');
+  info.append(el('span', '', 'Kozir:'), cardEl(v.trump, 'mini'), el('span', '', `Dastada: ${v.deck}`));
+  if (v.points !== null) info.append(el('span', 'pts', `Ochkolaringiz: ${v.points}`));
+  table.append(info);
+
+  if (v.status.over) {
+    const list = el('div', 'scores');
+    for (const x of v.status.scores) list.append(el('div', x.win ? 'win' : '', `${x.win ? '🏆' : x.out ? '🏳' : '▫️'} ${x.name} — ${x.pts}`));
+    table.append(list);
+  } else if (v.table) {
+    const t = v.table;
+    const felt = el('div', 'felt');
+    felt.append(el('div', 'label', `${t.by} yurdi:`), cardRow(t.lead));
+    for (const a of t.answers) {
+      felt.append(el('div', 'label', `${a.name}: ${a.beat ? 'urdi' : 'ura olmadi'}`));
+      felt.append(a.beat ? cardRow(a.cards) : rowOfBacks(a.count)); // не побил — карты закрыты
+    }
+    if (t.answers.length) felt.append(el('div', 'label', 'Urish kerak:'), cardRow(t.best));
+    table.append(felt);
+  } else if (v.lastTrick) {
+    const lt = v.lastTrick;
+    const felt = el('div', 'felt quiet');
+    felt.append(el('div', 'label', `Oldingi olish: ${lt.winner} — ${lt.beaten ? 'urdi' : 'yurishi urilmadi'}`), cardRow(lt.cards));
+    table.append(felt);
+  }
+
+  // своя рука: нажать — выбрать, ещё раз — снять
+  const key = JSON.stringify([v.hand, v.turn, v.table?.answers.length ?? -1]);
+  if (key !== handKey) {
+    handKey = key;
+    picked = [];
+  }
+  if (v.hand.length) {
+    const hand = el('div', 'hand');
+    v.hand.forEach((c, i) => {
+      const e = cardEl(c, 'big' + (picked.includes(i) ? ' picked' : ''));
+      e.onclick = () => {
+        if (!myTurn) return toast('Hozir sizning navbatingiz emas.');
+        picked = picked.includes(i) ? picked.filter((x) => x !== i) : [...picked, i];
+        render(view);
+      };
+      hand.append(e);
+    });
+    table.append(el('div', 'label', 'Kartalaringiz:'), hand);
+  }
+
+  const play = myTurn
+    ? button(`${v.table ? '⚔ Javob berish' : '▶ Yurish'} (${picked.length})`, async () => {
+        if (!picked.length) return toast('Avval kartani tanlang.');
+        if (await run('move', { cards: picked })) tg?.HapticFeedback?.impactOccurred('light');
+      })
+    : null;
+  const mine = v.seats.find((x) => x.id === v.you.id);
+  actions(play, mine && !mine.out && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' ? againBtn() : null);
+}
+
+function rowOfBacks(n) {
+  const row = el('div', 'cards');
+  for (let i = 0; i < n; i++) row.append(backEl());
+  return row;
+}
+
+// ---------- старт ----------
 
 (async () => {
   if (!initData) return fail('Oʻyinni Telegram orqali oching.');
   if (!roomId) {
-    // открыт из чата с ботом — сначала выбор силы бота
+    // открыт из чата с ботом — меню игр
     const info = await fetch('/api/levels').then((r) => r.json()).catch(() => null);
     if (!info) return fail('Server javob bermadi.');
-    picking = true;
-    return render({ menu: true, phase: 'waiting', title: info.title, waiting: [], you: { player: true }, levels: info.levels });
+    return render({ menu: true, title: 'Oʻyinlar', games: info.games });
   }
   try {
     render(await api('join'));

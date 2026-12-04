@@ -5,8 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyInitData } from './auth.js';
-import { getRoom, view, join, move, resign, addBot, createRoom, GAMES } from './rooms.js';
-import { chess } from '../games/chess.js';
+import { getRoom, view, join, act, resign, addBot, start, createRoom, GAMES, gameList } from './rooms.js';
 
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
@@ -55,7 +54,11 @@ async function serveStatic(req, res) {
  */
 export function createWebServer({ botToken, checkMember, isOwner }) {
   async function allowed(room, user) {
-    if (isOwner(user.id) || room.players.includes(user.id)) return true;
+    if (isOwner(user.id)) {
+      room.bosses.add(user.id); // владельцу видны кнопки создателя комнаты (боты, «Boshlash»)
+      return true;
+    }
+    if (room.players.includes(user.id)) return true;
     if (room.chatId === null) return false; // партия из чата с ботом — только её игрок
     if (!room.members.has(user.id)) room.members.set(user.id, await checkMember(room.chatId, user.id).catch(() => false));
     return room.members.get(user.id);
@@ -66,8 +69,8 @@ export function createWebServer({ botToken, checkMember, isOwner }) {
       const url = new URL(req.url, 'http://x');
       if (url.pathname === '/health') return send(res, 200, 'ok', 'text/plain; charset=utf-8');
 
-      // Mini App, открытый из чата с ботом (без комнаты): уровни и новая партия с ботом
-      if (url.pathname === '/api/levels') return send(res, 200, { title: GAMES.chess, levels: chess.levels });
+      // Mini App, открытый из чата с ботом (без комнаты): меню игр и новая партия с ботами
+      if (url.pathname === '/api/levels') return send(res, 200, { games: gameList() });
       if (url.pathname === '/api/solo') {
         if (req.method !== 'POST') return send(res, 405, { error: 'POST kerak.' });
         const who = verifyInitData(/^tma (.+)$/.exec(req.headers.authorization ?? '')?.[1], botToken);
@@ -75,14 +78,23 @@ export function createWebServer({ botToken, checkMember, isOwner }) {
         if (!isOwner(who.user.id)) return send(res, 403, { error: 'Bu shaxsiy bot.' });
         const body = await readJson(req).catch(() => null);
         if (body === null) return send(res, 400, { error: 'Notoʻgʻri soʻrov.' });
-        const room = createRoom({ game: 'chess', chatId: null });
+        const game = body.game ?? 'chess';
+        if (!GAMES[game]) return send(res, 400, { error: 'Bunday oʻyin yoʻq.' });
+        const bots = game === 'bura' ? body.bots : null; // бура: сколько ботов за столом
+        if (bots !== null && !(Number.isInteger(bots) && bots >= 1 && bots <= 5)) return send(res, 409, { error: 'Botlar sonini tanlang: 1–5.' });
+        const room = createRoom({ game, chatId: null });
         join(room, who.user);
-        const error = addBot(room, who.user.id, body.level);
+        let error = null;
+        if (bots === null) error = addBot(room, who.user.id, body.level, true);
+        else {
+          for (let i = 0; i < bots; i++) addBot(room, who.user.id, null, true);
+          error = start(room, who.user.id, true);
+        }
         if (error) return send(res, 409, { error });
         return send(res, 200, view(room, who.user.id));
       }
 
-      const m = /^\/api\/room\/([a-z0-9]+)\/(stream|join|move|resign|bot)$/.exec(url.pathname);
+      const m = /^\/api\/room\/([a-z0-9]+)\/(stream|join|move|resign|bot|start)$/.exec(url.pathname);
       if (!m) {
         if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Bunday manzil yoʻq.' });
         if (req.method !== 'GET') return send(res, 405, { error: 'Bu usul qoʻllab-quvvatlanmaydi.' });
@@ -117,9 +129,10 @@ export function createWebServer({ botToken, checkMember, isOwner }) {
       if (body === null) return send(res, 400, { error: 'Notoʻgʻri soʻrov.' });
       let error = null;
       if (action === 'join') join(room, who.user);
-      if (action === 'move') error = move(room, uid, body.from, body.to);
+      if (action === 'move') error = act(room, uid, body);
       if (action === 'resign') error = resign(room, uid);
-      if (action === 'bot') error = addBot(room, uid, body.level);
+      if (action === 'bot') error = addBot(room, uid, body.level, isOwner(uid));
+      if (action === 'start') error = start(room, uid, isOwner(uid));
       if (error) return send(res, 409, { error });
       return send(res, 200, view(room, uid));
     } catch (e) {

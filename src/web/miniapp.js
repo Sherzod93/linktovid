@@ -1,7 +1,7 @@
 // Связка Mini App с ботом: веб-сервер и команда /play в группе.
 import { InlineKeyboard } from 'grammy';
 import { createWebServer } from './server.js';
-import { createRoom, GAMES } from './rooms.js';
+import { createRoom, GAMES, summary } from './rooms.js';
 import { esc, safe, isGroupChat } from '../games/util.js';
 
 const MEMBER = new Set(['creator', 'administrator', 'member', 'restricted']);
@@ -25,8 +25,8 @@ export function startMiniApp(bot, { config, isOwner }) {
   bot.command('play', async (ctx) => {
     if (!isGroupChat(ctx)) {
       // в чате с ботом — Mini App сразу с партией против бота (кнопка web_app работает только в личке)
-      const kb = new InlineKeyboard().webApp('♟ Shaxmat — bot bilan', web.url);
-      return ctx.reply('Shaxmatni Telegram oynasida bot bilan oʻynang:', { reply_markup: kb });
+      const kb = new InlineKeyboard().webApp('🎮 Oʻyinlar — bot bilan', web.url);
+      return ctx.reply('Shaxmat, shashka va burani Telegram oynasida bot bilan oʻynang:', { reply_markup: kb });
     }
     const kb = new InlineKeyboard();
     for (const [key, title] of Object.entries(GAMES)) kb.text(title, `pl:${key}`);
@@ -41,14 +41,17 @@ export function startMiniApp(bot, { config, isOwner }) {
     const kb = new InlineKeyboard().url('▶️ Oʻynash', link(room));
     room.onChange = (r, event) => {
       if (event !== 'start' && event !== 'end') return;
-      const [w, b] = [r.names.get(r.colors.w), r.names.get(r.colors.b)];
-      let text = `<b>${GAMES[r.game]}</b>\n⚪ ${esc(w)} — ⚫ ${esc(b)}\n`;
+      const sm = summary(r);
+      let text = `<b>${GAMES[r.game]}</b>\n${esc(sm.players)}\n`;
       if (event === 'start') text += 'Oʻyin ketyapti — shu havola orqali tomosha qilish mumkin.';
-      else text += `🏁 ${esc(r.over.text)}` + (r.over.winner ? ` Gʻolib: ${esc(r.names.get(r.colors[r.over.winner]))}.` : '');
+      else text += `🏁 ${esc(sm.result)}`;
       safe(ctx.api.editMessageText(r.chatId, r.msgId, text, { parse_mode: 'HTML', reply_markup: kb }));
     };
+    const how = game === 'bura'
+      ? 'Xona ochiq: «Oʻynash»ni bosganlar (2–6 kishi) oʻyinga qoʻshiladi, xonani ochgan odam botlarni qoʻshib, oʻyinni boshlaydi.'
+      : 'Xona ochiq: «Oʻynash»ni birinchi bosgan ikki kishi oʻynaydi, qolganlar tomosha qiladi. Bitta oʻyinchi bot bilan ham oʻynashi mumkin.';
     await safe(ctx.editMessageText(
-      `<b>${GAMES[game]}</b>\nXona ochiq: «Oʻynash»ni birinchi bosgan ikki kishi oʻynaydi, qolganlar tomosha qiladi. Bitta oʻyinchi bot bilan ham oʻynashi mumkin.`,
+      `<b>${GAMES[game]}</b>\n${how}`,
       { parse_mode: 'HTML', reply_markup: kb },
     ));
     return ctx.answerCallbackQuery();
