@@ -131,6 +131,21 @@ bot.command('chats', async (ctx) => {
   await ctx.reply(`Ruxsat berilgan guruhlar:\n${lines.join('\n')}`);
 });
 
+// Отказ Telegram в удалении → понятная причина. Бот-участник (не админ) удаляет только свои
+// сообщения и только за 48 часов; чужие — только админ с правом «Удалять сообщения».
+async function delError(ctx, chatId, e) {
+  const raw = e.description ?? e.message;
+  if (/message to delete not found/i.test(raw)) return 'xabar topilmadi — allaqachon oʻchirilgan yoki havola notoʻgʻri.';
+  if (/chat not found/i.test(raw)) return 'bot bu guruhda yoʻq yoki havola notoʻgʻri.';
+  if (!/can't be deleted|not enough rights/i.test(raw)) return raw;
+  const me = await ctx.api.getChatMember(chatId, ctx.me.id).catch(() => null);
+  if (me?.status === 'administrator' && !me.can_delete_messages)
+    return 'botda «Xabarlarni oʻchirish» huquqi yoʻq — guruh sozlamalarida bering.';
+  if (me?.status === 'administrator') return 'Telegram ruxsat bermadi (guruh egasining xabarini bot oʻchira olmaydi).';
+  return 'bot guruhda admin emas — faqat oʻz xabarlarini va faqat 48 soat ichida oʻchira oladi. ' +
+    'Boshqalarning xabarini oʻchirish uchun botni admin qilib, «Xabarlarni oʻchirish» huquqini bering.';
+}
+
 // /del ответом на сообщение бота — бот его удаляет (только владелец).
 // /del <ссылка на сообщение> — то же по ссылке, из любого чата, хоть из лички с ботом.
 bot.command('del', async (ctx) => {
@@ -140,9 +155,11 @@ bot.command('del', async (ctx) => {
     if (!link) return ctx.reply('Havola tushunarsiz. Masalan: /del https://t.me/c/1234567890/42');
     try {
       await ctx.api.deleteMessage(link.chatId, link.messageId);
+      console.log(`${new Date().toISOString()} /del ${link.chatId}/${link.messageId} — удалено`);
       await ctx.reply('Oʻchirildi.');
     } catch (e) {
-      await ctx.reply(`Oʻchirib boʻlmadi: ${e.description ?? e.message}`);
+      console.error(`${new Date().toISOString()} /del ${link.chatId}/${link.messageId}: ${e.description ?? e.message}`);
+      await ctx.reply(`Oʻchirib boʻlmadi: ${await delError(ctx, link.chatId, e)}`);
     }
     return;
   }
@@ -150,7 +167,9 @@ bot.command('del', async (ctx) => {
   if (!target || target.from?.id !== ctx.me.id) {
     return ctx.reply('/del ni bot xabariga javob qilib yuboring yoki havolasini qoʻshing: /del https://t.me/c/…/…');
   }
-  await ctx.api.deleteMessage(ctx.chat.id, target.message_id).catch((e) => ctx.reply(`Oʻchirib boʻlmadi: ${e.description ?? e.message}`));
+  await ctx.api
+    .deleteMessage(ctx.chat.id, target.message_id)
+    .catch(async (e) => ctx.reply(`Oʻchirib boʻlmadi: ${await delError(ctx, ctx.chat.id, e)}`));
   await ctx.deleteMessage().catch(() => {}); // свою команду бот удалит, только если он админ группы
 });
 
