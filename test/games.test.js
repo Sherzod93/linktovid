@@ -421,13 +421,18 @@ test('бура: боты доигрывают партию без ошибок, 
   const gid = f.lastButtons()[0].callback_data.split(':')[1];
   await f.tap(1, `bu:${gid}:bot`);
   await f.tap(1, `bu:${gid}:start`);
-  // человек каждый раз кладёт первую карту, пока партия не кончится
+  // человек кладёт первые карты — столько, сколько требует ход (бот может сходить парой),
+  // пока партия не кончится; каждый раз ход принимается
   for (let i = 0; i < 100; i++) {
     const msg = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload;
     if (!msg.reply_markup) break;
     assert.match(msg.text, /Navbat: <b>U1/, 'очередь всегда возвращается к человеку');
-    await f.tap(1, `bu:${gid}:s0`);
+    const need = Number(/Javob: (\d) ta karta/.exec(msg.text)?.[1] ?? 1);
+    for (let k = 0; k < need; k++) await f.tap(1, `bu:${gid}:s${k}`);
+    const before = f.calls.length;
     await f.tap(1, `bu:${gid}:p`);
+    const answer = f.calls.slice(before).find((c) => c.method === 'answerCallbackQuery');
+    assert.ok(!answer?.payload.show_alert, `ход не принят: ${answer?.payload.text}`);
   }
   const end = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text;
   assert.match(end, /🏁/);
