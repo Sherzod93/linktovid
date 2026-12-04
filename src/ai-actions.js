@@ -61,7 +61,10 @@ export async function runAiAction(api, chatId, { name, args }, extra = {}, { geo
     const place = clip(args.place, 200);
     if (!place) throw new Error('Qaysi joy kerakligini yozing.');
     const found = await geocode(place).catch((e) => (console.error(new Date().toISOString(), 'карта:', e.message), null));
-    if (found) return api.sendVenue(chatId, found.lat, found.lon, clip(args.title, 100) || found.name, found.address, extra);
+    if (found) {
+      const venue = found.googlePlaceId ? { ...extra, google_place_id: found.googlePlaceId } : extra;
+      return api.sendVenue(chatId, found.lat, found.lon, clip(args.title, 100) || found.name, found.address, venue);
+    }
     // в OpenStreetMap нет многих кафе и чайхан — даём кнопки поиска в Google и Яндекс Картах
     const q = encodeURIComponent(place);
     return api.sendMessage(chatId, `📍 «${place}» — aniq nuqta topilmadi. Xaritada qidiring:`, {
@@ -78,10 +81,53 @@ export async function runAiAction(api, chatId, { name, args }, extra = {}, { geo
 }
 
 /**
- * Поиск места по названию — OpenStreetMap Nominatim, без ключа (не чаще раза в секунду,
- * клиент называется в User-Agent). Возвращает { lat, lon, name, address } или null.
+ * Поиск места по названию. Есть GOOGLE_MAPS_API_KEY — сначала Google Places (в нём есть
+ * кафе, чайханы и магазины, которых нет в OpenStreetMap); не нашёл или ошибка — Nominatim.
+ * Возвращает { lat, lon, name, address, googlePlaceId? } или null.
  */
-export async function geocodePlace(query, { countrycodes = 'uz', fetchFn = fetch } = {}) {
+export async function geocodePlace(query, { googleKey = process.env.GOOGLE_MAPS_API_KEY, fetchFn = fetch } = {}) {
+  if (googleKey) {
+    const found = await searchGooglePlace(query, { apiKey: googleKey, fetchFn }).catch((e) => (console.error(new Date().toISOString(), 'Google Places:', e.message), null));
+    if (found) return found;
+  }
+  return searchOsmPlace(query, { fetchFn });
+}
+
+// Узбекистан прямоугольником: ищем только внутри страны
+const UZ_RECT = { low: { latitude: 37.1, longitude: 55.9 }, high: { latitude: 45.6, longitude: 73.2 } };
+
+/** Google Places API (New), Text Search: одно лучшее место по тексту запроса. */
+export async function searchGooglePlace(query, { apiKey, fetchFn = fetch } = {}) {
+  const res = await fetchFn('https://places.googleapis.com/v1/places:searchText', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-goog-api-key': apiKey,
+      'x-goog-fieldmask': 'places.id,places.displayName,places.formattedAddress,places.location',
+    },
+    body: JSON.stringify({ textQuery: query, languageCode: 'uz', regionCode: 'UZ', pageSize: 1, locationRestriction: { rectangle: UZ_RECT } }),
+    signal: AbortSignal.timeout(15000),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(`${res.status} ${body?.error?.status ?? ''} ${String(body?.error?.message ?? '').slice(0, 200)}`.trim());
+  return parseGooglePlace(body);
+}
+
+export function parseGooglePlace(body) {
+  const p = body?.places?.[0];
+  const { latitude, longitude } = p?.location ?? {};
+  if (typeof latitude !== 'number' || typeof longitude !== 'number') return null;
+  return {
+    lat: latitude,
+    lon: longitude,
+    name: clip(p.displayName?.text || 'Joy', 100),
+    address: clip(p.formattedAddress, 200),
+    ...(p.id ? { googlePlaceId: p.id } : {}),
+  };
+}
+
+/** OpenStreetMap Nominatim, без ключа (не чаще раза в секунду, клиент назван в User-Agent). */
+export async function searchOsmPlace(query, { countrycodes = 'uz', fetchFn = fetch } = {}) {
   const url = `https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q: query, format: 'jsonv2', limit: '1', countrycodes, 'accept-language': 'uz,ru' })}`;
   const res = await fetchFn(url, { headers: { 'user-agent': 'linktovid-telegram-bot/1.0' }, signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error(`Xarita qidiruvi javob bermadi (${res.status}).`);

@@ -1,7 +1,7 @@
 // Действия /ai: разбор просьбы модели, опрос, место на карте — без сети.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AI_TOOLS, runAiAction, parsePlace, geocodePlace } from '../src/ai-actions.js';
+import { AI_TOOLS, runAiAction, parsePlace, parseGooglePlace, geocodePlace } from '../src/ai-actions.js';
 import { parseAiCalls } from '../src/ai.js';
 
 const fakeApi = () => {
@@ -77,7 +77,53 @@ test('поиск места: ответ Nominatim → координаты, им
   assert.equal(parsePlace([]), null);
   let seen;
   const fetchFn = async (url, init) => ((seen = { url, init }), { ok: true, json: async () => [] });
-  assert.equal(await geocodePlace('Avra', { fetchFn }), null);
+  assert.equal(await geocodePlace('Avra', { googleKey: '', fetchFn }), null);
   assert.match(seen.url, /countrycodes=uz/);
   assert.match(seen.init.headers['user-agent'], /linktovid/);
+});
+
+const googleBody = { places: [{ id: 'ChIJ123', displayName: { text: 'Amudaryo baliqlari' }, formattedAddress: 'Buxoro, Oʻzbekiston', location: { latitude: 39.77, longitude: 64.42 } }] };
+
+test('Google Places: ответ → координаты, имя, адрес и id места; ключ в заголовке, поиск только по Узбекистану', async () => {
+  assert.deepEqual(parseGooglePlace(googleBody), { lat: 39.77, lon: 64.42, name: 'Amudaryo baliqlari', address: 'Buxoro, Oʻzbekiston', googlePlaceId: 'ChIJ123' });
+  assert.equal(parseGooglePlace({}), null);
+  const urls = [];
+  let seen;
+  const fetchFn = async (url, init) => (urls.push(url), (seen = { url, init }), { ok: true, json: async () => googleBody });
+  const found = await geocodePlace('Saydillo ota baliqlari', { googleKey: 'g-1', fetchFn });
+  assert.equal(found.googlePlaceId, 'ChIJ123');
+  assert.deepEqual(urls, ['https://places.googleapis.com/v1/places:searchText']);
+  assert.equal(seen.url.includes('g-1'), false);
+  assert.equal(seen.init.headers['x-goog-api-key'], 'g-1');
+  assert.match(seen.init.headers['x-goog-fieldmask'], /places\.location/);
+  const body = JSON.parse(seen.init.body);
+  assert.equal(body.textQuery, 'Saydillo ota baliqlari');
+  assert.ok(body.locationRestriction.rectangle);
+});
+
+test('Google Places не нашёл или ошибся (ключ, лимит) — ищем в OpenStreetMap', async () => {
+  for (const google of [{ ok: true, json: async () => ({}) }, { ok: false, status: 403, json: async () => ({ error: { status: 'PERMISSION_DENIED', message: 'billing' } }) }]) {
+    const urls = [];
+    const fetchFn = async (url) => (urls.push(url), url.includes('googleapis') ? google : { ok: true, json: async () => [{ lat: '41.3', lon: '69.2', name: 'Avra', display_name: 'Avra, Toshkent' }] });
+    const err = console.error;
+    console.error = () => {};
+    try {
+      assert.equal((await geocodePlace('Avra', { googleKey: 'g', fetchFn })).name, 'Avra');
+    } finally {
+      console.error = err;
+    }
+    assert.equal(urls.length, 2);
+    assert.match(urls[1], /nominatim/);
+  }
+});
+
+test('место из Google уходит в Telegram с google_place_id', async () => {
+  const api = fakeApi();
+  const geocode = async () => parseGooglePlace(googleBody);
+  await runAiAction(api, -100, { name: 'send_location', args: { place: 'baliq' } }, { reply_parameters: { message_id: 2 } }, { geocode });
+  const [kind, , , , title, , extra] = api.calls[0];
+  assert.equal(kind, 'venue');
+  assert.equal(title, 'Amudaryo baliqlari');
+  assert.equal(extra.google_place_id, 'ChIJ123');
+  assert.equal(extra.reply_parameters.message_id, 2);
 });
