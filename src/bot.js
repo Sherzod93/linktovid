@@ -42,6 +42,8 @@ bot.on('message:text', async (ctx) => {
     return isGroup(ctx) ? undefined : ctx.reply('Не вижу ссылки на YouTube или Instagram. /help');
   }
 
+  console.log(`${new Date().toISOString()} ${ctx.chat.type} ${ctx.chat.id} ${link.source} ${link.url}`);
+
   // всё отвечаем ответом на сообщение со ссылкой — в группе видно, к чему видео
   const replyTo = { reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true } };
 
