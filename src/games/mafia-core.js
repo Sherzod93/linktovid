@@ -7,7 +7,7 @@ export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 20;
 export const NIGHT_SEC = 30;
 export const DAY_SEC = 30;
-export const EXTEND_SEC = 30; // кнопка «+30 s»: любой участник, без ограничений
+export const EXTEND_SEC = 30; // кнопка «+30 s»: любой в комнате, и зритель, без ограничений
 export const ROLE = { hunter: '🔫 ovchi', citizen: '🙂 tinch aholi' };
 export const huntersCount = (n) => Math.max(1, Math.floor(n / 4)); // 4–7 → 1, 8–11 → 2, …
 
@@ -77,17 +77,19 @@ export const mafia = {
     return null;
   },
 
-  /** Может ли человек продлить фазу: любой участник партии (и выбывший), сколько угодно раз. */
-  canExtend(s, uid) {
-    return !s.winner && s.ids.includes(uid);
+  /**
+   * Может ли человек продлить фазу: любой, кто в комнате, — игрок, выбывший или зритель,
+   * сколько угодно раз. Кого пускать в комнату, решает сервер (группа или владелец).
+   */
+  canExtend(s) {
+    return !s.winner;
   },
 
   /** «+30 s»: продлить фазу; null — принято, иначе текст отказа. */
   extend(s, uid, names) {
     if (s.winner) return 'Oʻyin tugagan.';
-    if (!s.ids.includes(uid)) return 'Siz bu oʻyinda qatnashmaysiz.';
     s.deadline += EXTEND_SEC * 1000;
-    if (s.phase === 'day') s.log.push(`⏳ ${names(uid)} ovoz berish vaqtini ${EXTEND_SEC} soniyaga uzaytirdi.`);
+    if (s.phase === 'day') s.log.push(`⏳ ${names(uid) ?? 'Tomoshabin'} ovoz berish vaqtini ${EXTEND_SEC} soniyaga uzaytirdi.`);
     return null;
   },
 

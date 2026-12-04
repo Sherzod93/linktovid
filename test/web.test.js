@@ -319,7 +319,7 @@ test('мафия в чате с ботом: 3 бота, человек выше�
   assert.ok(['citizen', 'hunter'].includes(end.body.status.winner));
 });
 
-test('мафия: «+30 soniya» — любой участник, сколько угодно раз; зритель — нет', async () => {
+test('мафия: «+30 soniya» — любой в комнате (и зритель), сколько угодно раз; не из группы — нет', async () => {
   members.add(4);
   const room = createRoom({ game: 'mafia', chatId: -5 });
   for (const id of [1, 2, 3, 99]) await call(room.id, 'join', id);
@@ -338,12 +338,17 @@ test('мафия: «+30 soniya» — любой участник, сколько
   assert.ok(v.left > 140, 'осталось больше двух минут');
   assert.equal(v.canExtend, true, 'кнопка остаётся');
   assert.ok(!s.log.some((l) => l.includes('uzaytirdi')), 'ночью продление не выдаёт, кто не спит');
-  assert.equal((await call(room.id, 'move', 4, { extend: true })).status, 409, 'зритель не продлевает');
+  assert.equal((await call(room.id, 'move', 4, { extend: true })).status, 200, 'зритель тоже продлевает');
+  assert.equal(s.deadline, before + 5 * 30_000);
+  assert.equal((await call(room.id, 'move', 7, { extend: true })).status, 403, 'не из группы — в комнату не пускают');
 
   // днём продлить может и выбывший; продление видно в журнале
   await call(room.id, 'move', hunter, { target: citizen });
   assert.equal(s.phase, 'day');
   assert.equal((await call(room.id, 'move', citizen, { extend: true })).status, 200, 'убитый тоже может');
   assert.ok(s.log.at(-1).includes('uzaytirdi'));
+  assert.equal((await call(room.id, 'move', 4, { extend: true })).status, 200);
+  assert.match(s.log.at(-1), /^⏳ U4 /, 'днём видно, кто из зрителей продлил');
+  assert.equal((await call(room.id, 'join', 4)).body.canExtend, true, 'зрителю показывается кнопка');
   members.delete(4);
 });
