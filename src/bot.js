@@ -11,10 +11,13 @@ if (!token) {
 const bot = new Bot(token);
 const busy = new Set(); // одна загрузка на пользователя одновременно
 
+const isGroup = (ctx) => ctx.chat?.type === 'group' || ctx.chat?.type === 'supergroup';
+
 bot.use(async (ctx, next) => {
   const allowed = config.allowedUserIds;
   if (allowed.length && !allowed.includes(ctx.from?.id)) {
-    return ctx.reply('Бот закрытый. Ваш ID: ' + ctx.from?.id);
+    // в группе молчим, чтобы не засорять чат
+    return isGroup(ctx) ? undefined : ctx.reply('Бот закрытый. Ваш ID: ' + ctx.from?.id);
   }
   return next();
 });
@@ -30,13 +33,19 @@ bot.command(['start', 'help'], (ctx) => ctx.reply(HELP));
 
 bot.on('message:text', async (ctx) => {
   const link = findLink(ctx.message.text);
-  if (!link) return ctx.reply('Не вижу ссылки на YouTube или Instagram. /help');
+  if (!link) {
+    // в группе обычная переписка — не наше дело
+    return isGroup(ctx) ? undefined : ctx.reply('Не вижу ссылки на YouTube или Instagram. /help');
+  }
+
+  // всё отвечаем ответом на сообщение со ссылкой — в группе видно, к чему видео
+  const replyTo = { reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true } };
 
   const uid = ctx.from.id;
-  if (busy.has(uid)) return ctx.reply('Подождите, предыдущее видео ещё качается.');
+  if (busy.has(uid)) return ctx.reply('Подождите, предыдущее видео ещё качается.', replyTo);
   busy.add(uid);
 
-  const status = await ctx.reply('⏳ Скачиваю…', { reply_parameters: { message_id: ctx.message.message_id } });
+  const status = await ctx.reply('⏳ Скачиваю…', replyTo);
   await ctx.replyWithChatAction('upload_video').catch(() => {});
 
   let result;
@@ -48,7 +57,7 @@ bot.on('message:text', async (ctx) => {
     for (const f of result.files) {
       if (f.sizeMb > config.maxFileMb) continue;
       const file = new InputFile(f.path);
-      const extra = sent === 0 ? { caption, parse_mode: 'HTML' } : {};
+      const extra = sent === 0 ? { ...replyTo, caption, parse_mode: 'HTML' } : { ...replyTo };
       if (f.kind === 'video') {
         await ctx.replyWithVideo(file, { ...extra, supports_streaming: true });
       } else {
@@ -61,7 +70,7 @@ bot.on('message:text', async (ctx) => {
   } catch (err) {
     const msg = err instanceof GrammyError ? `Telegram отказал: ${err.description}` : err.message;
     console.error(new Date().toISOString(), link.url, msg);
-    await ctx.api.editMessageText(ctx.chat.id, status.message_id, '❌ ' + msg).catch(() => ctx.reply('❌ ' + msg));
+    await ctx.api.editMessageText(ctx.chat.id, status.message_id, '❌ ' + msg).catch(() => ctx.reply('❌ ' + msg, replyTo));
   } finally {
     busy.delete(uid);
     if (result) await cleanup(result.dir);
