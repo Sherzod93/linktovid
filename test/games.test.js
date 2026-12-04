@@ -377,13 +377,20 @@ test('бот-шашист: делает полный ход, берёт, есл�
   assert.ok(s.b[sq('e5')]);
 });
 
-test('шахматы в личке: сразу партия с ботом, бот отвечает на ход', async () => {
+test('шахматы в личке: сначала уровень бота, потом партия, бот отвечает на ход', async () => {
   const f = fakeBot('private');
   registerDuel(f.bot, { cmd: 'chess', prefix: 'ch', engine: chess, isOwner: () => true });
   await f.cmd(1, '/chess');
-  const first = f.calls.find((c) => c.method === 'sendMessage').payload.text;
-  assert.match(first, /🤖 Bot/);
-  const gid = f.lastButtons()[0].callback_data.split(':')[1];
+  const ask = f.calls.find((c) => c.method === 'sendMessage').payload;
+  assert.match(ask.text, /bot kuchini tanlang/);
+  const levels = ask.reply_markup.inline_keyboard.flat().filter((b) => /:l\d$/.test(b.callback_data));
+  assert.equal(levels.length, 5);
+  const gid = levels[0].callback_data.split(':')[1];
+  await f.tap(1, `ch:${gid}:a`);
+  assert.equal(f.calls.filter((c) => c.method === 'editMessageText').length, 0, 'партия с ботом — вызов принять нельзя');
+  await f.tap(1, `ch:${gid}:l0`);
+  const first = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text;
+  assert.match(first, /🤖 Bot \(Oson\)/);
   const human = /⚪ Oqlar: U1/.test(first) ? 'w' : 'b';
   // белые ходят e2–e4, чёрные — e7–e5 (если бот уже занял e5 — ход d7–d6)
   const [from, to] = human === 'w' ? ['e2', 'e4'] : ['d7', 'd6'];
@@ -425,4 +432,16 @@ test('бура: боты доигрывают партию без ошибок, 
   const end = f.calls.filter((c) => c.method === 'editMessageText').at(-1).payload.text;
   assert.match(end, /🏁/);
   assert.match(end, /🤖 Bot 1/);
+});
+
+import { stockfishMove, CHESS_LEVELS } from '../src/games/stockfish.js';
+
+test('Stockfish: на каждом уровне ход законный, на сильном — мат в один ход', async () => {
+  const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 2 3';
+  for (let lv = 0; lv < CHESS_LEVELS.length; lv++) {
+    const m = await stockfishMove(fen, lv);
+    assert.ok(new Chess(fen).moves({ verbose: true }).some((x) => x.from === m.from && x.to === m.to), `уровень ${lv}`);
+  }
+  assert.deepEqual(await stockfishMove(fen, 4), { from: 'f3', to: 'f7', promotion: 'q' });
+  assert.equal(await stockfishMove('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', 2), null, 'пат — ходов нет');
 });

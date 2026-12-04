@@ -1,5 +1,6 @@
 // Партия на двоих (шахматы, шашки): вызов → принятие → доска из кнопок в сообщении.
 // Соперником может быть бот: кнопка «🤖 Bot bilan» в группе, в личке — сразу бот. Тексты — узбекские.
+// Если у игры есть уровни силы (шахматы), перед партией с ботом игрок выбирает уровень.
 import { InlineKeyboard } from 'grammy';
 import { esc, userName, rid, safe, isGroupChat } from './util.js';
 
@@ -43,28 +44,55 @@ export function registerDuel(bot, { cmd, prefix, engine, isOwner }) {
   }
 
   /** Бот ходит, пока его очередь (он играет одной стороной — это один ход). */
-  function botTurn(g) {
+  async function botTurn(g) {
     const s = g.state;
     if (engine.status(s).over || !player(g, engine.turn(s)).bot) return;
-    engine.botMove(s);
+    g.thinking = true;
+    try {
+      await engine.botMove(s);
+    } finally {
+      g.thinking = false;
+    }
   }
 
   /** Начать партию: цвета случайно; если бот белыми — он ходит сразу. */
-  function start(g, rival) {
+  async function start(g, rival, level) {
     [g.white, g.black] = Math.random() < 0.5 ? [g.creator, rival] : [rival, g.creator];
-    g.state = engine.create();
-    botTurn(g);
+    g.state = engine.create(level);
+    await botTurn(g);
     if (engine.status(g.state).over) games.delete(g.id);
     return render(g);
   }
+
+  /** Кнопки выбора уровня бота: l0…lN. */
+  function levelView(g) {
+    const kb = new InlineKeyboard();
+    engine.levels.forEach((name, i) => {
+      kb.text(`${i + 1}. ${name}`, `${prefix}:${g.id}:l${i}`);
+      if (i % 2) kb.row();
+    });
+    kb.row().text('✖ Bekor qilish', `${prefix}:${g.id}:x`);
+    return {
+      text: `<b>${engine.title}</b> — 🤖 bot bilan\n${esc(g.creator.name)}, bot kuchini tanlang:`,
+      opts: { parse_mode: 'HTML', reply_markup: kb },
+    };
+  }
+
+  const botName = (level) => (engine.levels ? `🤖 Bot (${engine.levels[level]})` : BOT_PLAYER.name);
 
   bot.command(cmd, async (ctx) => {
     const g = { id: rid(), creator: { id: ctx.from.id, name: userName(ctx.from) }, touched: Date.now() };
     games.set(g.id, g);
     if (!isGroupChat(ctx)) {
-      // в личке соперник — бот
-      const v = start(g, BOT_PLAYER);
-      return ctx.reply(v.text, v.opts);
+      // в личке соперник — бот; есть уровни — сначала выбор уровня
+      g.vsBot = true;
+      if (engine.levels) {
+        const v = levelView(g);
+        return ctx.reply(v.text, v.opts);
+      }
+      const m = await ctx.reply('⏳');
+      const v = await start(g, BOT_PLAYER);
+      return ctx.api.editMessageText(ctx.chat.id, m.message_id, v.text, v.opts);
     }
     const kb = new InlineKeyboard()
       .text('🤝 Qabul qilish', `${prefix}:${g.id}:a`)
@@ -93,13 +121,29 @@ export function registerDuel(bot, { cmd, prefix, engine, isOwner }) {
       }
       if (action === 'b') {
         if (!mine) return alert('Bot bilan oʻyinni chaqirgan odam boshlaydi.');
-        await ctx.answerCallbackQuery({ text: 'Oʻyin boshlandi!' });
-        const v = start(g, BOT_PLAYER);
+        g.vsBot = true;
+        await ctx.answerCallbackQuery();
+        if (engine.levels) {
+          const v = levelView(g);
+          return safe(ctx.editMessageText(v.text, v.opts));
+        }
+        const v = await start(g, BOT_PLAYER);
         return safe(ctx.editMessageText(v.text, v.opts));
       }
-      if (action !== 'a') return ctx.answerCallbackQuery();
+      const lv = /^l(\d)$/.exec(action);
+      if (lv) {
+        if (!mine) return alert('Bot kuchini chaqirgan odam tanlaydi.');
+        const level = Number(lv[1]);
+        if (!g.vsBot || !engine.levels?.[level]) return ctx.answerCallbackQuery();
+        if (g.starting) return ctx.answerCallbackQuery();
+        g.starting = true;
+        await ctx.answerCallbackQuery({ text: `Daraja: ${engine.levels[level]}. Oʻyin boshlandi!` });
+        const v = await start(g, { ...BOT_PLAYER, name: botName(level) }, level);
+        return safe(ctx.editMessageText(v.text, v.opts));
+      }
+      if (action !== 'a' || g.vsBot) return ctx.answerCallbackQuery();
       if (uid === g.creator.id) return alert('Raqib kutilyapti — oʻzingiz bilan oʻynab boʻlmaydi.');
-      const v = start(g, { id: uid, name: userName(ctx.from) });
+      const v = await start(g, { id: uid, name: userName(ctx.from) });
       await safe(ctx.editMessageText(v.text, v.opts));
       return ctx.answerCallbackQuery({ text: 'Oʻyin boshlandi!' });
     }
@@ -129,12 +173,8 @@ export function registerDuel(bot, { cmd, prefix, engine, isOwner }) {
     let v = render(g, st);
     await safe(ctx.editMessageText(v.text, v.opts));
     if (botNext) {
-      g.thinking = true;
-      try {
-        botTurn(g);
-      } finally {
-        g.thinking = false;
-      }
+      await botTurn(g);
+      if (!games.has(gid)) return; // пока бот думал, партию сдали
       st = engine.status(g.state);
       v = render(g, st);
       await safe(ctx.editMessageText(v.text, v.opts));

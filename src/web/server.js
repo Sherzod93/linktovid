@@ -101,7 +101,7 @@ export function createWebServer({ botToken, checkMember, isOwner }) {
       if (action === 'join') join(room, who.user);
       if (action === 'move') error = move(room, uid, body.from, body.to);
       if (action === 'resign') error = resign(room, uid);
-      if (action === 'bot') error = addBot(room, uid);
+      if (action === 'bot') error = addBot(room, uid, body.level);
       if (error) return send(res, 409, { error });
       return send(res, 200, view(room, uid));
     } catch (e) {

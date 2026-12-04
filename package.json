@@ -18,6 +18,7 @@
     "dotenv": "^16.4.7",
     "ffmpeg-static": "^5.2.0",
     "grammy": "^1.35.0",
+    "stockfish": "^19.0.1",
     "youtube-dl-exec": "^3.0.20"
   }
 }

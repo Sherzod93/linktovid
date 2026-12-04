@@ -99,10 +99,12 @@ function render(v) {
     $('board').innerHTML = '';
     $('moves').textContent = '';
     $('resign').hidden = true;
-    $('vsbot').hidden = !v.you.player;
+    $('vsbot').hidden = !v.you.player || picking;
+    drawLevels(v);
     return;
   }
   $('vsbot').hidden = true;
+  $('levels').hidden = true;
 
   const meColor = v.you.color;
   for (const c of meColor === 'b' ? ['w', 'b'] : ['b', 'w']) {
@@ -206,13 +208,43 @@ async function tap(sq) {
   drawBoard(view);
 }
 
-$('vsbot').onclick = async () => {
-  try {
-    render(await api('bot'));
-  } catch (e) {
-    toast(e.message);
-  }
+// игра с ботом: сначала выбор силы бота
+let picking = false;
+$('vsbot').onclick = () => {
+  picking = true;
+  render(view);
 };
+
+function drawLevels(v) {
+  const box = $('levels');
+  box.hidden = !picking;
+  if (!picking) return;
+  box.innerHTML = '';
+  const title = document.createElement('p');
+  title.textContent = 'Bot kuchini tanlang:';
+  box.append(title);
+  v.levels.forEach((name, level) => {
+    const b = document.createElement('button');
+    b.textContent = `${level + 1}. ${name}`;
+    b.onclick = async () => {
+      try {
+        picking = false;
+        render(await api('bot', { level }));
+      } catch (e) {
+        toast(e.message);
+      }
+    };
+    box.append(b);
+  });
+  const cancel = document.createElement('button');
+  cancel.className = 'danger';
+  cancel.textContent = 'Bekor qilish';
+  cancel.onclick = () => {
+    picking = false;
+    render(view);
+  };
+  box.append(cancel);
+}
 
 $('resign').onclick = () => {
   const go = async (ok) => {

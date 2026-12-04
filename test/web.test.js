@@ -114,7 +114,9 @@ test('Mini App: игра с ботом — бот отвечает сам', asyn
   const room = createRoom({ game: 'chess', chatId: -5 });
   await call(room.id, 'join', 1);
   assert.equal((await call(room.id, 'bot', 2)).status, 409, 'бота зовёт только тот, кто в комнате');
-  const r = await call(room.id, 'bot', 1);
+  assert.equal((await call(room.id, 'bot', 1, { level: 9 })).status, 409, 'такого уровня нет');
+  const r = await call(room.id, 'bot', 1, { level: 0 });
+  assert.equal(r.body.players.w.name.includes('Oson') || r.body.players.b.name.includes('Oson'), true);
   assert.equal(r.status, 200);
   assert.equal(r.body.vsBot, true);
   if (room.colors.w === 1) await call(room.id, 'move', 1, { from: 'e2', to: 'e4' });

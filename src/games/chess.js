@@ -2,7 +2,7 @@
 // Клетка i = r*8 + c, r = 0 — восьмая горизонталь (белые внизу).
 import { Chess } from 'chess.js';
 import { LIGHT, DARK } from './util.js';
-import { chessBotMove } from './ai.js';
+import { stockfishMove, CHESS_LEVELS, DEFAULT_LEVEL } from './stockfish.js';
 
 const T = '︎'; // текстовый вид символа, а не эмодзи (особенно ♟)
 const GLYPH = {
@@ -23,7 +23,10 @@ export const chess = {
   title: '♟ Shaxmat',
   icons: { w: '⚪ Oqlar', b: '⚫ Qoralar' },
 
-  create: () => ({ c: new Chess(), sel: null, targets: [], last: '' }),
+  /** Уровни силы бота — перед партией с ботом игрок выбирает один. */
+  levels: CHESS_LEVELS.map((l) => l.name),
+
+  create: (level = DEFAULT_LEVEL) => ({ c: new Chess(), sel: null, targets: [], last: '', level }),
 
   turn: (s) => s.c.turn(),
 
@@ -61,10 +64,11 @@ export const chess = {
     return { alert: 'Oʻz donangizni bosing.' };
   },
 
-  /** Ход бота за сторону, которая сейчас ходит. */
-  botMove(s) {
-    const m = chessBotMove(s.c.fen());
-    if (m) played(s, s.c.move({ ...m, promotion: 'q' }));
+  /** Ход бота за сторону, которая сейчас ходит (Stockfish на уровне s.level). */
+  async botMove(s) {
+    const fen = s.c.fen();
+    const m = await stockfishMove(fen, s.level);
+    if (m && s.c.fen() === fen) played(s, s.c.move(m)); // пока думал, партию могли сдать
   },
 
   status(s) {

@@ -43,6 +43,7 @@ export function view(room, uid) {
     you: { id: uid, color: me, player: room.players.includes(uid) },
     waiting: room.players.map((id) => room.names.get(id)),
     vsBot: room.players.includes(BOT_ID),
+    levels: chess.levels,
   };
   if (!s) return { ...base, phase: 'waiting' };
   const st = room.over ?? chess.status(s);
@@ -66,13 +67,15 @@ function changed(room, event) {
   room.touched = Date.now();
   for (const sub of room.subs) sub.send(view(room, sub.uid));
   room.onChange?.(room, event);
-  if (!room.over && room.state && room.colors[room.state.c.turn()] === BOT_ID) setTimeout(() => botTurn(room), BOT_DELAY_MS);
+  if (!room.over && room.state && room.colors[room.state.c.turn()] === BOT_ID) setTimeout(() => botTurn(room).catch(console.error), BOT_DELAY_MS);
 }
 
-function botTurn(room) {
+async function botTurn(room) {
   const s = room.state;
   if (room.over || room.colors[s.c.turn()] !== BOT_ID || chess.status(s).over) return;
-  chess.botMove(s);
+  const before = s.c.history().length;
+  await chess.botMove(s);
+  if (room.over || s.c.history().length === before) return; // пока думал, партию сдали
   const m = s.c.history({ verbose: true }).at(-1);
   s.lastMove = { from: m.from, to: m.to, san: m.san };
   const after = chess.status(s);
@@ -80,20 +83,21 @@ function botTurn(room) {
   changed(room, after.over ? 'end' : 'move');
 }
 
-function begin(room) {
+function begin(room, level) {
   const [a, b] = Math.random() < 0.5 ? room.players : [...room.players].reverse();
   room.colors = { w: a, b };
-  room.state = chess.create();
+  room.state = chess.create(level);
   changed(room, 'start');
 }
 
 /** Играть с ботом: просит тот, кто ждёт соперника. */
-export function addBot(room, uid) {
+export function addBot(room, uid, level) {
   if (room.state) return 'Oʻyin allaqachon boshlangan.';
   if (!room.players.includes(uid)) return 'Avval xonaga kiring.';
-  room.names.set(BOT_ID, '🤖 Bot');
+  if (!Number.isInteger(level) || !chess.levels[level]) return 'Bot kuchini tanlang.';
+  room.names.set(BOT_ID, `🤖 Bot (${chess.levels[level]})`);
   room.players.push(BOT_ID);
-  begin(room);
+  begin(room, level);
   return null;
 }
 
