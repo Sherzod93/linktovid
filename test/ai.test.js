@@ -26,7 +26,7 @@ test('запрос: ключ в заголовке, а не в адресе; п�
     model: 'gemini-flash-latest',
     context: [{ role: 'user', text: 'Toshkent' }, { role: 'model', text: 'Poytaxt' }],
   });
-  assert.equal(out, '345 km');
+  assert.deepEqual(out, { text: '345 km', model: 'gemini-flash-latest' });
   assert.match(seen.url, /models\/gemini-flash-latest:generateContent$/);
   assert.equal(seen.url.includes('k-123'), false);
   assert.equal(seen.init.headers['x-goog-api-key'], 'k-123');
@@ -42,6 +42,29 @@ test('лимит, неверный ключ, пустой ответ — пон�
   await assert.rejects(askAi('?', opts), /kaliti notoʻgʻri/);
   fakeFetch(200, { candidates: [{ finishReason: 'SAFETY' }] });
   await assert.rejects(askAi('?', opts), /boʻsh/);
+});
+
+test('перегружена или лимит — спрашиваем следующую модель; неверный ключ — сразу ошибка', async () => {
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    const m = url.match(/models\/([^:]+):/)[1];
+    asked.push(m);
+    if (m === 'a') return { ok: false, status: 503, json: async () => ({ error: { message: 'high demand' } }) };
+    if (m === 'b') return { ok: false, status: 429, json: async () => ({ error: { message: 'quota' } }) };
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }) };
+  };
+  const err = console.error;
+  console.error = () => {};
+  try {
+    assert.deepEqual(await askAi('?', { apiKey: 'k', models: ['a', 'b', 'c'] }), { text: 'ok', model: 'c' });
+    assert.deepEqual(asked, ['a', 'b', 'c']);
+    await assert.rejects(askAi('?', { apiKey: 'k', models: ['a', 'b'] }), /limit/);
+  } finally {
+    console.error = err;
+  }
+  asked.length = 0;
+  fakeFetch(400, { error: { message: 'API key not valid' } });
+  await assert.rejects(askAi('?', { apiKey: 'k', models: ['x', 'y'] }), /kaliti/);
 });
 
 test('длинный ответ делится по строкам, ничего не теряется', () => {

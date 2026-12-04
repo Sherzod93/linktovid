@@ -9,13 +9,37 @@ const SYSTEM =
   'roʻyxat kerak boʻlsa — oddiy chiziqcha bilan. Markdown, jadval va ** belgilarini ishlatma: ' +
   'javob oddiy matn sifatida koʻrsatiladi. Bilmasang — bilmasligingni ayt, toʻqib chiqarma.';
 
-export class AiError extends Error {}
+// retry — можно спросить другую модель (перегрузка, лимит, таймаут); иначе ошибка общая для всех
+export class AiError extends Error {
+  constructor(message, retry = false) {
+    super(message);
+    this.retry = retry;
+  }
+}
 
 /**
- * Задаёт вопрос модели. context — прошлый обмен в цепочке ответов: [{ role: 'user'|'model', text }].
- * Возвращает текст ответа; при отказе бросает AiError с понятным пользователю текстом.
+ * Задаёт вопрос моделям по очереди: models — список; если модель перегружена (503), упёрлась
+ * в лимит (429) или молчит дольше timeoutSec — вопрос уходит следующей. Бесплатные модели
+ * Gemini часто отвечают 503 «high demand», а лимиты у каждой модели свои.
+ * context — прошлый обмен в цепочке ответов: [{ role: 'user'|'model', text }].
+ * Возвращает { text, model }; при отказе всех бросает AiError с понятным пользователю текстом.
  */
-export async function askAi(question, { apiKey, model, maxOutputTokens = 1024, timeoutSec = 60, context = [] }) {
+export async function askAi(question, { models, model, ...opts }) {
+  const list = models ?? [model];
+  let last;
+  for (const m of list) {
+    try {
+      return { text: await askModel(question, { ...opts, model: m }), model: m };
+    } catch (e) {
+      if (!(e instanceof AiError) || !e.retry) throw e;
+      console.error(new Date().toISOString(), `ИИ: ${m} — ${e.message}`);
+      last = e;
+    }
+  }
+  throw last;
+}
+
+async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeoutSec = 60, context = [] }) {
   const contents = [...context, { role: 'user', text: question }].map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
   let res;
   try {
@@ -30,10 +54,11 @@ export async function askAi(question, { apiKey, model, maxOutputTokens = 1024, t
       signal: AbortSignal.timeout(timeoutSec * 1000),
     });
   } catch (e) {
-    throw new AiError(e.name === 'TimeoutError' ? 'Javob juda uzoq kutildi, keyinroq urinib koʻring.' : `Tarmoq xatosi: ${e.message}`);
+    if (e.name === 'TimeoutError') throw new AiError('Javob juda uzoq kutildi, keyinroq urinib koʻring.', true);
+    throw new AiError(`Tarmoq xatosi: ${e.message}`, true);
   }
   const body = await res.json().catch(() => null);
-  if (!res.ok) throw new AiError(httpError(res.status, body));
+  if (!res.ok) throw new AiError(httpError(res.status, body), res.status === 429 || res.status >= 500);
   const text = parseAiReply(body);
   if (!text) throw new AiError('Javob boʻsh keldi (savol filtrdan oʻtmagan boʻlishi mumkin). Boshqacha soʻrab koʻring.');
   return text;

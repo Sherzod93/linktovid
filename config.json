@@ -12,11 +12,11 @@
   "allowedChatIds": [-1001453049574],
   "translate": { "from": "ru", "to": "uz" },
   "ai": {
-    "model": "gemini-flash-latest",
+    "models": ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-flash-latest"],
     "cooldownSec": 30,
     "maxQuestionChars": 4000,
     "maxOutputTokens": 1024,
-    "timeoutSec": 60
+    "timeoutSec": 25
   },
   "web": {
     "host": "127.0.0.1",

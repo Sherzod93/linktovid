@@ -196,8 +196,8 @@ async function answerAi(ctx, question, context = []) {
   aiLastAsk.set(uid, Date.now());
   await ctx.replyWithChatAction('typing').catch(() => {});
   try {
-    const answer = await askAi(question.slice(0, config.ai.maxQuestionChars), { apiKey: aiKey, ...config.ai, context });
-    console.log(`${new Date().toISOString()} ИИ ${ctx.chat.id} от ${uid}: вопрос ${question.length} зн., ответ ${answer.length} зн.`);
+    const { text: answer, model } = await askAi(question.slice(0, config.ai.maxQuestionChars), { apiKey: aiKey, ...config.ai, context });
+    console.log(`${new Date().toISOString()} ИИ ${ctx.chat.id} от ${uid} (${model}): вопрос ${question.length} зн., ответ ${answer.length} зн.`);
     let sent;
     for (const part of splitMessage(answer)) sent = await ctx.reply(part, replyTo);
     aiAnswers.set(`${ctx.chat.id}:${sent.message_id}`, { question, answer });
