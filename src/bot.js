@@ -216,7 +216,6 @@ async function answerAi(ctx, question, context = []) {
     console.log(`${new Date().toISOString()} ИИ ${ctx.chat.id} от ${uid} (${model}): вопрос ${question.length} зн., переписка ${chatLog.length} зн., ответ ${answer.length} зн.`);
     let sent;
     for (const part of splitMessage(answer)) sent = await ctx.reply(part, replyTo);
-    if (isGroup(ctx) && config.ai.chatHistory) history.recordBot(ctx.chat.id, sent, answer);
     aiAnswers.set(`${ctx.chat.id}:${sent.message_id}`, { question, answer });
     if (aiAnswers.size > 1000) aiAnswers.delete(aiAnswers.keys().next().value);
   } catch (e) {

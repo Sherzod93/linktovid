@@ -51,11 +51,6 @@ export class ChatHistory {
     this.scheduleSave();
   }
 
-  /** Записывает ответ самого бота (своих сообщений Telegram боту не присылает). */
-  recordBot(chatId, sent, text) {
-    this.record({ ...sent, chat: { id: chatId }, text, from: { first_name: 'Bot (siz)' } });
-  }
-
   /** Незакрытые опросы чата, последние limit штук: [{ id }] — для обновления итогов. */
   polls(chatId, limit = 10) {
     return (this.chats[chatId] ?? []).filter((m) => m.poll && !m.poll.closed).slice(-limit);
@@ -89,7 +84,7 @@ export class ChatHistory {
   prune() {
     const from = firstDay(this.days);
     for (const [id, list] of Object.entries(this.chats)) {
-      const keep = list.filter((m) => dayOf(m.date) >= from && (m.poll || !m.text || rowsOf(m.text) <= this.maxRows));
+      const keep = list.filter((m) => dayOf(m.date) >= from && m.from !== 'Bot (siz)' && (m.poll || !m.text || rowsOf(m.text) <= this.maxRows));
       if (keep.length) this.chats[id] = keep;
       else delete this.chats[id];
     }
