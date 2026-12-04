@@ -1,7 +1,6 @@
 import 'dotenv/config';
 import { Bot, InputFile, GrammyError } from 'grammy';
 import fs from 'node:fs/promises';
-import { registerMafia } from './games/mafia.js';
 import { startMiniApp } from './web/miniapp.js';
 import { parseMessageLink, parseChatId } from './tg-link.js';
 import { isRussian, translate } from './translate.js';
@@ -79,14 +78,12 @@ const HELP =
   '• YouTube — video, Shorts\n' +
   '• Instagram — Reels, postlar (karusellar ham)\n\n' +
   `Telegram botlar uchun cheklovi — fayl ${config.maxFileMb} MB gacha, sifat ${config.maxHeight}p gacha.\n\n` +
-  'Oʻyinlar:\n' +
-  '/mafia — mafiya: ovchilar tinch aholiga qarshi (guruhda — tugmalar bilan, shaxsiy chatda — Mini App, botlar bilan)\n' +
-  '/stopmafia — mafiyani toʻxtatish\n\n' +
-  'Telegram oynasida (Mini App) — guruhda odamlar bilan, shaxsiy chatda bot bilan:\n' +
+  'Oʻyinlar Telegram oynasida (Mini App) — guruhda odamlar bilan, shaxsiy chatda bot bilan:\n' +
+  '/mafia — mafiya: ovchilar tinch aholiga qarshi, 4–20 kishi\n' +
   '/chess — shaxmat\n' +
   '/checkers — shashka\n' +
   '/bura — bura, 2–6 oʻyinchi, botlar ham qoʻshsa boʻladi\n' +
-  '/play — oʻyinni tanlash (mafiya ham: guruhda Mini App xonasi)';
+  '/play — oʻyinni tanlash';
 
 bot.command(['start', 'help'], (ctx) => ctx.reply(HELP));
 
@@ -159,8 +156,7 @@ bot.command('del', async (ctx) => {
 
 // игры — до обработчика ссылок, чтобы команды не ушли туда
 const isOwner = (id) => owners.has(id);
-registerMafia(bot, { isOwner });
-// шахматы, шашки и бура — только в Mini App: их команды открывают её (miniapp.js); в чате — одна мафия
+// все игры — только в Mini App: их команды открывают её (miniapp.js)
 startMiniApp(bot, { config, isOwner });
 
 // Перевод русских сообщений в группах — настройка translate в config.json, null выключает.
@@ -236,12 +232,11 @@ await bot.api.setMyCommands([
 ]);
 await bot.api.setMyCommands(
   [
-    { command: 'mafia', description: 'Mafiya: ovchilar tinch aholiga qarshi' },
+    { command: 'mafia', description: 'Mafiya: ovchilar tinch aholiga qarshi (Mini App)' },
     { command: 'chess', description: 'Shaxmat: ikki kishi yoki bot bilan (Mini App)' },
     { command: 'checkers', description: 'Shashka: ikki kishi yoki bot bilan (Mini App)' },
     { command: 'bura', description: 'Bura: 2–6 oʻyinchi, botlar bilan ham (Mini App)' },
     { command: 'play', description: 'Oʻyinni tanlash (Mini App)' },
-    { command: 'stopmafia', description: 'Mafiyani toʻxtatish' },
     { command: 'help', description: 'Bot nima qila oladi' },
   ],
   { scope: { type: 'all_group_chats' } },

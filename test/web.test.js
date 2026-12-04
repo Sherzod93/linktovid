@@ -250,7 +250,7 @@ test('мафия: набор, роль видит только сам, ночь�
   const started = await call(room.id, 'start', 1);
   assert.equal(started.body.phase, 'playing');
   assert.equal(started.body.stage, 'night');
-  assert.ok(started.body.left > 50, 'ночь идёт по времени');
+  assert.ok(started.body.left > 25 && started.body.left <= 30, 'ночь — 30 секунд');
 
   const s = getRoom(room.id).state;
   const ids = [1, 2, 3, 99];
@@ -284,8 +284,8 @@ test('мафия: время вышло — фаза кончается сама
   const { mafia } = await import('../src/games/mafia-core.js');
   const t0 = 1_000_000;
   const s = mafia.create([1, 2, 3, 4], t0);
-  assert.equal(s.deadline, t0 + 60_000);
-  mafia.resolve(s, (id) => `U${id}`, t0 + 60_000);
+  assert.equal(s.deadline, t0 + 30_000);
+  mafia.resolve(s, (id) => `U${id}`, t0 + 30_000);
   assert.equal(s.phase, 'day');
   assert.equal(s.alive.size, 4);
   assert.match(s.log.at(-1), /hech kim halok boʻlmadi/);
@@ -317,4 +317,31 @@ test('мафия в чате с ботом: 3 бота, человек выше�
   const end = await call(v.id, 'resign', 99);
   assert.equal(end.body.phase, 'over');
   assert.ok(['citizen', 'hunter'].includes(end.body.status.winner));
+});
+
+test('мафия: «+30 soniya» продлевает фазу, каждый голосующий — один раз за фазу', async () => {
+  const room = createRoom({ game: 'mafia', chatId: -5 });
+  for (const id of [1, 2, 3, 99]) await call(room.id, 'join', id);
+  await call(room.id, 'start', 1);
+  const s = getRoom(room.id).state;
+  const hunter = [1, 2, 3, 99].find((id) => s.roles[id] === 'hunter');
+  const citizen = [1, 2, 3, 99].find((id) => id !== hunter);
+  const before = s.deadline;
+
+  assert.equal((await call(room.id, 'move', citizen, { extend: true })).status, 409, 'ночью мирный не продлевает');
+  const v = await call(room.id, 'move', hunter, { extend: true });
+  assert.equal(v.status, 200);
+  assert.equal(s.deadline, before + 30_000);
+  assert.ok(v.body.left > 55, 'осталось почти минута');
+  assert.equal(v.body.canExtend, false);
+  assert.equal((await call(room.id, 'move', hunter, { extend: true })).status, 409, 'второй раз — нет');
+  assert.equal(getRoom(room.id).timerAt, s.deadline, 'таймер фазы переставлен');
+
+  // днём продлить может каждый живой, снова по разу
+  await call(room.id, 'move', hunter, { target: citizen });
+  const day = (await call(room.id, 'join', 1)).body;
+  assert.equal(day.stage, 'day');
+  const alive = [1, 2, 3, 99].filter((id) => s.alive.has(id));
+  for (const id of alive) assert.equal((await call(room.id, 'move', id, { extend: true })).status, 200);
+  assert.ok(s.log.at(-1).includes('uzaytirdi'));
 });

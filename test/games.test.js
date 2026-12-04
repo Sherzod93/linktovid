@@ -1,11 +1,10 @@
-// Тесты игр: правила шашек, шахмат и буры, мафия через настоящие обработчики grammY
-// с подставным Telegram API (без сети), команды игр Mini App. Запуск: npm test
+// Тесты игр: правила шашек, шахмат и буры, ИИ ботов, команды игр Mini App через настоящие
+// обработчики grammY с подставным Telegram API (без сети). Запуск: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Bot } from 'grammy';
 import { checkers, captures, mustCapture, quietMoves } from '../src/games/checkers.js';
 import { chess } from '../src/games/chess.js';
-import { registerMafia } from '../src/games/mafia.js';
 
 // клетка по имени: a1 = низ слева (белые)
 const sq = (n) => (8 - Number(n[1])) * 8 + 'abcdefgh'.indexOf(n[0]);
@@ -117,53 +116,6 @@ function fakeBot(chatType = 'supergroup') {
   return { bot, calls, cmd, tap, lastButtons };
 }
 
-const alertsFor = (calls) => calls.filter((c) => c.method === 'answerCallbackQuery').map((c) => c.payload.text ?? '');
-
-test('мафия: полная игра — охотник изгнан, мирные победили', async () => {
-  const f = fakeBot();
-  registerMafia(f.bot, { isOwner: () => false });
-  await f.cmd(1, '/mafia');
-  const gid = f.lastButtons()[0].callback_data.split(':')[1];
-  for (const u of [2, 3, 4]) await f.tap(u, `m:${gid}:join`);
-  await f.tap(2, `m:${gid}:start`);
-  assert.match(alertsFor(f.calls).at(-1), /ochgan odam boshlaydi/);
-  await f.tap(1, `m:${gid}:start`);
-
-  // узнаём роли через кнопку «Моя роль»
-  const roles = {};
-  for (const u of [1, 2, 3, 4]) {
-    await f.tap(u, `m:${gid}:role`);
-    roles[u] = /ovchi\./.test(alertsFor(f.calls).at(-1)) ? 'hunter' : 'citizen';
-  }
-  const hunter = Number(Object.keys(roles).find((u) => roles[u] === 'hunter'));
-  const citizens = [1, 2, 3, 4].filter((u) => u !== hunter);
-  assert.equal(citizens.length, 3);
-
-  // ночь: мирный не может выбрать, охотник убивает первого мирного
-  await f.tap(citizens[0], `m:${gid}:nv:${citizens[1]}`);
-  assert.match(alertsFor(f.calls).at(-1), /faqat ovchilar/);
-  await f.tap(hunter, `m:${gid}:nv:${citizens[0]}`);
-  assert.ok(f.calls.some((c) => c.method === 'sendMessage' && /ovchilar oʻldirdi: <b>U/.test(c.payload.text)));
-
-  // день: все живые голосуют против охотника
-  for (const u of [citizens[1], citizens[2], hunter]) await f.tap(u, `m:${gid}:dv:${u === hunter ? citizens[1] : hunter}`);
-  assert.ok(f.calls.some((c) => c.method === 'sendMessage' && /Tinch aholi gʻalaba qildi/.test(c.payload.text)));
-  // игра закончилась — кнопки больше не работают
-  await f.tap(1, `m:${gid}:role`);
-  assert.match(alertsFor(f.calls).at(-1), /tugagan/);
-});
-
-test('мафия: меньше 4 игроков не начать, создатель останавливает', async () => {
-  const f = fakeBot();
-  registerMafia(f.bot, { isOwner: () => false });
-  await f.cmd(1, '/mafia');
-  const gid = f.lastButtons()[0].callback_data.split(':')[1];
-  await f.tap(2, `m:${gid}:join`);
-  await f.tap(1, `m:${gid}:start`);
-  assert.match(alertsFor(f.calls).at(-1), /Kamida 4/);
-  await f.cmd(1, '/stopmafia');
-  assert.ok(f.calls.some((c) => c.method === 'sendMessage' && /toʻxtatildi/.test(c.payload.text)));
-});
 
 // ---------- бура ----------
 

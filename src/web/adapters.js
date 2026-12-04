@@ -14,7 +14,7 @@
 import { chess } from '../games/chess.js';
 import { checkers, captures, quietMoves, mustCapture } from '../games/checkers.js';
 import { bura, points, MIN_PLAYERS, MAX_PLAYERS } from '../games/bura.js';
-import { mafia, top, ROLE, MIN_PLAYERS as MAFIA_MIN, MAX_PLAYERS as MAFIA_MAX } from '../games/mafia-core.js';
+import { mafia, top, ROLE, EXTEND_SEC, MIN_PLAYERS as MAFIA_MIN, MAX_PLAYERS as MAFIA_MAX } from '../games/mafia-core.js';
 import { shuffle } from '../games/util.js';
 
 export const BOT_ID = 0; // бот в шахматах и шашках; боты буры и мафии — отрицательные id
@@ -261,6 +261,8 @@ const mafiaRoom = {
         vote: s.votes.has(uid) ? s.votes.get(uid) : null,
       },
       canVote: mafia.voters(s).includes(uid),
+      canExtend: !st.over && mafia.canExtend(s, uid),
+      extendSec: EXTEND_SEC,
       targets: mafia.targets(s, uid),
       seats: s.ids.map((id) => ({
         id,
@@ -277,7 +279,8 @@ const mafiaRoom = {
       status: { over: st.over, text: st.text ?? '', winner: st.winner ?? null },
     };
   },
-  act(room, uid, { target }) {
+  act(room, uid, { target, extend }) {
+    if (extend) return mafia.extend(room.state, uid, (id) => room.names.get(id));
     if (!Number.isInteger(target)) return 'Oʻyinchini tanlang.';
     return mafia.vote(room.state, uid, target, (id) => room.names.get(id));
   },

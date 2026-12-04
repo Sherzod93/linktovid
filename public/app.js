@@ -476,8 +476,9 @@ function renderMafia(v) {
   $('moves').textContent = v.log.join('\n');
   $('moves').scrollTop = 1e6;
 
+  const more = v.canExtend ? button(`⏳ +${v.extendSec} soniya`, () => run('move', { extend: true })) : null;
   const leave = me?.alive && !v.status.over ? button('🚪 Oʻyindan chiqish', confirmLeave, 'danger') : null;
-  actions(leave, v.phase === 'over' ? againBtn() : null);
+  actions(more, leave, v.phase === 'over' ? againBtn() : null);
 }
 
 async function vote(target) {

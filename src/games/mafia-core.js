@@ -1,13 +1,13 @@
-// Мафия: охотники против мирных — правила без Telegram, общие для игры в чате (mafia.js)
-// и в Mini App (src/web/adapters.js). Ночью живые охотники выбирают жертву (ничья — случайный
+// Мафия: охотники против мирных — правила без Telegram, для Mini App (src/web/adapters.js). Ночью живые охотники выбирают жертву (ничья — случайный
 // из лидеров), днём все живые голосуют, кого изгнать (ничья или «никого» — никто не изгнан).
 // Мирные побеждают, когда охотников не осталось; охотники — когда их не меньше, чем мирных.
 import { shuffle } from './util.js';
 
 export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 20;
-export const NIGHT_SEC = 60;
-export const DAY_SEC = 120;
+export const NIGHT_SEC = 30;
+export const DAY_SEC = 30;
+export const EXTEND_SEC = 30; // кнопка «+30 s»: каждый голосующий — один раз за фазу
 export const ROLE = { hunter: '🔫 ovchi', citizen: '🙂 tinch aholi' };
 export const huntersCount = (n) => Math.max(1, Math.floor(n / 4)); // 4–7 → 1, 8–11 → 2, …
 
@@ -42,7 +42,7 @@ export function dealRoles(ids) {
 
 export const mafia = {
   create(ids, now = Date.now()) {
-    const s = { ids: [...ids], roles: dealRoles(ids), alive: new Set(ids), phase: null, round: 0, votes: new Map(), deadline: 0, log: [], winner: null };
+    const s = { ids: [...ids], roles: dealRoles(ids), alive: new Set(ids), phase: null, round: 0, votes: new Map(), extended: new Set(), deadline: 0, log: [], winner: null };
     s.log.push(`🎭 Oʻyin boshlandi. Oʻyinchilar: ${ids.length}, ovchilar: ${huntersCount(ids.length)}.`);
     startNight(s, now);
     return s;
@@ -74,6 +74,22 @@ export const mafia = {
     }
     s.votes.set(uid, target);
     if (this.voters(s).every((id) => s.votes.has(id))) this.resolve(s, names, now);
+    return null;
+  },
+
+  /** Может ли игрок сейчас продлить фазу: голосует в ней и ещё не продлевал. */
+  canExtend(s, uid) {
+    return this.voters(s).includes(uid) && !s.extended.has(uid);
+  },
+
+  /** «+30 s»: продлить фазу; null — принято, иначе текст отказа. */
+  extend(s, uid, names) {
+    if (s.winner) return 'Oʻyin tugagan.';
+    if (!this.voters(s).includes(uid)) return s.phase === 'night' ? 'Kechasi vaqtni faqat ovchilar uzaytiradi.' : 'Siz oʻyindan chiqqansiz.';
+    if (s.extended.has(uid)) return 'Bu bosqichda vaqtni allaqachon uzaytirgansiz.';
+    s.extended.add(uid);
+    s.deadline += EXTEND_SEC * 1000;
+    if (s.phase === 'day') s.log.push(`⏳ ${names(uid)} ovoz berish vaqtini ${EXTEND_SEC} soniyaga uzaytirdi.`);
     return null;
   },
 
@@ -131,6 +147,7 @@ function startNight(s, now) {
   s.phase = 'night';
   s.round++;
   s.votes = new Map();
+  s.extended = new Set();
   s.deadline = now + NIGHT_SEC * 1000;
   s.log.push(`🌙 ${s.round}-kecha. Shahar uxlaydi, ovchilar qurbon tanlaydi.`);
 }
@@ -138,5 +155,6 @@ function startNight(s, now) {
 function startDay(s, now) {
   s.phase = 'day';
   s.votes = new Map();
+  s.extended = new Set();
   s.deadline = now + DAY_SEC * 1000;
 }

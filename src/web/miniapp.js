@@ -1,6 +1,6 @@
-// Связка Mini App с ботом: веб-сервер и команды игр. Шахматы, шашки и бура идут только в
-// Mini App: /chess, /checkers, /bura и /play в чате их не начинают, а открывают Mini App —
-// в личке кнопкой web_app (партия с ботом), в группе — комнатой со ссылкой «Oʻynash».
+// Связка Mini App с ботом: веб-сервер и команды игр. Все игры идут только в Mini App:
+// /chess, /checkers, /bura, /mafia и /play в чате их не начинают, а открывают Mini App —
+// в личке кнопкой web_app (партия с ботами), в группе — комнатой со ссылкой «Oʻynash».
 import { InlineKeyboard } from 'grammy';
 import { createWebServer } from './server.js';
 import { createRoom, GAMES, summary } from './rooms.js';
@@ -41,8 +41,7 @@ export function startMiniApp(bot, { config, isOwner }) {
     await ctx.reply('Nima oʻynaymiz? Oʻyin Telegram ichida toʻliq taxta bilan ochiladi.', { reply_markup: kb });
   });
 
-  // /chess, /checkers, /bura — в личке кнопка Mini App, в группе сразу комната этой игры.
-  // /mafia в группе перехватывает мафия кнопками (mafia.js), сюда доходит только из лички
+  // /chess, /checkers, /bura, /mafia — в личке кнопка Mini App, в группе сразу комната этой игры
   for (const game of Object.keys(GAMES)) {
     bot.command(game, async (ctx) => {
       if (!isGroupChat(ctx)) return soloButton(ctx, game);
