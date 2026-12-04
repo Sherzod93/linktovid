@@ -3,7 +3,7 @@ import { Bot, InputFile, GrammyError } from 'grammy';
 import fs from 'node:fs/promises';
 import { registerMafia } from './games/mafia.js';
 import { startMiniApp } from './web/miniapp.js';
-import { parseMessageLink } from './tg-link.js';
+import { parseMessageLink, parseChatId } from './tg-link.js';
 import { config, findLink, download, cleanup, cleanupAll } from './downloader.js';
 
 // видео на диске не храним: каждое удаляется сразу после отправки,
@@ -88,6 +88,50 @@ const HELP =
   '/play — oʻyinni tanlash';
 
 bot.command(['start', 'help'], (ctx) => ctx.reply(HELP));
+
+// Доступ групп — только владелец и только в личке с ботом:
+//   /allow <ID группы> — разрешить группу заранее: потом бота туда может добавить кто угодно
+//   /deny <ID группы>  — запретить, бот выходит из группы
+//   /chats             — список разрешённых групп
+// Разрешённые так группы лежат в data/chats.json, рядом с теми, куда бота добавил сам владелец.
+const ownerPrivate = (ctx) => ctx.chat?.type === 'private' && owners.has(ctx.from?.id);
+const chatName = async (id) => {
+  const chat = await bot.api.getChat(id).catch(() => null);
+  return chat?.title ? `${id} «${chat.title}»` : `${id}`;
+};
+
+bot.command('allow', async (ctx) => {
+  if (!ownerPrivate(ctx)) return;
+  const id = parseChatId(ctx.match);
+  if (id === null) return ctx.reply('Guruh ID sini yozing. Masalan: /allow -1001234567890\nID ni guruhda /id buyrugʻi koʻrsatadi.');
+  if (chatAllowed(id)) return ctx.reply(`${await chatName(id)} — allaqachon ruxsat berilgan.`);
+  addedChats.add(id);
+  await saveChats();
+  console.log(`${new Date().toISOString()} владелец разрешил группу ${id}`);
+  await ctx.reply(`Ruxsat berildi: ${await chatName(id)}. Endi botni bu guruhga istalgan kishi qoʻsha oladi.`);
+});
+
+bot.command('deny', async (ctx) => {
+  if (!ownerPrivate(ctx)) return;
+  const id = parseChatId(ctx.match);
+  if (id === null) return ctx.reply('Guruh ID sini yozing. Masalan: /deny -1001234567890');
+  if (allowedChats.has(id)) return ctx.reply(`${id} config.json da yozilgan — uni faqat oʻsha fayldan olib tashlash mumkin.`);
+  if (!addedChats.has(id)) return ctx.reply(`${id} — ruxsat berilganlar roʻyxatida yoʻq.`);
+  const name = await chatName(id);
+  addedChats.delete(id);
+  await saveChats();
+  const left = await bot.api.leaveChat(id).then(() => true, () => false);
+  console.log(`${new Date().toISOString()} владелец запретил группу ${id}${left ? ', бот вышел' : ''}`);
+  await ctx.reply(`Ruxsat olib tashlandi: ${name}.${left ? ' Bot guruhdan chiqdi.' : ''}`);
+});
+
+bot.command('chats', async (ctx) => {
+  if (!ownerPrivate(ctx)) return;
+  const ids = [...new Set([...allowedChats, ...addedChats])];
+  if (!ids.length) return ctx.reply('Ruxsat berilgan guruhlar yoʻq. Qoʻshish: /allow <guruh ID>');
+  const lines = await Promise.all(ids.map(async (id) => `• ${await chatName(id)}${allowedChats.has(id) ? ' (config.json)' : ''}`));
+  await ctx.reply(`Ruxsat berilgan guruhlar:\n${lines.join('\n')}`);
+});
 
 // /del ответом на сообщение бота — бот его удаляет (только владелец).
 // /del <ссылка на сообщение> — то же по ссылке, из любого чата, хоть из лички с ботом.
