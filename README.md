@@ -44,11 +44,11 @@
 - `/tong` — владелец видит пример прямо в чате с ботом.
 
 Сервер живёт по берлинскому времени (летом +1 час), а cron не умеет другой часовой пояс. Поэтому
-cron стоит на 03:00 и 04:00, а `--hour 7` пропускает запуск, если в Ташкенте сейчас не 7-й час:
-зимой срабатывает 03:00, летом 04:00. `crontab -e` пользователем сайта:
+cron стоит на 04:00 и 05:00, а `--hour 8` пропускает запуск, если в Ташкенте сейчас не 8-й час:
+зимой срабатывает 04:00, летом 05:00 — пожелание приходит в 08:00 по Ташкенту. `crontab -e` пользователем сайта:
 
 ```
-0 3,4 * * * cd /home/islomphone-video/htdocs/video.islomphone.uz && /home/islomphone-video/.nvm/versions/node/v24.23.0/bin/node src/send-morning.js --hour 7 >> data/morning.log 2>&1
+0 4,5 * * * cd /home/islomphone-video/htdocs/video.islomphone.uz && /home/islomphone-video/.nvm/versions/node/v24.23.0/bin/node src/send-morning.js --hour 8 >> data/morning.log 2>&1
 ```
 
 ## Вопросы к ИИ — `/ai`
