@@ -1,0 +1,51 @@
+// Утреннее пожелание из cron — отдельный процесс, бот для этого не нужен: сообщение уходит через
+// Bot API (sendMessage), опрос Telegram не трогается, поэтому с работающим ботом не конфликтует.
+//
+//   npm run morning                         — во все группы бота, раз в день (повтор за день — пропуск)
+//   npm run morning -- --hour 7             — то же, но только если в Ташкенте сейчас 7-й час (для cron)
+//   npm run morning -- --chat <ID> --force  — проверка: в один чат, без учёта «уже отправлено»
+//
+// cron на сервере (время сервера — Берлин, с переходом на летнее) — см. README, раздел про пожелание.
+import 'dotenv/config';
+import fs from 'node:fs/promises';
+import { Api } from 'grammy';
+import { askAi } from './ai.js';
+import { sendMorning } from './morning.js';
+
+const root = new URL('../', import.meta.url);
+const config = JSON.parse(await fs.readFile(new URL('config.json', root), 'utf8'));
+const args = process.argv.slice(2);
+const opt = (name) => {
+  const i = args.indexOf(name);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+
+if (!config.morning) {
+  console.log('morning в config.json выключен (null) — ничего не шлю.');
+  process.exit(0);
+}
+if (!process.env.BOT_TOKEN) {
+  console.error('Нет BOT_TOKEN в .env');
+  process.exit(1);
+}
+
+// группы — те же, где работает бот: из config.json и куда его добавил владелец (data/chats.json)
+const added = await fs.readFile(new URL('data/chats.json', root), 'utf8').then(JSON.parse, () => []);
+const chats = opt('--chat') ? [Number(opt('--chat'))] : [...new Set([...(config.allowedChatIds ?? []), ...added])];
+
+const api = new Api(process.env.BOT_TOKEN);
+await fs.mkdir(new URL('data/', root), { recursive: true });
+const result = await sendMorning({
+  chats,
+  send: (chatId, text) => api.sendMessage(chatId, text),
+  write: async (prompt) =>
+    config.ai &&
+    (await askAi(prompt, { apiKey: process.env.GEMINI_API_KEY, claudeKey: process.env.ANTHROPIC_API_KEY, ...config.ai, tools: [] })).text,
+  // проверка в один чат не отмечает день — иначе настоящая рассылка в группы бы пропустилась
+  stateFile: opt('--chat') ? null : new URL('data/morning.json', root),
+  force: args.includes('--force'),
+  onlyHour: opt('--hour') === undefined ? null : Number(opt('--hour')),
+});
+
+if (result.skipped) console.log(`${new Date().toISOString()} ertalabki tilak: пропуск — ${result.skipped}`);
+process.exit(result.failed?.length && !result.sent.length ? 1 : 0);

@@ -1,6 +1,6 @@
-// Утреннее пожелание: каждый день в заданное время (по Ташкенту) бот шлёт в группы тёплое
-// пожелание в исламском духе, написанное ИИ по-узбекски — хорошего дня, баракат в делах,
-// халяльный достаток. Настройка morning в config.json (null выключает).
+// Утреннее пожелание: раз в день в группы бота уходит тёплое пожелание в исламском духе,
+// написанное ИИ по-узбекски — хорошего дня, баракат в делах, халяльный достаток.
+// Шлёт его не бот, а cron: npm run morning (src/send-morning.js). morning: null в config.json выключает.
 import fs from 'node:fs/promises';
 
 const TZ_OFFSET_MIN = 5 * 60; // Ташкент — UTC+5 круглый год, без перехода на летнее время
@@ -14,17 +14,6 @@ export function tashkentDate(now = new Date()) {
   const [y, m, d] = [t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()];
   const key = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   return { y, m, d, weekday: t.getUTCDay(), minutes: t.getUTCHours() * 60 + t.getUTCMinutes(), key };
-}
-
-/** Миллисекунды до ближайшего «HH:MM» по Ташкенту (строго в будущем). */
-export function msUntil(time, now = new Date()) {
-  const [h, min] = time.split(':').map(Number);
-  const target = h * 60 + min;
-  const { minutes } = tashkentDate(now);
-  const secOfMin = now.getUTCSeconds() * 1000 + now.getUTCMilliseconds();
-  let diff = (target - minutes) * 60_000 - secOfMin;
-  if (diff <= 0) diff += 24 * 60 * 60_000;
-  return diff;
 }
 
 /** Хиджра по календарю Умм аль-Кура: { day, month (1–12), name }, или null, если Intl не умеет. */
@@ -85,48 +74,38 @@ export function fallbackWish(now = new Date()) {
 }
 
 /**
- * Каждый день в cfg.time (Ташкент) шлёт пожелание во все группы из getChats().
- * Дата последней рассылки — в stateFile: после перезапуска бот не шлёт второй раз за день,
- * а если в момент cfg.time был выключен — догоняет, пока не прошло cfg.catchUpMinutes.
- * write(text) — сгенерировать текст (ИИ); упал или пусто — запасной текст.
+ * Одна рассылка: пожелание во все chats. Запускается из cron (src/send-morning.js), не ботом.
+ * Дата последней рассылки — в stateFile: второй запуск за тот же день (по Ташкенту) ничего не шлёт,
+ * если не force. onlyHour — слать, только если сейчас этот час по Ташкенту (cron на сервере живёт
+ * по берлинскому времени с переходом на летнее, поэтому его ставят на два часа подряд).
+ * write(prompt) — текст от ИИ; упал или пусто — запасной текст.
+ * Возвращает { skipped: причина } или { sent: [chatId…], failed: [chatId…] }.
  */
-export function startMorning({ cfg, getChats, send, write, stateFile, log = console }) {
-  let timer;
-  const readState = () => fs.readFile(stateFile, 'utf8').then(JSON.parse, () => ({}));
-  const saveState = (s) => fs.writeFile(stateFile, JSON.stringify(s));
+export async function sendMorning({ chats, send, write, stateFile, force = false, onlyHour = null, now = new Date(), log = console }) {
+  const { key: today, minutes } = tashkentDate(now);
+  if (!force && onlyHour !== null && Math.floor(minutes / 60) !== onlyHour) return { skipped: `в Ташкенте не ${onlyHour} ч` };
+  const state = stateFile ? await fs.readFile(stateFile, 'utf8').then(JSON.parse, () => ({})) : {};
+  if (!force && state.lastSent === today) return { skipped: 'сегодня уже отправлено' };
+  // дата — до рассылки: если процесс упадёт посреди неё, повторный запуск не задвоит
+  if (!force && stateFile) await fs.writeFile(stateFile, JSON.stringify({ lastSent: today }));
 
-  async function runOnce() {
-    const today = tashkentDate().key;
-    const state = await readState();
-    if (state.lastSent === today) return;
-    await saveState({ lastSent: today }); // сразу — чтобы перезапуск посреди рассылки не задвоил
-    for (const chatId of getChats()) {
-      let text;
-      try {
-        text = (await write(morningPrompt()))?.trim();
-      } catch (e) {
-        log.error(new Date().toISOString(), 'ertalabki tilak — ИИ:', e.message);
-      }
-      try {
-        await send(chatId, text || fallbackWish());
-        log.log(`${new Date().toISOString()} ertalabki tilak → ${chatId}${text ? '' : ' (запасной текст)'}`);
-      } catch (e) {
-        log.error(new Date().toISOString(), `ertalabki tilak ${chatId}:`, e.description ?? e.message);
-      }
+  const sent = [];
+  const failed = [];
+  for (const chatId of chats) {
+    let text;
+    try {
+      text = (await write(morningPrompt(now)))?.trim();
+    } catch (e) {
+      log.error(new Date().toISOString(), 'ertalabki tilak — ИИ:', e.message);
+    }
+    try {
+      await send(chatId, text || fallbackWish(now));
+      sent.push(chatId);
+      log.log(`${new Date().toISOString()} ertalabki tilak → ${chatId}${text ? '' : ' (запасной текст)'}`);
+    } catch (e) {
+      failed.push(chatId);
+      log.error(new Date().toISOString(), `ertalabki tilak ${chatId}:`, e.description ?? e.message);
     }
   }
-
-  function schedule() {
-    timer = setTimeout(async () => {
-      await runOnce().catch((e) => log.error('ertalabki tilak:', e.message));
-      schedule();
-    }, msUntil(cfg.time));
-  }
-
-  // догнать пропущенное: бот был выключен в cfg.time, но окно ещё не закрылось
-  const [h, m] = cfg.time.split(':').map(Number);
-  const late = tashkentDate().minutes - (h * 60 + m);
-  if (late >= 0 && late <= (cfg.catchUpMinutes ?? 120)) runOnce().catch((e) => log.error('ertalabki tilak:', e.message));
-  schedule();
-  return () => clearTimeout(timer);
+  return { sent, failed };
 }

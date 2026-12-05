@@ -8,7 +8,7 @@ import { askAi, AiError, splitMessage } from './ai.js';
 import { AI_TOOLS, runAiAction } from './ai-actions.js';
 import { ChatHistory, refreshPolls } from './history.js';
 import { config, findLink, download, cleanup, cleanupAll } from './downloader.js';
-import { startMorning, morningPrompt, fallbackWish } from './morning.js';
+import { morningPrompt, fallbackWish } from './morning.js';
 
 // видео на диске не храним: каждое удаляется сразу после отправки,
 // а остатки от аварийного завершения — при старте
@@ -255,6 +255,7 @@ bot.command('ai', (ctx) => {
 });
 
 // Утреннее пожелание (config.morning): текст пишет ИИ, без переписки группы и без действий.
+// Рассылку по утрам делает cron (npm run morning), бот только показывает пример по /tong.
 const writeWish = async (prompt) => config.ai && (await askAi(prompt, { apiKey: aiKey, claudeKey, ...config.ai, tools: [] })).text;
 
 // /tong — владелец проверяет пожелание сейчас, в этом чате (рассылку по расписанию не трогает)
@@ -407,17 +408,5 @@ bot.start({ drop_pending_updates: true }).catch((e) => {
   console.error(new Date().toISOString(), 'Опрос Telegram остановился, выхожу для перезапуска:', e.description ?? e.message);
   process.exit(1);
 });
-
-// во все группы, где бот работает: из config.json и куда его добавил владелец
-if (config.morning) {
-  startMorning({
-    cfg: config.morning,
-    getChats: () => [...new Set([...allowedChats, ...addedChats])],
-    send: (chatId, text) => bot.api.sendMessage(chatId, text),
-    write: writeWish,
-    stateFile: new URL('../data/morning.json', import.meta.url),
-  });
-  console.log(`Ertalabki tilak: har kuni ${config.morning.time} (Toshkent)`);
-}
 
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => bot.stop());
