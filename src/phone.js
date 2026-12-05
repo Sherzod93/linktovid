@@ -1,6 +1,7 @@
 // Номер телефона из подписи поста — накладывается на видео строкой внизу кадра.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
 
@@ -26,79 +27,85 @@ export function findPhones(text = '') {
 
 const uz = (d) => `+998 ${d.slice(0, 2)} ${d.slice(2, 5)} ${d.slice(5, 7)} ${d.slice(7)}`;
 
-// шрифт с латиницей и кириллицей; не нашли — ffmpeg берёт свой через fontconfig
-const FONTS = [
-  'C:/Windows/Fonts/arialbd.ttf',
-  'C:/Windows/Fonts/arial.ttf',
-  '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
-  '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf',
-  '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
-  '/System/Library/Fonts/Supplemental/Arial Bold.ttf',
-];
-let fontFile;
-async function findFont() {
-  if (fontFile !== undefined) return fontFile;
-  fontFile = null;
-  for (const f of FONTS) if (await fs.access(f).then(() => true, () => false)) return (fontFile = f);
-  return fontFile;
-}
+// Шрифт с латиницей и кириллицей — по имени семейства, libass ищет его сам (fontconfig / Windows).
+const FONT = process.platform === 'win32' ? 'Arial' : 'DejaVu Sans';
 
-// значение опции фильтра: «:» и «\» экранируются, всё — в одинарных кавычках
-const filterValue = (s) => `'${s.replace(/\\/g, '/').replace(/:/g, '\\:')}'`;
+/** Текст субтитров ASS: номера внизу по центру, белым на полупрозрачной чёрной плашке. */
+export function phonesAss(phones, width, height) {
+  // шрифт — по ширине кадра, чтобы «Tel: +998 90 123 45 67» влезал и в вертикальное видео
+  const size = Math.round(Math.min(height / 20, width / 15));
+  const text = phones.slice(0, 2).map((p) => `Tel: ${p}`).join('\\N');
+  return [
+    '[Script Info]',
+    'ScriptType: v4.00+',
+    `PlayResX: ${width}`,
+    `PlayResY: ${height}`,
+    'WrapStyle: 2',
+    'ScaledBorderAndShadow: yes',
+    '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    // BorderStyle 3 — плашка цвета OutlineColour; &H66 — 60% непрозрачности
+    `Style: Phone,${FONT},${size},&H00FFFFFF,&H00FFFFFF,&H66000000,&H66000000,-1,0,0,0,100,100,0,0,3,${Math.max(4, Math.round(size / 4))},0,2,10,10,${Math.round(height / 12)},1`,
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    `Dialogue: 0,0:00:00.00,9:59:59.00,Phone,,0,0,0,,${text}`,
+    '',
+  ].join('\n');
+}
 
 /**
  * Перекодирует видео с номерами внизу кадра, по номеру в строке (не больше двух).
- * Текст берётся из файлов рядом с видео — так в нём не нужно экранировать знаки фильтра.
+ * Номера рисуются фильтром ass (libass): фильтра drawtext нет в статической сборке ffmpeg 7
+ * под Linux, а ass есть и там, и под Windows. ffmpeg запускается в папке видео и получает
+ * имя файла субтитров без пути — так не нужно экранировать «C:» и «\» в описании фильтра.
  * Возвращает путь к новому файлу.
  */
 export async function burnPhones(videoPath, phones, { timeoutSec = 300 } = {}) {
   const dir = path.dirname(videoPath);
   const base = path.parse(videoPath).name;
   const outPath = path.join(dir, `${base}.phone.mp4`);
-  const font = await findFont();
-
-  // шрифт — по ширине кадра, чтобы «Tel: +998 90 123 45 67» влезал и в вертикальное видео
-  const size = 'min(h/20\\,w/15)';
-  const lines = phones.slice(0, 2);
-  const textFiles = [];
-  const filters = [];
-  for (const [i, phone] of lines.entries()) {
-    const textFile = path.join(dir, `${base}.phone${i}.txt`);
-    await fs.writeFile(textFile, `Tel: ${phone}`, 'utf8');
-    textFiles.push(textFile);
-    const fromBottom = lines.length - 1 - i; // нижняя строка — последний номер
-    filters.push('drawtext=' + [
-      font && `fontfile=${filterValue(font)}`,
-      `textfile=${filterValue(textFile)}`,
-      `fontsize=${size}`,
-      'fontcolor=white',
-      'box=1',
-      'boxcolor=black@0.6',
-      'boxborderw=10',
-      'x=(w-text_w)/2',
-      `y=h-h/12-(${fromBottom + 1})*(${size})*1.5`,
-    ].filter(Boolean).join(':'));
-  }
+  const assName = `${crypto.randomUUID()}.ass`;
+  const { width, height } = await videoSize(videoPath);
+  await fs.writeFile(path.join(dir, assName), phonesAss(phones, width, height), 'utf8');
 
   const args = [
     '-hide_banner', '-loglevel', 'error', '-y',
     '-i', videoPath,
-    '-vf', filters.join(','),
+    '-vf', `ass=${assName}`,
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
     '-c:a', 'copy', '-movflags', '+faststart',
     outPath,
   ];
   try {
-    await run(ffmpegPath, args, timeoutSec * 1000);
+    await run(ffmpegPath, args, timeoutSec * 1000, dir);
   } finally {
-    for (const f of textFiles) await fs.rm(f, { force: true });
+    await fs.rm(path.join(dir, assName), { force: true });
   }
   return outPath;
 }
 
-function run(cmd, args, timeoutMs) {
+/** Размер кадра из строки потока, которую ffmpeg печатает для входного файла. */
+async function videoSize(videoPath) {
+  const err = await new Promise((resolve, reject) => {
+    const p = spawn(ffmpegPath, ['-hide_banner', '-i', videoPath], { stdio: ['ignore', 'ignore', 'pipe'] });
+    let out = '';
+    p.stderr.on('data', (d) => (out += d));
+    p.on('error', reject);
+    p.on('close', () => resolve(out)); // без выходного файла ffmpeg всегда завершается с ошибкой — это нормально
+  });
+  const m = err.match(/Video:.*?\b(\d{2,5})x(\d{2,5})\b/);
+  if (!m) throw new Error('ffmpeg: не удалось узнать размер кадра');
+  let [width, height] = [Number(m[1]), Number(m[2])];
+  // повёрнутое видео с телефона: в потоке 1920x1080, а показывается 1080x1920
+  if (/rotation of -?90|rotate\s*:\s*-?(90|270)/.test(err)) [width, height] = [height, width];
+  return { width, height };
+}
+
+function run(cmd, args, timeoutMs, cwd) {
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    const p = spawn(cmd, args, { cwd, stdio: ['ignore', 'ignore', 'pipe'] });
     let err = '';
     p.stderr.on('data', (d) => (err += d));
     const t = setTimeout(() => p.kill('SIGKILL'), timeoutMs);
