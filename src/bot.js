@@ -385,6 +385,12 @@ await bot.api.setMyCommands(
   { scope: { type: 'all_group_chats' } },
 );
 console.log('Бот запущен. Ctrl+C — остановить.');
-bot.start({ drop_pending_updates: true });
+// Опрос Telegram упал (409 Conflict — запущена вторая копия с тем же токеном, или сеть) — grammY
+// перестаёт получать сообщения, а процесс живёт дальше, и pm2 видит «online». Выходим с ошибкой,
+// чтобы pm2 перезапустил бота (restart_delay в ecosystem.config.cjs).
+bot.start({ drop_pending_updates: true }).catch((e) => {
+  console.error(new Date().toISOString(), 'Опрос Telegram остановился, выхожу для перезапуска:', e.description ?? e.message);
+  process.exit(1);
+});
 
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => bot.stop());
