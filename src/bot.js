@@ -249,14 +249,32 @@ bot.command('ai', (ctx) => {
   const about = replied?.text ?? replied?.caption ?? '';
   const ask = ctx.match.trim();
   const question = ask && about ? `${about}\n\n${ask}` : ask || about;
-  if (!question) return ctx.reply('Savolni /ai dan keyin yozing. Masalan: /ai Toshkentdan Samarqandgacha necha km?');
+  if (!question) return askAiQuestion(ctx);
   return answerAi(ctx, question);
 });
 
-// ответ на ответ ИИ — продолжение разговора с прошлым вопросом и ответом
+// /ai без текста (нажали в меню команд — Telegram сразу отправляет её): бот просит вопрос
+// через ForceReply — у человека открывается ответ с подсказкой, и следующий текст уходит в ИИ.
+const aiPrompts = new Set(); // `${chat}:${message}` — сообщения бота «напишите вопрос»
+async function askAiQuestion(ctx) {
+  const sent = await ctx.reply('✍️ Savolingizni shu xabarga javob qilib yozing.', {
+    reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true },
+    reply_markup: { force_reply: true, selective: true, input_field_placeholder: 'Savolingiz…' },
+  });
+  aiPrompts.add(`${ctx.chat.id}:${sent.message_id}`);
+  if (aiPrompts.size > 1000) aiPrompts.delete(aiPrompts.values().next().value);
+}
+
+// ответ на ответ ИИ — продолжение разговора с прошлым вопросом и ответом;
+// ответ на просьбу «напишите вопрос» — сам вопрос
 bot.on('message:text', (ctx, next) => {
   const replied = ctx.message.reply_to_message;
-  const prev = replied?.from?.id === ctx.me.id && aiAnswers.get(`${ctx.chat.id}:${replied.message_id}`);
+  const key = replied?.from?.id === ctx.me.id && `${ctx.chat.id}:${replied.message_id}`;
+  if (key && aiPrompts.has(key) && !ctx.message.text.startsWith('/')) {
+    aiPrompts.delete(key);
+    return answerAi(ctx, ctx.message.text);
+  }
+  const prev = key && aiAnswers.get(key);
   if (!prev || ctx.message.text.startsWith('/')) return next();
   return answerAi(ctx, ctx.message.text, [
     { role: 'user', text: prev.question },
