@@ -134,8 +134,9 @@ export const NEWS_SYSTEM =
   'aniq mos keladigan eng muhim yangiliklarni tanla:\n' +
   '- drivers: haydovchilar — yoʻl harakati qoidalari, jarimalar, yangi qonun va qarorlarda haydovchilarning ' +
   'majburiyati va javobgarligi, avtomobil, haydovchilik guvohnomasi, YHXX;\n' +
-  '- celebrities: Oʻzbekiston mashhurlari — xonandalar, aktyorlar, sanʼatkorlar, mashhur blogerlar;\n' +
-  '- sport: oʻzbek sportchilari — shaxmat, boks, MMA va boshqa yakkakurashlar, mashhur sportchilar;\n' +
+  '- celebrities: faqat oʻzbekistonlik mashhurlar — xonandalar, aktyorlar, sanʼatkorlar, mashhur blogerlar ' +
+  '(chet ellik mashhurlar — Ronaldu, Gollivud yulduzlari va hokazo — bu mavzuga kirmaydi);\n' +
+  '- sport: oʻzbekistonlik sportchilar — shaxmat, boks, MMA va boshqa yakkakurashlar;\n' +
   '- energy: benzin, dizel, metan, propan narxlari, tabiiy gaz va elektr energiyasi narxi, tariflari, limitlari.\n' +
   'Mavzuga mos boʻlmagan yangilikni olma, sonni toʻldirish uchun ham. Bir voqea bir necha saytda boʻlsa — bittasini ol. ' +
   'Har biriga oʻzbek tilida, lotin yozuvida bitta qisqa gap yoz (headline): asosiy fakt, raqam boʻlsa — raqam bilan ' +
