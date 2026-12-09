@@ -217,10 +217,16 @@ test('погода: прогноз Open-Meteo → строка под загол
   const body = { daily: { weather_code: [55], temperature_2m_max: [11.9], temperature_2m_min: [-0.3], precipitation_probability_max: [88], wind_speed_10m_max: [17.4] } };
   const w = await fetchWeather({ name: 'Toshkent', lat: 41.31, lon: 69.28 }, { fetchFn: async (url) => ((seen = url), { ok: true, json: async () => body }) });
   assert.match(seen, /latitude=41.31&longitude=69.28.*timezone=Asia%2FTashkent/);
-  assert.equal(formatWeather(w), '🌦 Toshkent: 0°…+12°, shivalab yomgʻir, yogʻingarchilik ehtimoli 88%, shamol 17 km/soat');
-  assert.equal(formatWeather({ code: 0, max: 20, min: 8, rain: 0, wind: 5 }), '☀️ Toshkent: +8°…+20°, ochiq havo, shamol 5 km/soat');
+  assert.equal(
+    formatWeather(w),
+    '🌦 <b>Ob-havo</b> (Toshkent): shivalab yomgʻir\n🌡 Kunduzi <b>+12°</b>, kechasi <b>0°</b>\n☔ Yogʻingarchilik ehtimoli <b>88%</b> · 💨 Shamol <b>17 km/soat</b>',
+  );
+  assert.equal(
+    formatWeather({ code: 0, max: 20, min: 8, rain: 0, wind: 5 }),
+    '☀️ <b>Ob-havo</b> (Toshkent): ochiq havo\n🌡 Kunduzi <b>+20°</b>, kechasi <b>+8°</b>\n💨 Shamol <b>5 km/soat</b>',
+  );
   const { html } = buildCaption([{ link: 'https://x.uz/1', topic: 'sport', headline: 'h' }], { weather: formatWeather(w) });
-  assert.match(html, /^📰 <b>.*<\/b>\n🌦 Toshkent: 0°…\+12°/);
+  assert.match(html, /^📰 <b>.*<\/b>\n\n🌦 <b>Ob-havo<\/b>/);
   await assert.rejects(fetchWeather({ lat: 1, lon: 1 }, { fetchFn: async () => ({ ok: true, json: async () => ({}) }) }), /без температуры/);
 });
 
@@ -257,5 +263,5 @@ test('намаз: Aladhan по дате Ташкента → блок из дв�
   await assert.rejects(fetchPrayer({ lat: 1, lon: 1 }, { fetchFn: async () => ({ ok: true, json: async () => ({ data: { timings: {} } }) }) }), /нет времени/);
   const rates = formatRates([{ Ccy: 'USD', Nominal: '1', Rate: '1', Diff: '0' }], ['USD']);
   const { html } = buildCaption([{ link: 'https://x.uz/1', topic: 'sport', headline: 'h' }], { weather: 'W', rates, prayer: block });
-  assert.match(html, /<\/b>\nW\n\n💱 <b>Valyuta kurslari<\/b>.*\n.*\n\n🕌 <b>Namoz vaqtlari<\/b>.*\n.*\n.*\n\n🥊/);
+  assert.match(html, /<\/b>\n\nW\n\n💱 <b>Valyuta kurslari<\/b>.*\n.*\n\n🕌 <b>Namoz vaqtlari<\/b>.*\n.*\n.*\n\n🥊/);
 });

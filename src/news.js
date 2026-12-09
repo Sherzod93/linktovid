@@ -231,7 +231,7 @@ export function buildCaption(picked, { now = Date.now(), limit = CAPTION_MAX, we
   for (;;) {
     const lines = [`📰 <b>${uzDate(now)} yangiliklari</b>`];
     if (dates) lines.push(dates);
-    if (weather) lines.push(esc(weather));
+    if (weather) lines.push('', weather);
     // курсы и намаз — готовый HTML блоками (formatRates, formatPrayer)
     if (rates) lines.push('', rates);
     if (prayer) lines.push('', prayer);
@@ -287,14 +287,21 @@ export async function fetchWeather(place, { fetchFn = fetch } = {}) {
 
 const deg = (t) => `${Math.round(t) > 0 ? '+' : ''}${Math.round(t)}°`;
 
-/** «🌦 Toshkent: +0°…+12°, shivalab yomgʻir, yogʻingarchilik ehtimoli 88%, shamol 17 km/soat». */
+/**
+ * Блок погоды (HTML), как курсы и намаз:
+ * 🌦 <b>Ob-havo</b> (Toshkent): shivalab yomgʻir
+ * 🌡 Kunduzi <b>+12°</b>, kechasi <b>0°</b>
+ * ☔ Yogʻingarchilik ehtimoli <b>88%</b> · 💨 Shamol <b>17 km/soat</b>
+ */
 export function formatWeather(w) {
   const [, icon, word] = WEATHER.find(([codes]) => codes.includes(w.code)) ?? [null, '🌡', null];
-  const parts = [`${deg(w.min)}…${deg(w.max)}`];
-  if (word) parts.push(word);
-  if (typeof w.rain === 'number' && w.rain >= 20) parts.push(`yogʻingarchilik ehtimoli ${Math.round(w.rain)}%`);
-  if (typeof w.wind === 'number') parts.push(`shamol ${Math.round(w.wind)} km/soat`);
-  return `${icon} ${w.name ?? 'Toshkent'}: ${parts.join(', ')}`;
+  const lines = [`${icon} <b>Ob-havo</b> (${esc(w.name ?? 'Toshkent')})${word ? `: ${word}` : ''}`];
+  lines.push(`🌡 Kunduzi <b>${deg(w.max)}</b>, kechasi <b>${deg(w.min)}</b>`);
+  const more = [];
+  if (typeof w.rain === 'number' && w.rain >= 20) more.push(`☔ Yogʻingarchilik ehtimoli <b>${Math.round(w.rain)}%</b>`);
+  if (typeof w.wind === 'number') more.push(`💨 Shamol <b>${Math.round(w.wind)} km/soat</b>`);
+  if (more.length) lines.push(more.join(' · '));
+  return lines.join('\n');
 }
 
 // --- Курсы валют ------------------------------------------------------------------------
