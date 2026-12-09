@@ -8,6 +8,7 @@
     "start": "node src/bot.js",
     "check": "node src/check.js",
     "morning": "node src/send-morning.js",
+    "news": "node src/send-news.js",
     "import-history": "node --env-file-if-exists=.env src/import-history.js",
     "test": "node --test test/*.test.js",
     "dev:web": "node src/web/dev.js"

@@ -7,6 +7,8 @@ import { isRussian, translate } from './translate.js';
 import { askAi, AiError, splitMessage } from './ai.js';
 import { AI_TOOLS, runAiAction } from './ai-actions.js';
 import { ChatHistory, refreshPolls } from './history.js';
+import { NewsStore, publishNews, newsAsk } from './news.js';
+import { fileURLToPath } from 'node:url';
 import { config, findLink, download, cleanup, cleanupAll } from './downloader.js';
 import { morningPrompt, fallbackWish } from './morning.js';
 
@@ -297,6 +299,29 @@ bot.on('message:text', (ctx, next) => {
     { role: 'model', text: prev.answer },
   ]);
 });
+
+// Утренние новости (config.news, src/news.js) шлёт cron: npm run news. Бот только собирает выпуск
+// по /news владельца — сейчас и в этот чат; утренний выпуск это не отменяет.
+if (config.news && aiKey) {
+  let newsBusy = false;
+  bot.command('news', async (ctx) => {
+    if (!owners.has(ctx.from?.id) || newsBusy) return;
+    newsBusy = true;
+    const wait = await ctx.reply('Yangiliklar yigʻilyapti…');
+    try {
+      // хранилище общее с cron — читается заново, чтобы не затереть отметку дня
+      const store = new NewsStore({ file: fileURLToPath(new URL('../data/news.json', import.meta.url)) });
+      await store.load();
+      const { digest } = await publishNews(store, { api: ctx.api, cfg: config.news, chatIds: [ctx.chat.id], ask: newsAsk(config, aiKey) });
+      if (!digest) await ctx.reply('Mavzular boʻyicha yangilik topilmadi.');
+    } catch (e) {
+      await ctx.reply(`Yangiliklar yigʻilmadi: ${e.message}`);
+    } finally {
+      newsBusy = false;
+      await ctx.api.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
+    }
+  });
+}
 
 // игры — до обработчика ссылок, чтобы команды не ушли туда
 const isOwner = (id) => owners.has(id);

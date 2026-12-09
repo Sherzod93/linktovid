@@ -120,7 +120,9 @@ const withChatLog = (chatLog) =>
       `--- YOZISHMA ---\n${chatLog}\n--- YOZISHMA OXIRI ---`
     : SYSTEM;
 
-async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeoutSec = 60, context = [], chatLog = '', tools = [] }) {
+// system — своя системная подсказка вместо подсказки чата; json — схема ответа (responseSchema),
+// тогда модель отвечает JSON-текстом, который разбирает вызывающий
+async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeoutSec = 60, context = [], chatLog = '', tools = [], system, json }) {
   const contents = [...context, { role: 'user', text: question }].map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
   let res;
   try {
@@ -128,9 +130,9 @@ async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeo
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: withChatLog(chatLog) }] },
+        systemInstruction: { parts: [{ text: system ?? withChatLog(chatLog) }] },
         contents,
-        generationConfig: { maxOutputTokens },
+        generationConfig: { maxOutputTokens, ...(json ? { responseMimeType: 'application/json', responseSchema: json } : {}) },
         ...(tools.length ? { tools: [{ functionDeclarations: tools }] } : {}),
       }),
       signal: AbortSignal.timeout(timeoutSec * 1000),
