@@ -20,7 +20,7 @@ export const TOPICS = [
   { key: 'drivers', icon: '🚗', title: 'Haydovchilar uchun' },
   { key: 'celebrities', icon: '⭐', title: 'Mashhurlar' },
   { key: 'football', icon: '⚽', title: 'Futbol' },
-  { key: 'sport', icon: '🥊', title: 'Shaxmat, boks, MMA' },
+  { key: 'sport', icon: '🥊', title: 'Boshqa sport turlari (MMA, shaxmat, boks va b.)' },
   { key: 'energy', icon: '💡', title: 'Energiya va kommunal toʻlovlar' },
 ];
 
@@ -144,7 +144,8 @@ export const NEWS_SYSTEM =
   'murabbiylar. Oʻzbekiston futboli va mahalliy klublar (Navbahor, Paxtakor, Oʻzbekiston kubogi va hokazo) — ' +
   'bu mavzuga kirmaydi, olma;\n' +
   '- sport: shaxmat, boks, MMA va UFC — dunyo yangiliklari (UFC turnirlari, jang natijalari, chempionlar) ' +
-  'va oʻzbekistonlik sportchilar;\n' +
+  'va oʻzbekistonlik sportchilar; shuningdek futboldan boshqa sport turlari (kurash, dzyudo, tennis, ' +
+  'Olimpiada va boshqalar), birinchi navbatda MMA, shaxmat va boks;\n' +
   '- energy: faqat benzin, dizel, metan, propan narxlari, tabiiy gaz va elektr energiyasi narxi, tariflari, ' +
   'limitlari va taʼminoti (oʻchirishlar), yoqilgʻiga aksiz; kommunal toʻlovlar — gaz, elektr, ichimlik suvi, ' +
   'issiqlik (isitish), issiq suv, chiqindi olib ketish uchun tariflar, toʻlov tartibi, qarzdorlik va jarimalar, ' +
@@ -224,11 +225,12 @@ export function uzDate(now = Date.now()) {
  * Подпись: заголовок дня, темы с пронумерованными новостями-ссылками. Не влезает в 1024 знака —
  * отбрасываются последние новости самой большой темы. Возвращает { html, items } (items — вошедшие).
  */
-export function buildCaption(picked, { now = Date.now(), limit = CAPTION_MAX, weather = null } = {}) {
+export function buildCaption(picked, { now = Date.now(), limit = CAPTION_MAX, weather = null, rates = null } = {}) {
   let items = [...picked];
   for (;;) {
     const lines = [`📰 <b>${uzDate(now)} yangiliklari</b>`];
     if (weather) lines.push(esc(weather));
+    if (rates) lines.push(esc(rates));
     let n = 0;
     for (const t of TOPICS) {
       const list = items.filter((i) => i.topic === t.key);
@@ -289,6 +291,41 @@ export function formatWeather(w) {
   if (typeof w.rain === 'number' && w.rain >= 20) parts.push(`yogʻingarchilik ehtimoli ${Math.round(w.rain)}%`);
   if (typeof w.wind === 'number') parts.push(`shamol ${Math.round(w.wind)} km/soat`);
   return `${icon} ${w.name ?? 'Toshkent'}: ${parts.join(', ')}`;
+}
+
+// --- Курсы валют ------------------------------------------------------------------------
+// Официальный курс ЦБ Узбекистана (cbu.uz, без ключа), строкой под погодой.
+
+const CURRENCY = { USD: '$', EUR: '€', RUB: '₽', KZT: '₸', CNY: '¥', GBP: '£' };
+
+/** Курсы ЦБ: [{ Ccy, Rate, Diff, Nominal, Date }]. */
+export async function fetchRates({ fetchFn = fetch } = {}) {
+  const res = await fetchFn('https://cbu.uz/uz/arkhiv-kursov-valyut/json/', { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const list = await res.json();
+  if (!Array.isArray(list) || !list.length) throw new Error('пустой список курсов');
+  return list;
+}
+
+const sum = (n) => {
+  const [int, frac] = Math.abs(n).toFixed(2).split('.');
+  return `${int.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}${frac === '00' ? '' : ',' + frac}`;
+};
+
+/** «💱 MB kursi: $ 12 101,96 ▲17,49 · € 13 153,62 ▲93,93 · ₽ 145,69 ▲0,14 · ₸ 26,33 ▼0,03» — за 1 единицу. */
+export function formatRates(list, codes) {
+  const parts = [];
+  for (const code of codes) {
+    const r = list.find((x) => x.Ccy === code);
+    const nominal = Number(r?.Nominal) || 1;
+    const rate = Number(r?.Rate) / nominal;
+    if (!Number.isFinite(rate)) continue;
+    const diff = Number(r.Diff) / nominal;
+    const arrow = diff > 0 ? ` ▲${sum(diff)}` : diff < 0 ? ` ▼${sum(diff)}` : '';
+    parts.push(`${CURRENCY[code] ?? code} ${sum(rate)}${arrow}`);
+  }
+  if (!parts.length) throw new Error(`нет курсов ${codes.join(', ')}`);
+  return `💱 MB kursi: ${parts.join(' · ')}`;
 }
 
 // --- Посты в Telegram-каналах изданий ---------------------------------------------------
@@ -505,7 +542,7 @@ export function balanced(items, { perSource = 60, total = 600 } = {}) {
  * Собирает утренний выпуск: свежие новости за windowHours → Gemini → подпись и коллаж.
  * ask(prompt) — вызов модели, возвращает текст JSON. Возвращает { html, items, collage|null, dir } или null.
  */
-export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, maxPerTopic = 3, maxPerSource = 2, telegram = {}, weather = null, now = Date.now(), fetchFn = fetch, log = console.error } = {}) {
+export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, maxPerTopic = 3, maxPerSource = 2, telegram = {}, weather = null, rates = null, now = Date.now(), fetchFn = fetch, log = console.error } = {}) {
   const fresh = balanced(store.since(now - windowHours * 3600e3));
   if (!fresh.length) return null;
   const picked = parsePicked(await ask(newsPrompt(fresh, { maxItems, maxPerTopic, maxPerSource })), fresh, { maxItems, maxPerTopic, maxPerSource });
@@ -519,7 +556,12 @@ export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, 
         .then(formatWeather)
         .catch((e) => (log(new Date().toISOString(), `новости: погода — ${e.message}`), null))
     : null;
-  const { html, items } = buildCaption(picked, { now, weather: weatherLine });
+  const ratesLine = rates?.length
+    ? await fetchRates({ fetchFn })
+        .then((list) => formatRates(list, rates))
+        .catch((e) => (log(new Date().toISOString(), `новости: курсы — ${e.message}`), null))
+    : null;
+  const { html, items } = buildCaption(picked, { now, weather: weatherLine, rates: ratesLine });
 
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'news-'));
   const tiles = [];
@@ -598,7 +640,7 @@ export async function collectNews(store, feeds, { fetchFn = fetch, log = console
  */
 export async function publishNews(store, { api, cfg, chatIds, ask, log = console.error }) {
   await collectNews(store, cfg.feeds, { log });
-  const digest = await buildDigest(store, { ask, windowHours: cfg.windowHours, maxItems: cfg.maxItems, maxPerTopic: cfg.maxPerTopic, maxPerSource: cfg.maxPerSource, telegram: cfg.telegram, weather: cfg.weather, log });
+  const digest = await buildDigest(store, { ask, windowHours: cfg.windowHours, maxItems: cfg.maxItems, maxPerTopic: cfg.maxPerTopic, maxPerSource: cfg.maxPerSource, telegram: cfg.telegram, weather: cfg.weather, rates: cfg.rates, log });
   const sent = [];
   const failed = [];
   if (!digest) return { digest, sent, failed };

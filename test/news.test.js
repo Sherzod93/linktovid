@@ -1,7 +1,7 @@
 // Утренние новости: RSS, хранилище, отбор, подпись, расписание — без сети.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRss, NewsStore, parsePicked, buildCaption, skipReason, gridColumns, numbersAss, balanced, newsAsk, buildDigest, parseChannelPage, fetchWeather, formatWeather, urlKey, words, matchPost, attachTelegram, uzDate, newsPrompt, fetchFeeds } from '../src/news.js';
+import { parseRss, NewsStore, parsePicked, buildCaption, skipReason, gridColumns, numbersAss, balanced, newsAsk, buildDigest, parseChannelPage, fetchWeather, formatWeather, formatRates, urlKey, words, matchPost, attachTelegram, uzDate, newsPrompt, fetchFeeds } from '../src/news.js';
 
 const RSS = `<?xml version="1.0"?><rss><channel><title>Sayt</title>
 <item><title><![CDATA[Benzin narxi &laquo;oshdi&raquo;]]></title><link>https://example.uz/1</link>
@@ -222,4 +222,18 @@ test('погода: прогноз Open-Meteo → строка под загол
   const { html } = buildCaption([{ link: 'https://x.uz/1', topic: 'sport', headline: 'h' }], { weather: formatWeather(w) });
   assert.match(html, /^📰 <b>.*<\/b>\n🌦 Toshkent: 0°…\+12°/);
   await assert.rejects(fetchWeather({ lat: 1, lon: 1 }, { fetchFn: async () => ({ ok: true, json: async () => ({}) }) }), /без температуры/);
+});
+
+test('курсы: ЦБ → строка $ € ₽ ₸ со стрелками изменения; нет валюты — пропуск', () => {
+  const list = [
+    { Ccy: 'USD', Nominal: '1', Rate: '12101.96', Diff: '17.49' },
+    { Ccy: 'EUR', Nominal: '1', Rate: '13153.62', Diff: '93.93' },
+    { Ccy: 'RUB', Nominal: '1', Rate: '145.69', Diff: '0' },
+    { Ccy: 'KZT', Nominal: '1', Rate: '26.33', Diff: '-0.03' },
+  ];
+  assert.equal(formatRates(list, ['USD', 'EUR', 'RUB', 'KZT', 'XXX']), '💱 MB kursi: $ 12 101,96 ▲17,49 · € 13 153,62 ▲93,93 · ₽ 145,69 · ₸ 26,33 ▼0,03');
+  assert.equal(formatRates([{ Ccy: 'KZT', Nominal: '10', Rate: '263.30', Diff: '0' }], ['KZT']), '💱 MB kursi: ₸ 26,33');
+  assert.throws(() => formatRates(list, ['XXX']), /нет курсов/);
+  const { html } = buildCaption([{ link: 'https://x.uz/1', topic: 'sport', headline: 'h' }], { weather: 'W', rates: formatRates(list, ['USD']) });
+  assert.match(html, /<\/b>\nW\n💱 MB kursi: \$ 12 101,96/);
 });
