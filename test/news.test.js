@@ -1,7 +1,7 @@
 // Утренние новости: RSS, хранилище, отбор, подпись, расписание — без сети.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRss, NewsStore, parsePicked, buildCaption, skipReason, gridColumns, numbersAss, balanced, newsAsk, buildDigest, parseChannelPage, urlKey, words, matchPost, attachTelegram, uzDate, newsPrompt, fetchFeeds } from '../src/news.js';
+import { parseRss, NewsStore, parsePicked, buildCaption, skipReason, gridColumns, numbersAss, balanced, newsAsk, buildDigest, parseChannelPage, fetchWeather, formatWeather, urlKey, words, matchPost, attachTelegram, uzDate, newsPrompt, fetchFeeds } from '../src/news.js';
 
 const RSS = `<?xml version="1.0"?><rss><channel><title>Sayt</title>
 <item><title><![CDATA[Benzin narxi &laquo;oshdi&raquo;]]></title><link>https://example.uz/1</link>
@@ -210,4 +210,16 @@ test('отбор: битый JSON — ещё одна попытка той же
     globalThis.fetch = real;
     console.log = out;
   }
+});
+
+test('погода: прогноз Open-Meteo → строка под заголовком выпуска; ошибка сервиса — без погоды', async () => {
+  let seen;
+  const body = { daily: { weather_code: [55], temperature_2m_max: [11.9], temperature_2m_min: [-0.3], precipitation_probability_max: [88], wind_speed_10m_max: [17.4] } };
+  const w = await fetchWeather({ name: 'Toshkent', lat: 41.31, lon: 69.28 }, { fetchFn: async (url) => ((seen = url), { ok: true, json: async () => body }) });
+  assert.match(seen, /latitude=41.31&longitude=69.28.*timezone=Asia%2FTashkent/);
+  assert.equal(formatWeather(w), '🌦 Toshkent: 0°…+12°, shivalab yomgʻir, yogʻingarchilik ehtimoli 88%, shamol 17 km/soat');
+  assert.equal(formatWeather({ code: 0, max: 20, min: 8, rain: 0, wind: 5 }), '☀️ Toshkent: +8°…+20°, ochiq havo, shamol 5 km/soat');
+  const { html } = buildCaption([{ link: 'https://x.uz/1', topic: 'sport', headline: 'h' }], { weather: formatWeather(w) });
+  assert.match(html, /^📰 <b>.*<\/b>\n🌦 Toshkent: 0°…\+12°/);
+  await assert.rejects(fetchWeather({ lat: 1, lon: 1 }, { fetchFn: async () => ({ ok: true, json: async () => ({}) }) }), /без температуры/);
 });

@@ -224,10 +224,11 @@ export function uzDate(now = Date.now()) {
  * Подпись: заголовок дня, темы с пронумерованными новостями-ссылками. Не влезает в 1024 знака —
  * отбрасываются последние новости самой большой темы. Возвращает { html, items } (items — вошедшие).
  */
-export function buildCaption(picked, { now = Date.now(), limit = CAPTION_MAX } = {}) {
+export function buildCaption(picked, { now = Date.now(), limit = CAPTION_MAX, weather = null } = {}) {
   let items = [...picked];
   for (;;) {
     const lines = [`📰 <b>${uzDate(now)} yangiliklari</b>`];
+    if (weather) lines.push(esc(weather));
     let n = 0;
     for (const t of TOPICS) {
       const list = items.filter((i) => i.topic === t.key);
@@ -243,6 +244,51 @@ export function buildCaption(picked, { now = Date.now(), limit = CAPTION_MAX } =
     const last = items.map((i) => i.topic).lastIndexOf(big);
     items = items.filter((_, k) => k !== last);
   }
+}
+
+// --- Погода ----------------------------------------------------------------------------
+// Прогноз на сегодня — Open-Meteo (без ключа), строкой под заголовком выпуска.
+
+// коды погоды WMO → значок и слово по-узбекски
+const WEATHER = [
+  [[0], '☀️', 'ochiq havo'],
+  [[1, 2], '🌤', 'qisman bulutli'],
+  [[3], '☁️', 'bulutli'],
+  [[45, 48], '🌫', 'tuman'],
+  [[51, 53, 55, 56, 57], '🌦', 'shivalab yomgʻir'],
+  [[61, 63, 65, 66, 67, 80, 81, 82], '🌧', 'yomgʻir'],
+  [[71, 73, 75, 77, 85, 86], '🌨', 'qor'],
+  [[95, 96, 99], '⛈', 'momaqaldiroq'],
+];
+
+/** Прогноз на сегодня по времени города: { code, max, min, rain, wind } или ошибка. */
+export async function fetchWeather(place, { fetchFn = fetch } = {}) {
+  const { lat, lon, name } = place;
+  const q = new URLSearchParams({
+    latitude: lat,
+    longitude: lon,
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max',
+    timezone: 'Asia/Tashkent',
+    forecast_days: '1',
+  });
+  const res = await fetchFn(`https://api.open-meteo.com/v1/forecast?${q}`, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const d = (await res.json())?.daily;
+  const w = { code: d?.weather_code?.[0], max: d?.temperature_2m_max?.[0], min: d?.temperature_2m_min?.[0], rain: d?.precipitation_probability_max?.[0], wind: d?.wind_speed_10m_max?.[0] };
+  if (typeof w.max !== 'number' || typeof w.min !== 'number') throw new Error('прогноз без температуры');
+  return { ...w, name };
+}
+
+const deg = (t) => `${Math.round(t) > 0 ? '+' : ''}${Math.round(t)}°`;
+
+/** «🌦 Toshkent: +0°…+12°, shivalab yomgʻir, yogʻingarchilik ehtimoli 88%, shamol 17 km/soat». */
+export function formatWeather(w) {
+  const [, icon, word] = WEATHER.find(([codes]) => codes.includes(w.code)) ?? [null, '🌡', null];
+  const parts = [`${deg(w.min)}…${deg(w.max)}`];
+  if (word) parts.push(word);
+  if (typeof w.rain === 'number' && w.rain >= 20) parts.push(`yogʻingarchilik ehtimoli ${Math.round(w.rain)}%`);
+  if (typeof w.wind === 'number') parts.push(`shamol ${Math.round(w.wind)} km/soat`);
+  return `${icon} ${w.name ?? 'Toshkent'}: ${parts.join(', ')}`;
 }
 
 // --- Посты в Telegram-каналах изданий ---------------------------------------------------
@@ -459,7 +505,7 @@ export function balanced(items, { perSource = 60, total = 600 } = {}) {
  * Собирает утренний выпуск: свежие новости за windowHours → Gemini → подпись и коллаж.
  * ask(prompt) — вызов модели, возвращает текст JSON. Возвращает { html, items, collage|null, dir } или null.
  */
-export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, maxPerTopic = 3, maxPerSource = 2, telegram = {}, now = Date.now(), fetchFn = fetch, log = console.error } = {}) {
+export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, maxPerTopic = 3, maxPerSource = 2, telegram = {}, weather = null, now = Date.now(), fetchFn = fetch, log = console.error } = {}) {
   const fresh = balanced(store.since(now - windowHours * 3600e3));
   if (!fresh.length) return null;
   const picked = parsePicked(await ask(newsPrompt(fresh, { maxItems, maxPerTopic, maxPerSource })), fresh, { maxItems, maxPerTopic, maxPerSource });
@@ -467,7 +513,13 @@ export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, 
   // день не отмечается, cron спросит ещё раз
   if (!picked.length) throw new Error('модель не выбрала ни одной годной новости');
   await attachTelegram(picked, telegram, { fetchFn, log });
-  const { html, items } = buildCaption(picked, { now });
+  // погода — не главное: не ответил сервис — выпуск уходит без неё
+  const weatherLine = weather
+    ? await fetchWeather(weather, { fetchFn })
+        .then(formatWeather)
+        .catch((e) => (log(new Date().toISOString(), `новости: погода — ${e.message}`), null))
+    : null;
+  const { html, items } = buildCaption(picked, { now, weather: weatherLine });
 
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'news-'));
   const tiles = [];
@@ -546,7 +598,7 @@ export async function collectNews(store, feeds, { fetchFn = fetch, log = console
  */
 export async function publishNews(store, { api, cfg, chatIds, ask, log = console.error }) {
   await collectNews(store, cfg.feeds, { log });
-  const digest = await buildDigest(store, { ask, windowHours: cfg.windowHours, maxItems: cfg.maxItems, maxPerTopic: cfg.maxPerTopic, maxPerSource: cfg.maxPerSource, telegram: cfg.telegram, log });
+  const digest = await buildDigest(store, { ask, windowHours: cfg.windowHours, maxItems: cfg.maxItems, maxPerTopic: cfg.maxPerTopic, maxPerSource: cfg.maxPerSource, telegram: cfg.telegram, weather: cfg.weather, log });
   const sent = [];
   const failed = [];
   if (!digest) return { digest, sent, failed };

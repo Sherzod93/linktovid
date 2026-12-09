@@ -34,6 +34,7 @@
     "maxItems": 10,
     "maxPerTopic": 3,
     "maxPerSource": 2,
+    "weather": { "name": "Toshkent", "lat": 41.31, "lon": 69.28 },
     "telegram": { "kun.uz": "kunuz", "daryo.uz": "daryo", "spot.uz": "spotuz", "uza.uz": "uza_uz", "sports.uz": "sports_uz", "championat.com": "championat" },
     "feeds": [
       { "name": "kun.uz", "url": "https://kun.uz/news/rss" },
