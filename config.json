@@ -33,7 +33,7 @@
     "windowHours": 24,
     "maxItems": 14,
     "maxPerTopic": { "default": 3, "football": 6 },
-    "maxPerSource": 2,
+    "maxPerSource": 3,
     "weather": { "name": "Toshkent", "lat": 41.31, "lon": 69.28 },
     "photo": false,
     "dates": true,
