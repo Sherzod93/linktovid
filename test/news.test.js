@@ -1,7 +1,7 @@
 // Утренние новости: RSS, хранилище, отбор, подпись, расписание — без сети.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRss, NewsStore, parsePicked, buildCaption, skipReason, gridColumns, numbersAss, balanced, uzDate, newsPrompt, fetchFeeds } from '../src/news.js';
+import { parseRss, NewsStore, parsePicked, buildCaption, skipReason, gridColumns, numbersAss, balanced, newsAsk, buildDigest, uzDate, newsPrompt, fetchFeeds } from '../src/news.js';
 
 const RSS = `<?xml version="1.0"?><rss><channel><title>Sayt</title>
 <item><title><![CDATA[Benzin narxi &laquo;oshdi&raquo;]]></title><link>https://example.uz/1</link>
@@ -114,4 +114,36 @@ test('с одного сайта не больше maxPerSource; в подска
   assert.deepEqual(parsePicked(answer, list, { maxPerTopic: 5, maxPerSource: 2 }).map((p) => p.headline), ['h0', 'h1', 'h3']);
   const many = [...Array.from({ length: 5 }, () => ({ source: 'bbc' })), { source: 'kun.uz' }];
   assert.deepEqual(balanced(many, { perSource: 2 }).map((i) => i.source), ['bbc', 'bbc', 'kun.uz']);
+});
+
+test('отбор: модель ответила пустым списком или ошибкой — спрашиваем следующую; никто — ошибка', async () => {
+  const real = globalThis.fetch;
+  const asked = [];
+  const reply = (text) => ({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) });
+  globalThis.fetch = async (url) => {
+    const m = url.match(/models\/([^:]+):/)[1];
+    asked.push(m);
+    if (m === 'a') return reply('{"items":[]}');
+    if (m === 'b') return { ok: false, status: 503, json: async () => ({}) };
+    return reply('{"items":[{"id":0,"topic":"sport","headline":"h"}]}');
+  };
+  const log = () => {};
+  const out = console.log;
+  console.log = () => {};
+  try {
+    const ask = newsAsk({ news: { models: ['a', 'b', 'c'] } }, 'k', { log });
+    assert.match(await ask('?'), /"headline":"h"/);
+    assert.deepEqual(asked, ['a', 'b', 'c']);
+    await assert.rejects(newsAsk({ news: { models: ['a'] } }, 'k', { log })('?'), /пустой список/);
+  } finally {
+    globalThis.fetch = real;
+    console.log = out;
+  }
+});
+
+test('выпуск: годных новостей в ответе нет — ошибка (день не отмечается), а не пустой выпуск', async () => {
+  const store = new NewsStore();
+  store.add([{ source: 's', title: 't', link: 'https://x.uz/1', date: Date.now() - 3600e3, image: null, text: '' }]);
+  await assert.rejects(buildDigest(store, { ask: async () => '{"items":[{"id":7,"topic":"sport","headline":"h"}]}' }), /ни одной/);
+  assert.equal(await buildDigest(new NewsStore(), { ask: async () => assert.fail('без новостей модель не спрашиваем') }), null);
 });

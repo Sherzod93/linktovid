@@ -355,7 +355,9 @@ export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, 
   const fresh = balanced(store.since(now - windowHours * 3600e3));
   if (!fresh.length) return null;
   const picked = parsePicked(await ask(newsPrompt(fresh, { maxItems, maxPerTopic, maxPerSource })), fresh, { maxItems, maxPerTopic, maxPerSource });
-  if (!picked.length) return null;
+  // ответ был, но годных новостей нет (чужие id, неизвестные темы) — это сбой, а не «новостей нет»:
+  // день не отмечается, cron спросит ещё раз
+  if (!picked.length) throw new Error('модель не выбрала ни одной годной новости');
   const { html, items } = buildCaption(picked, { now });
 
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'news-'));
@@ -455,15 +457,28 @@ export async function publishNews(store, { api, cfg, chatIds, ask, log = console
   return { digest, sent, failed };
 }
 
-/** Вызов модели для отбора: модели и ключ — как у /ai, ответ — JSON по NEWS_SCHEMA. */
-export function newsAsk(config, apiKey) {
-  return async (prompt) =>
-    (await askAi(prompt, {
-      apiKey,
-      models: config.news.models ?? config.ai?.models,
-      maxOutputTokens: 4096,
-      timeoutSec: config.news.timeoutSec ?? 90,
-      system: NEWS_SYSTEM,
-      json: NEWS_SCHEMA,
-    })).text;
+/**
+ * Вызов модели для отбора: модели по очереди, ответ — JSON по NEWS_SCHEMA. Модель упала, ответила
+ * не JSON или пустым списком — спрашиваем следующую; не ответила ни одна — ошибка (cron повторит).
+ */
+export function newsAsk(config, apiKey, { log = console.error } = {}) {
+  const models = config.news.models ?? config.ai?.models ?? [];
+  return async (prompt) => {
+    let last = 'моделей нет';
+    for (const m of models) {
+      try {
+        const { text } = await askAi(prompt, { apiKey, models: [m], maxOutputTokens: 4096, timeoutSec: config.news.timeoutSec ?? 90, system: NEWS_SYSTEM, json: NEWS_SCHEMA });
+        const n = JSON.parse(text)?.items?.length ?? 0;
+        if (n) {
+          console.log(`${new Date().toISOString()} новости: отобрала ${m}, ${n} шт.`);
+          return text;
+        }
+        last = `${m}: пустой список`;
+      } catch (e) {
+        last = `${m}: ${e.message}`;
+      }
+      log(new Date().toISOString(), `новости: ${last}`);
+    }
+    throw new Error(`отбор не удался — ${last}`);
+  };
 }
