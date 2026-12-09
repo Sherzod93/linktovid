@@ -19,7 +19,8 @@ const CAPTION_MAX = 1024; // подпись к фото у ботов — 1024 �
 export const TOPICS = [
   { key: 'drivers', icon: '🚗', title: 'Haydovchilar uchun' },
   { key: 'celebrities', icon: '⭐', title: 'Mashhurlar' },
-  { key: 'sport', icon: '🥊', title: 'Sport' },
+  { key: 'football', icon: '⚽', title: 'Futbol' },
+  { key: 'sport', icon: '🥊', title: 'Shaxmat, boks, MMA' },
   { key: 'energy', icon: '⛽', title: 'Yoqilgʻi va energiya' },
 ];
 
@@ -130,15 +131,22 @@ export async function fetchFeeds(feeds, { fetchFn = fetch, log = console.error }
 
 export const NEWS_SYSTEM =
   'Sen Oʻzbekiston yangiliklari muharririsan. Senga soʻnggi bir kunlik yangiliklar roʻyxati beriladi ' +
-  '(id, sayt, sarlavha, qisqa matn; matn oʻzbek, rus yoki kirill yozuvida boʻlishi mumkin). Quyidagi mavzularga ' +
-  'aniq mos keladigan eng muhim yangiliklarni tanla:\n' +
+  '(id, sayt, sarlavha, qisqa matn; matn oʻzbek, rus, ingliz tilida yoki kirill yozuvida boʻlishi mumkin). ' +
+  'Quyidagi mavzularga aniq mos keladigan eng muhim yangiliklarni tanla:\n' +
   '- drivers: haydovchilar — yoʻl harakati qoidalari, jarimalar, yangi qonun va qarorlarda haydovchilarning ' +
   'majburiyati va javobgarligi, avtomobil, haydovchilik guvohnomasi, YHXX;\n' +
   '- celebrities: faqat oʻzbekistonlik mashhurlar — xonandalar, aktyorlar, sanʼatkorlar, mashhur blogerlar ' +
   '(chet ellik mashhurlar — Ronaldu, Gollivud yulduzlari va hokazo — bu mavzuga kirmaydi);\n' +
-  '- sport: oʻzbekistonlik sportchilar — shaxmat, boks, MMA va boshqa yakkakurashlar;\n' +
+  '- football: Yevropaning eng mashhur futbol klublari — Angliya klublari, ayniqsa Manchester Siti ' +
+  '(Manchester Siti haqida yangilik boʻlsa — albatta ol), Real Madrid, Barselona, PSJ, Bavariya va shunga oʻxshash; ' +
+  'Chempionlar ligasi, Angliya Premer-ligasi va boshqa mashhur turnirlar: transferlar, oʻyin natijalari, ' +
+  'murabbiylar. Oʻzbekiston futboli va mahalliy klublar (Navbahor, Paxtakor, Oʻzbekiston kubogi va hokazo) — ' +
+  'bu mavzuga kirmaydi, olma;\n' +
+  '- sport: shaxmat, boks, MMA va UFC — dunyo yangiliklari (UFC turnirlari, jang natijalari, chempionlar) ' +
+  'va oʻzbekistonlik sportchilar;\n' +
   '- energy: benzin, dizel, metan, propan narxlari, tabiiy gaz va elektr energiyasi narxi, tariflari, limitlari.\n' +
   'Mavzuga mos boʻlmagan yangilikni olma, sonni toʻldirish uchun ham. Bir voqea bir necha saytda boʻlsa — bittasini ol. ' +
+  'Turli saytlardan tanla: bitta saytdan 2 tadan koʻp olma. ' +
   'Har biriga oʻzbek tilida, lotin yozuvida bitta qisqa gap yoz (headline): asosiy fakt, raqam boʻlsa — raqam bilan ' +
   '(masalan narx), 90 belgigacha, qoʻshtirnoqsiz, oxirida nuqtasiz. Oʻzingdan fakt qoʻshma.';
 
@@ -162,13 +170,16 @@ export const NEWS_SCHEMA = {
 };
 
 /** Текст для модели: пронумерованные новости. */
-export function newsPrompt(items, { maxItems = 8, maxPerTopic = 3 } = {}) {
-  const lines = items.map((i, n) => `[${n}] (${i.source}) ${i.title}${i.text ? ` — ${i.text.slice(0, 200)}` : ''}`);
-  return `Har mavzudan ${maxPerTopic} tagacha, jami ${maxItems} tagacha yangilik tanla.\n\n${lines.join('\n')}`;
+export function newsPrompt(items, { maxItems = 8, maxPerTopic = 3, maxPerSource = 2 } = {}) {
+  const lines = items.map((i, n) => `[${n}] (${i.source}) ${i.title}${i.text ? ` — ${i.text.slice(0, 150)}` : ''}`);
+  return `Har mavzudan ${maxPerTopic} tagacha, jami ${maxItems} tagacha, bitta saytdan ${maxPerSource} tagacha yangilik tanla.\n\n${lines.join('\n')}`;
 }
 
-/** Ответ модели → выбранные новости по порядку тем: [{ ...item, topic, headline }]. Мусор отбрасывается. */
-export function parsePicked(text, items, { maxItems = 8, maxPerTopic = 3 } = {}) {
+/**
+ * Ответ модели → выбранные новости по порядку тем: [{ ...item, topic, headline }]. Мусор отбрасывается;
+ * сверх maxPerTopic на тему и maxPerSource с одного сайта — тоже (модель лимиты иногда не держит).
+ */
+export function parsePicked(text, items, { maxItems = 8, maxPerTopic = 3, maxPerSource = 2 } = {}) {
   let data;
   try {
     data = JSON.parse(String(text).replace(/^```(?:json)?\s*|\s*```$/g, ''));
@@ -177,12 +188,15 @@ export function parsePicked(text, items, { maxItems = 8, maxPerTopic = 3 } = {})
   }
   const seen = new Set();
   const perTopic = {};
+  const perSource = {};
   const picked = [];
   for (const p of Array.isArray(data?.items) ? data.items : []) {
     const item = items[p?.id];
     const headline = String(p?.headline ?? '').replace(/\s+/g, ' ').trim().replace(/[.。]$/, '').slice(0, 140);
     if (!item || !headline || seen.has(p.id) || !TOPICS.some((t) => t.key === p.topic)) continue;
-    if ((perTopic[p.topic] = (perTopic[p.topic] ?? 0) + 1) > maxPerTopic) continue;
+    if ((perTopic[p.topic] ?? 0) >= maxPerTopic || (perSource[item.source] ?? 0) >= maxPerSource) continue;
+    perTopic[p.topic] = (perTopic[p.topic] ?? 0) + 1;
+    perSource[item.source] = (perSource[item.source] ?? 0) + 1;
     seen.add(p.id);
     picked.push({ ...item, topic: p.topic, headline });
   }
@@ -321,13 +335,22 @@ export async function makeCollage(tiles, outFile, { tileW = 320, tileH = 200 } =
 // --- Сборка и отправка ----------------------------------------------------------------
 
 /**
+ * Новости для модели: с каждого сайта не больше perSource свежих — иначе английские ленты по 60
+ * новостей в день вытеснили бы узбекские; всего не больше total.
+ */
+export function balanced(items, { perSource = 60, total = 600 } = {}) {
+  const count = {};
+  return items.filter((i) => (count[i.source] = (count[i.source] ?? 0) + 1) <= perSource).slice(0, total);
+}
+
+/**
  * Собирает утренний выпуск: свежие новости за windowHours → Gemini → подпись и коллаж.
  * ask(prompt) — вызов модели, возвращает текст JSON. Возвращает { html, items, collage|null, dir } или null.
  */
-export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, maxPerTopic = 3, now = Date.now(), fetchFn = fetch, log = console.error } = {}) {
-  const fresh = store.since(now - windowHours * 3600e3).slice(0, 250);
+export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, maxPerTopic = 3, maxPerSource = 2, now = Date.now(), fetchFn = fetch, log = console.error } = {}) {
+  const fresh = balanced(store.since(now - windowHours * 3600e3));
   if (!fresh.length) return null;
-  const picked = parsePicked(await ask(newsPrompt(fresh, { maxItems, maxPerTopic })), fresh, { maxItems, maxPerTopic });
+  const picked = parsePicked(await ask(newsPrompt(fresh, { maxItems, maxPerTopic, maxPerSource })), fresh, { maxItems, maxPerTopic, maxPerSource });
   if (!picked.length) return null;
   const { html, items } = buildCaption(picked, { now });
 
@@ -408,7 +431,7 @@ export async function collectNews(store, feeds, { fetchFn = fetch, log = console
  */
 export async function publishNews(store, { api, cfg, chatIds, ask, log = console.error }) {
   await collectNews(store, cfg.feeds, { log });
-  const digest = await buildDigest(store, { ask, windowHours: cfg.windowHours, maxItems: cfg.maxItems, maxPerTopic: cfg.maxPerTopic, log });
+  const digest = await buildDigest(store, { ask, windowHours: cfg.windowHours, maxItems: cfg.maxItems, maxPerTopic: cfg.maxPerTopic, maxPerSource: cfg.maxPerSource, log });
   const sent = [];
   const failed = [];
   if (!digest) return { digest, sent, failed };

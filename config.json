@@ -29,14 +29,26 @@
   "news": {
     "chatIds": null,
     "windowHours": 24,
-    "maxItems": 8,
+    "maxItems": 10,
     "maxPerTopic": 3,
+    "maxPerSource": 2,
     "feeds": [
       { "name": "kun.uz", "url": "https://kun.uz/news/rss" },
       { "name": "daryo.uz", "url": "https://daryo.uz/feed" },
       { "name": "spot.uz", "url": "https://www.spot.uz/oz/rss/" },
       { "name": "sports.uz", "url": "https://sports.uz/rss" },
-      { "name": "uza.uz", "url": "https://uza.uz/uz/rss" }
+      { "name": "uza.uz", "url": "https://uza.uz/uz/rss" },
+      { "name": "bbc.co.uk", "url": "https://feeds.bbci.co.uk/sport/football/rss.xml" },
+      { "name": "bbc.co.uk", "url": "https://feeds.bbci.co.uk/sport/football/european/rss.xml" },
+      { "name": "skysports.com", "url": "https://www.skysports.com/rss/12040" },
+      { "name": "theguardian.com", "url": "https://www.theguardian.com/football/rss" },
+      { "name": "manchestereveningnews.co.uk", "url": "https://www.manchestereveningnews.co.uk/all-about/manchester-city-fc/?service=rss" },
+      { "name": "championat.com", "url": "https://www.championat.com/rss/news/football/" },
+      { "name": "championat.com", "url": "https://www.championat.com/rss/news/boxing/" },
+      { "name": "bbc.co.uk", "url": "https://feeds.bbci.co.uk/sport/mixed-martial-arts/rss.xml" },
+      { "name": "mmanews.com", "url": "https://www.mmanews.com/feed" },
+      { "name": "mmaweekly.com", "url": "https://www.mmaweekly.com/feed" },
+      { "name": "sherdog.com", "url": "https://www.sherdog.com/rss/news.xml" }
     ]
   },
   "web": {

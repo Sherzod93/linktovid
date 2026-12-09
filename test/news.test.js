@@ -1,7 +1,7 @@
 // Утренние новости: RSS, хранилище, отбор, подпись, расписание — без сети.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRss, NewsStore, parsePicked, buildCaption, skipReason, gridColumns, numbersAss, uzDate, newsPrompt, fetchFeeds } from '../src/news.js';
+import { parseRss, NewsStore, parsePicked, buildCaption, skipReason, gridColumns, numbersAss, balanced, uzDate, newsPrompt, fetchFeeds } from '../src/news.js';
 
 const RSS = `<?xml version="1.0"?><rss><channel><title>Sayt</title>
 <item><title><![CDATA[Benzin narxi &laquo;oshdi&raquo;]]></title><link>https://example.uz/1</link>
@@ -57,7 +57,7 @@ test('отбор: чужие id, неизвестные темы и повтор
       { id: 3, topic: 'weather', headline: 'Ob-havo' },
     ],
   });
-  const picked = parsePicked(answer, items, { maxPerTopic: 2 });
+  const picked = parsePicked(answer, items, { maxPerTopic: 2, maxPerSource: 9 });
   assert.deepEqual(picked.map((p) => [p.link, p.topic, p.headline]), [
     ['https://x.uz/0', 'drivers', 'Yangi jarima'],
     ['https://x.uz/1', 'drivers', 'Yana'],
@@ -106,4 +106,12 @@ test('номера на коллаже: по плитке в левом верх
   const ass = numbersAss([{ number: 1 }, { number: 2 }, { number: 5 }, { number: 7 }], { cols: 3, tileW: 320, tileH: 200 });
   assert.match(ass, /PlayResX: 960\nPlayResY: 400/);
   assert.deepEqual([...ass.matchAll(/\\pos\((\d+),(\d+)\)\}(\d+)/g)].map((m) => m.slice(1).map(Number)), [[18, 14, 1], [338, 14, 2], [658, 14, 5], [18, 214, 7]]);
+});
+
+test('с одного сайта не больше maxPerSource; в подсказку — не больше perSource с сайта', () => {
+  const list = [0, 1, 2, 3].map((n) => ({ source: n < 3 ? 'daryo.uz' : 'kun.uz', title: `t${n}`, link: `https://x.uz/${n}`, date: 0, image: null, text: '' }));
+  const answer = JSON.stringify({ items: [0, 1, 2, 3].map((id) => ({ id, topic: 'sport', headline: `h${id}` })) });
+  assert.deepEqual(parsePicked(answer, list, { maxPerTopic: 5, maxPerSource: 2 }).map((p) => p.headline), ['h0', 'h1', 'h3']);
+  const many = [...Array.from({ length: 5 }, () => ({ source: 'bbc' })), { source: 'kun.uz' }];
+  assert.deepEqual(balanced(many, { perSource: 2 }).map((i) => i.source), ['bbc', 'bbc', 'kun.uz']);
 });
