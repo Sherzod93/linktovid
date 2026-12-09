@@ -145,9 +145,9 @@ export const NEWS_SYSTEM =
   'Chempionlar ligasi, Angliya Premer-ligasi va boshqa mashhur turnirlar: transferlar, oʻyin natijalari, ' +
   'murabbiylar. Oʻzbekiston futboli va mahalliy klublar (Navbahor, Paxtakor, Oʻzbekiston kubogi va hokazo) — ' +
   'bu mavzuga kirmaydi, olma;\n' +
-  '- sport: shaxmat, boks, MMA va UFC — dunyo yangiliklari (UFC turnirlari, jang natijalari, chempionlar) ' +
-  'va oʻzbekistonlik sportchilar; shuningdek futboldan boshqa sport turlari (kurash, dzyudo, tennis, ' +
-  'Olimpiada va boshqalar), birinchi navbatda MMA, shaxmat va boks;\n' +
+  '- sport: faqat MMA (UFC va boshqa turnirlar), boks va shaxmat — dunyo yangiliklari (turnirlar, jang ' +
+  'natijalari, chempionlar) va oʻzbekistonlik sportchilar. Boshqa sport turlari (dzyudo, tennis, ' +
+  'kurash, ogʻir atletika, Olimpiada, xokkey, basketbol va hokazo), ayniqsa mahalliy, bu mavzuga kirmaydi, olma;\n' +
   '- energy: faqat benzin, dizel, metan, propan narxlari, tabiiy gaz va elektr energiyasi narxi, tariflari, ' +
   'limitlari va taʼminoti (oʻchirishlar), yoqilgʻiga aksiz; kommunal toʻlovlar — gaz, elektr, ichimlik suvi, ' +
   'issiqlik (isitish), issiq suv, chiqindi olib ketish uchun tariflar, toʻlov tartibi, qarzdorlik va jarimalar, ' +
@@ -179,9 +179,19 @@ export const NEWS_SCHEMA = {
 };
 
 /** Текст для модели: пронумерованные новости. */
+/** Лимит на тему: число на все темы или { default: 3, football: 6 }. */
+export function topicCap(maxPerTopic, topic) {
+  if (typeof maxPerTopic === 'number') return maxPerTopic;
+  return maxPerTopic?.[topic] ?? maxPerTopic?.default ?? 3;
+}
+
 export function newsPrompt(items, { maxItems = 8, maxPerTopic = 3, maxPerSource = 2 } = {}) {
   const lines = items.map((i, n) => `[${n}] (${i.source}) ${i.title}${i.text ? ` — ${i.text.slice(0, 150)}` : ''}`);
-  return `Har mavzudan ${maxPerTopic} tagacha, jami ${maxItems} tagacha, bitta saytdan ${maxPerSource} tagacha yangilik tanla.\n\n${lines.join('\n')}`;
+  const caps =
+    typeof maxPerTopic === 'number'
+      ? `Har mavzudan ${maxPerTopic} tagacha`
+      : `Mavzular boʻyicha: ${TOPICS.map((t) => `${t.key} — ${topicCap(maxPerTopic, t.key)} tagacha`).join(', ')}`;
+  return `${caps}, jami ${maxItems} tagacha, bitta saytdan ${maxPerSource} tagacha yangilik tanla.\n\n${lines.join('\n')}`;
 }
 
 /**
@@ -203,7 +213,7 @@ export function parsePicked(text, items, { maxItems = 8, maxPerTopic = 3, maxPer
     const item = items[p?.id];
     const headline = String(p?.headline ?? '').replace(/\s+/g, ' ').trim().replace(/[.。]$/, '').slice(0, 140);
     if (!item || !headline || seen.has(p.id) || !TOPICS.some((t) => t.key === p.topic)) continue;
-    if ((perTopic[p.topic] ?? 0) >= maxPerTopic || (perSource[item.source] ?? 0) >= maxPerSource) continue;
+    if ((perTopic[p.topic] ?? 0) >= topicCap(maxPerTopic, p.topic) || (perSource[item.source] ?? 0) >= maxPerSource) continue;
     perTopic[p.topic] = (perTopic[p.topic] ?? 0) + 1;
     perSource[item.source] = (perSource[item.source] ?? 0) + 1;
     seen.add(p.id);

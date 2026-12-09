@@ -281,3 +281,13 @@ test('намаз: Aladhan по дате Ташкента → блок из дв�
   const { html } = buildCaption([{ link: 'https://x.uz/1', topic: 'sport', headline: 'h' }], { weather: 'W', rates, prayer: block });
   assert.match(html, /<\/b>\n\nW\n\n💱 <b>Valyuta kurslari<\/b>.*\n.*\n\n🕌 <b>Namoz vaqtlari<\/b>.*\n.*\n.*\n\n🥊/);
 });
+
+test('лимит на тему: футболу своё число, остальным default; модели это сказано', () => {
+  const items = Array.from({ length: 10 }, (_, k) => ({ source: `s${k}`, title: `t${k}`, link: `https://x${k}.uz`, date: 0 }));
+  const answer = JSON.stringify({ items: items.map((_, k) => ({ id: k, topic: k < 7 ? 'football' : 'sport', headline: `h${k}` })) });
+  const caps = { default: 2, football: 6 };
+  const picked = parsePicked(answer, items, { maxItems: 14, maxPerTopic: caps, maxPerSource: 2 });
+  assert.deepEqual(picked.map((p) => p.topic), [...Array(6).fill('football'), 'sport', 'sport']);
+  assert.match(newsPrompt(items, { maxPerTopic: caps }), /football — 6 tagacha, sport — 2 tagacha/);
+  assert.equal(parsePicked(answer, items, { maxItems: 14, maxPerTopic: 3 }).length, 6);
+});
