@@ -1,7 +1,7 @@
 // Утренние новости: RSS, хранилище, отбор, подпись, расписание — без сети.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRss, NewsStore, parsePicked, buildCaption, skipReason, gridColumns, numbersAss, balanced, newsAsk, buildDigest, parseChannelPage, fetchWeather, formatWeather, formatRates, fetchPrayer, formatPrayer, urlKey, words, matchPost, attachTelegram, uzDate, newsPrompt, fetchFeeds } from '../src/news.js';
+import { parseRss, NewsStore, parsePicked, buildCaption, skipReason, gridColumns, numbersAss, balanced, newsAsk, buildDigest, parseChannelPage, fetchWeather, formatWeather, formatRates, fetchPrayer, formatPrayer, editDigest, urlKey, words, matchPost, attachTelegram, uzDate, newsPrompt, fetchFeeds } from '../src/news.js';
 
 const RSS = `<?xml version="1.0"?><rss><channel><title>Sayt</title>
 <item><title><![CDATA[Benzin narxi &laquo;oshdi&raquo;]]></title><link>https://example.uz/1</link>
@@ -290,4 +290,11 @@ test('лимит на тему: футболу своё число, осталь
   assert.deepEqual(picked.map((p) => p.topic), [...Array(6).fill('football'), 'sport', 'sport']);
   assert.match(newsPrompt(items, { maxPerTopic: caps }), /football — 6 tagacha, sport — 2 tagacha/);
   assert.equal(parsePicked(answer, items, { maxItems: 14, maxPerTopic: 3 }).length, 6);
+});
+
+test('правка выпуска: editMessageText тем же HTML, без превью ссылок', async () => {
+  const calls = [];
+  const api = { editMessageText: async (...a) => calls.push(a) };
+  await editDigest(api, -100, 7, { html: '<b>x</b>' });
+  assert.deepEqual(calls, [[-100, 7, '<b>x</b>', { parse_mode: 'HTML', link_preview_options: { is_disabled: true } }]]);
 });

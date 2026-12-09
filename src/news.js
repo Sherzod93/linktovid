@@ -135,8 +135,11 @@ export const NEWS_SYSTEM =
   'Sen Oʻzbekiston yangiliklari muharririsan. Senga soʻnggi bir kunlik yangiliklar roʻyxati beriladi ' +
   '(id, sayt, sarlavha, qisqa matn; matn oʻzbek, rus, ingliz tilida yoki kirill yozuvida boʻlishi mumkin). ' +
   'Quyidagi mavzularga aniq mos keladigan eng muhim yangiliklarni tanla:\n' +
-  '- drivers: haydovchilar — yoʻl harakati qoidalari, jarimalar, yangi qonun va qarorlarda haydovchilarning ' +
-  'majburiyati va javobgarligi, avtomobil, haydovchilik guvohnomasi, YHXX;\n' +
+  '- drivers: faqat haydovchilarga bevosita tegishli yangilik — yoʻl harakati qoidalari, jarimalar, yangi qonun ' +
+  'va qarorlarda haydovchilarning majburiyati va javobgarligi, haydovchilik guvohnomasi, YHXX (YPX) talablari, ' +
+  'avtomobilni roʻyxatdan oʻtkazish, texnik koʻrik, sugʻurta, yoʻl va parkovka qoidalari. Avtomobil zavodlari, ' +
+  'avtomobil savdosi va narxlari, yoʻl-transport hodisasi haqidagi oddiy xabarlar, jinoyat, jamoat transporti, ' +
+  'yoʻl qurilishi va yoqilgʻi narxi bu mavzuga kirmaydi;\n' +
   '- celebrities: faqat oʻzbekistonlik sanʼat va shou-biznes vakillari — xonandalar, aktyorlar, sanʼatkorlar, ' +
   'mashhur blogerlar. Chet elliklar (Ronaldu, Gollivud yulduzlari, boshqa davlatlar rahbarlari, masalan Ramzan ' +
   'Qodirov), siyosatchilar va amaldorlar bu mavzuga kirmaydi;\n' +
@@ -682,6 +685,11 @@ export async function sendDigest(api, chatId, digest) {
   return api.sendMessage(chatId, digest.html, { parse_mode: 'HTML', link_preview_options: { is_disabled: true } });
 }
 
+/** Заменяет текст уже отправленного выпуска (текстом, без фото) — например, сократить по просьбе владельца. */
+export async function editDigest(api, chatId, messageId, digest) {
+  return api.editMessageText(chatId, messageId, digest.html, { parse_mode: 'HTML', link_preview_options: { is_disabled: true } });
+}
+
 /** «Сейчас по Ташкенту»: день YYYY-MM-DD и час. */
 export function tashkentNow(now = Date.now()) {
   const d = new Date(now + TZ_MS);
@@ -720,7 +728,9 @@ export async function publishNews(store, { api, cfg, chatIds, ask, log = console
   try {
     for (const id of chatIds) {
       try {
-        await sendDigest(api, id, digest);
+        const msg = await sendDigest(api, id, digest);
+        // номер сообщения — чтобы потом можно было поправить выпуск: send-news.js --chat <ID> --edit <номер>
+        log(new Date().toISOString(), `новости: ${id} → сообщение ${msg?.message_id ?? '?'}`);
         sent.push(id);
       } catch (e) {
         failed.push(id);

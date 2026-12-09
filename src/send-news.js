@@ -5,13 +5,15 @@
 //   npm run news -- --hour 11               — выпуск во все группы бота, если в Ташкенте 11-й час
 //                                             и сегодня ещё не отправлен
 //   npm run news -- --chat <ID> --force     — проверка: выпуск в один чат, день не отмечается
+//   npm run news -- --chat <ID> --edit <N>  — собрать выпуск заново и заменить им текст сообщения N
+//                                             (номер — в data/news.log: «<ID> → сообщение N»)
 //
 // cron на сервере (время сервера — Берлин, с переходом на летнее) — см. README, раздел про новости.
 import 'dotenv/config';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Api } from 'grammy';
-import { NewsStore, collectNews, publishNews, skipReason, tashkentNow, newsAsk } from './news.js';
+import { NewsStore, collectNews, publishNews, skipReason, tashkentNow, newsAsk, buildDigest, editDigest } from './news.js';
 
 const root = new URL('../', import.meta.url);
 const config = JSON.parse(await fs.readFile(new URL('config.json', root), 'utf8'));
@@ -33,6 +35,26 @@ await store.load();
 if (args.includes('--collect')) {
   const added = await collectNews(store, config.news.feeds);
   console.log(`${stamp()} новости: +${added}, всего ${store.items.length}`);
+  process.exit(0);
+}
+
+// правка отправленного выпуска: тот же сбор, что у выпуска, но вместо отправки — editMessageText
+if (opt('--edit')) {
+  const chatId = Number(opt('--chat'));
+  const messageId = Number(opt('--edit'));
+  if (!chatId || !messageId) {
+    console.error('Нужно: --chat <ID> --edit <номер сообщения>');
+    process.exit(1);
+  }
+  const c = config.news;
+  await collectNews(store, c.feeds);
+  const digest = await buildDigest(store, { ask: newsAsk(config, process.env.GEMINI_API_KEY), windowHours: c.windowHours, maxItems: c.maxItems, maxPerTopic: c.maxPerTopic, maxPerSource: c.maxPerSource, telegram: c.telegram, weather: c.weather, rates: c.rates, prayer: c.prayer, dates: c.dates, photo: false });
+  if (!digest) {
+    console.log(`${stamp()} новости: правка — новостей нет, сообщение не тронуто`);
+    process.exit(1);
+  }
+  await editDigest(new Api(process.env.BOT_TOKEN), chatId, messageId, digest);
+  console.log(`${stamp()} новости: сообщение ${messageId} в ${chatId} заменено, ${digest.items.length} шт.`);
   process.exit(0);
 }
 
