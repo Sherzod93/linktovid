@@ -3,7 +3,7 @@
   "maxHeight": 720,
   "downloadTimeoutSec": 300,
   "tempDir": "tmp",
-  "phoneSubtitle": true,
+  "phoneSubtitle": false,
   "cookiesFiles": {
     "youtube": "cookies-youtube.txt",
     "instagram": "cookies-instagram.txt"

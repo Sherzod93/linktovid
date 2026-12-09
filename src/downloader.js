@@ -9,6 +9,42 @@ import { findPhones, burnPhones } from './phone.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const config = JSON.parse(await fs.readFile(path.join(root, 'config.json'), 'utf8'));
 
+// yt-dlp из youtube-dl-exec — zip-архив Python, и каждый запуск сначала его распаковывает:
+// замер на сервере — 1,1–1,4 с только на старт. Распакованная копия с готовыми .pyc стартует за
+// 0,3 с, это секунда на каждой ссылке. Копия лежит в data/yt-dlp-<размер>-<время файла> и
+// пересоздаётся сама, когда npm обновит архив. Нет python3 (Windows) или не вышло — архив как был.
+async function unpackedYtDlp() {
+  if (process.platform === 'win32') return youtubedl;
+  try {
+    const { execFile } = await import('node:child_process');
+    const { promisify } = await import('node:util');
+    const run = promisify(execFile);
+    const zip = path.join(root, 'node_modules', 'youtube-dl-exec', 'bin', 'yt-dlp');
+    const st = await fs.stat(zip);
+    const dir = path.join(root, 'data', `yt-dlp-${st.size}-${Math.round(st.mtimeMs)}`);
+    const runner = path.join(dir, 'run');
+    // exists() объявлена ниже и при загрузке модуля ещё недоступна — проверяем напрямую
+    if (!(await fs.access(runner).then(() => true, () => false))) {
+      const tmp = `${dir}.tmp-${process.pid}`;
+      await fs.rm(tmp, { recursive: true, force: true });
+      await run('python3', ['-m', 'zipfile', '-e', zip, tmp]);
+      await run('python3', ['-m', 'compileall', '-q', tmp]);
+      await fs.writeFile(path.join(tmp, 'run'), `#!/bin/sh\nexec python3 "${dir}" "$@"\n`, { mode: 0o755 });
+      await fs.rename(tmp, dir);
+      // старые копии от прежних версий — не нужны
+      for (const name of await fs.readdir(path.join(root, 'data'))) {
+        if (name.startsWith('yt-dlp-') && path.join(root, 'data', name) !== dir) await fs.rm(path.join(root, 'data', name), { recursive: true, force: true });
+      }
+    }
+    await run(runner, ['--version']);
+    return youtubedl.create(runner);
+  } catch (e) {
+    console.error(new Date().toISOString(), 'yt-dlp: распакованная копия не вышла, качаю архивом —', e.message);
+    return youtubedl;
+  }
+}
+const ytdlp = await unpackedYtDlp();
+
 export { config };
 
 const URL_RE = /https?:\/\/[^\s<>"']+/gi;
@@ -68,7 +104,7 @@ export async function download({ url, source }) {
   let description = '';
   const t0 = Date.now();
   try {
-    const out = await youtubedl.exec(url, opts, { timeout: config.downloadTimeoutSec * 1000 });
+    const out = await ytdlp.exec(url, opts, { timeout: config.downloadTimeoutSec * 1000 });
     const firstLine = String(out.stdout || '').split('\n').find((l) => l.trim().startsWith('{'));
     if (firstLine) ({ title = '', description = '' } = JSON.parse(firstLine));
   } catch (err) {

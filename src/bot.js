@@ -372,13 +372,16 @@ bot.on('message:text', async (ctx) => {
   if (busy.has(uid)) return ctx.reply('Kuting, oldingi video hali yuklanyapti.', replyTo);
   busy.add(uid);
 
-  const status = await ctx.reply('⏳ Yuklanyapti…', replyTo);
-  await ctx.replyWithChatAction('upload_video').catch(() => {});
-
-  let result;
+  // качать начинаем сразу, а «⏳» и «загружает видео» шлём параллельно — не ждём Telegram перед yt-dlp
   const started = Date.now();
+  const job = download(link);
+  job.catch(() => {}); // ошибку разберёт await ниже; без этого — «необработанный отказ», пока шлём «⏳»
+  let status = null;
+  let result;
   try {
-    result = await download(link);
+    status = await ctx.reply('⏳ Yuklanyapti…', replyTo);
+    ctx.replyWithChatAction('upload_video').catch(() => {});
+    result = await job;
     const downloaded = Date.now();
     let sent = 0;
     for (const f of result.files) {
@@ -403,9 +406,13 @@ bot.on('message:text', async (ctx) => {
   } catch (err) {
     const msg = err instanceof GrammyError ? `Telegram rad etdi: ${err.description}` : err.message;
     console.error(new Date().toISOString(), link.url, msg);
-    await ctx.api.editMessageText(ctx.chat.id, status.message_id, '❌ ' + msg).catch(() => ctx.reply('❌ ' + msg, replyTo));
+    const say = () => ctx.reply('❌ ' + msg, replyTo).catch(() => {});
+    if (status) await ctx.api.editMessageText(ctx.chat.id, status.message_id, '❌ ' + msg).catch(say);
+    else await say();
   } finally {
     busy.delete(uid);
+    // «⏳» не ушло, а загрузка шла — дождаться её, чтобы убрать временную папку
+    if (!result) result = await job.catch(() => null);
     if (result) await cleanup(result.dir);
   }
 });
