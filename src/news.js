@@ -298,13 +298,16 @@ export function matchPost(item, posts) {
   const exact = near.find((p) => p.links.some((l) => urlKey(l) === key));
   if (exact) return exact;
   const title = words(item.title);
-  if (title.size < 3) return null;
+  if (title.size < 4) return null;
   let best = null;
-  let bestScore = 0.6; // не меньше 60% слов заголовка
+  // не меньше 75% слов заголовка и не меньше 4 слов: на 60% у uza.uz совпал пост про другую новость
+  // той же темы («жаҳон чемпионлиги учун»)
+  let bestScore = 0.75;
   for (const p of near) {
     const text = words(p.text);
     let hit = 0;
     for (const w of title) if (text.has(w)) hit++;
+    if (hit < 4) continue;
     const score = hit / title.size - Math.abs(p.date - item.date) / 864e6; // при равенстве — ближе по времени
     if (score > bestScore) [best, bestScore] = [p, score];
   }
