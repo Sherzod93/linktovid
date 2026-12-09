@@ -66,6 +66,7 @@ export async function download({ url, source }) {
 
   let title = '';
   let description = '';
+  const t0 = Date.now();
   try {
     const out = await youtubedl.exec(url, opts, { timeout: config.downloadTimeoutSec * 1000 });
     const firstLine = String(out.stdout || '').split('\n').find((l) => l.trim().startsWith('{'));
@@ -88,9 +89,12 @@ export async function download({ url, source }) {
     await cleanup(dir);
     throw new Error(`Fayl yuklanmadi: video ${config.maxFileMb} MB dan katta yoki mavjud emas boʻlishi mumkin.`);
   }
+  const t1 = Date.now();
   const phones = source === 'instagram' && config.phoneSubtitle ? findPhones(description ?? '') : [];
   if (phones.length) await addPhones(files, phones);
-  return { dir, title, phones, files };
+  // секунды по шагам — в лог бота, чтобы было видно, где медленно
+  const timing = { download: (t1 - t0) / 1000, phones: (Date.now() - t1) / 1000 };
+  return { dir, title, phones, files, timing };
 }
 
 /** Накладывает номер на каждое видео; не вышло — остаётся видео как было. */

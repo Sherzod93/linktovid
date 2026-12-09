@@ -74,7 +74,9 @@ export async function burnPhones(videoPath, phones, { timeoutSec = 300 } = {}) {
     '-hide_banner', '-loglevel', 'error', '-y',
     '-i', videoPath,
     '-vf', `ass=${assName}`,
-    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
+    // superfast + crf 26: замер на сервере (ролик 78 с, 720×1280) — veryfast/23 19 с, superfast/26
+    // 10–15 с при размере не больше оригинала; ultrafast быстрее, но файл в 1,5–3 раза больше
+    '-c:v', 'libx264', '-preset', 'superfast', '-crf', '26', '-pix_fmt', 'yuv420p',
     '-c:a', 'copy', '-movflags', '+faststart',
     outPath,
   ];

@@ -376,8 +376,10 @@ bot.on('message:text', async (ctx) => {
   await ctx.replyWithChatAction('upload_video').catch(() => {});
 
   let result;
+  const started = Date.now();
   try {
     result = await download(link);
+    const downloaded = Date.now();
     let sent = 0;
     for (const f of result.files) {
       if (f.sizeMb > config.maxFileMb) continue;
@@ -391,6 +393,12 @@ bot.on('message:text', async (ctx) => {
       sent++;
     }
     if (!sent) throw new Error(`Fayl ${config.maxFileMb} MB dan katta — Telegram uni yuborishga ruxsat bermaydi.`);
+    const t = result.timing ?? {};
+    const mb = result.files.reduce((s, f) => s + f.sizeMb, 0);
+    console.log(
+      `${new Date().toISOString()} ${link.source} готово за ${((Date.now() - started) / 1000).toFixed(1)} с: скачать ${t.download?.toFixed(1)} с, ` +
+        `номер ${t.phones?.toFixed(1)} с, отправить ${((Date.now() - downloaded) / 1000).toFixed(1)} с, ${mb.toFixed(1)} МБ`,
+    );
     await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
   } catch (err) {
     const msg = err instanceof GrammyError ? `Telegram rad etdi: ${err.description}` : err.message;
