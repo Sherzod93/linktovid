@@ -90,8 +90,8 @@ Gemini. `/ai` ответом на чужое сообщение — вопрос
 
 ## Утренние новости — `news`
 
-Раз в день в 9:00 по Ташкенту бот шлёт в группу **одно сообщение**: коллаж из маленьких
-картинок с номерами и под ним пронумерованные заголовки по-узбекски со ссылками на источник, по
+Раз в день в 11:00 по Ташкенту бот шлёт в группы **одно сообщение**: справка (праздники, погода,
+курсы, намаз) и пронумерованные заголовки по-узбекски со ссылками на источник, по
 темам — 🚗 водители (правила, штрафы, новые законы об их обязанностях и ответственности),
 ⭐ знаменитости Узбекистана, ⚽ футбол топ-клубов Европы (английские, особенно Manchester City; Real,
 Barcelona, PSG и т. п.; Лига чемпионов, АПЛ) — без узбекского и местного футбола, 🥊 шахматы, бокс,
@@ -104,7 +104,7 @@ MMA и UFC (мир и узбекские спортсмены), 💡 цены н
 (в лентах по 15–30 последних, иначе вечерние к утру вытеснялись бы). Утром Gemini (ключ и модели —
 из `/ai`) выбирает из новостей за `windowHours` подходящие и пишет заголовки по-узбекски;
 картинки — из ленты или `og:image` статьи, коллаж собирает ffmpeg. Дважды за день не шлёт — дата
-в `data/news.json`; не собрался выпуск (Gemini перегружен) — день не отмечен, повторит запуск в 9:30.
+в `data/news.json`; не собрался выпуск (Gemini перегружен) — день не отмечен, повторит запуск в 11:30.
 
 - `npm run news -- --chat <ID> --force` — проверить в одном чате (день не отмечается).
 - `/news` (только владелец) — собрать выпуск сейчас и прислать в этот чат.
@@ -123,12 +123,12 @@ MMA и UFC (мир и узбекские спортсмены), 💡 цены н
 | `maxItems`, `maxPerTopic`, `maxPerSource` | Сколько новостей всего, на тему и с одного сайта. `maxPerTopic` — число на все темы или `{ "default": 3, "football": 6 }` — своё число теме (одно `name` у нескольких лент — один сайт). Подпись к фото у ботов — до 1024 знаков: не влезло — лишние новости отбрасываются. |
 | `feeds` | Ленты RSS: `{ "name", "url" }`, на любом языке — заголовки Gemini пишет по-узбекски. Узбекские: kun.uz, daryo.uz, spot.uz, sports.uz, uza.uz; футбол: BBC, Sky Sports, Guardian, Manchester Evening News (лента Man City), championat.com; бокс и MMA: championat.com, BBC, mmanews.com, mmaweekly.com, sherdog.com. На 09.12.2026 не отдавали RSS: gazeta.uz, xabar.uz, qalampir.uz, championat.asia, ESPN, goal.com, mmafighting.com, mmajunkie, ufc.com, bjpenn.com, sports.ru. |
 
-Cron (время сервера — Берлин, см. пожелание выше): `--hour 9` пропускает запуск, если в Ташкенте не
-9-й час, — зимой срабатывают 05:00 и 05:30, летом 06:00 и 06:30. `crontab -e` пользователем сайта:
+Cron (время сервера — Берлин, см. пожелание выше): `--hour 11` пропускает запуск, если в Ташкенте не
+11-й час, — зимой срабатывают 07:00 и 07:30, летом 08:00 и 08:30. `crontab -e` пользователем сайта:
 
 ```
 50 * * * * cd /home/islomphone-video/htdocs/video.islomphone.uz && /home/islomphone-video/.nvm/versions/node/v24.23.0/bin/node src/send-news.js --collect >> data/news.log 2>&1
-0,30 5,6 * * * cd /home/islomphone-video/htdocs/video.islomphone.uz && /home/islomphone-video/.nvm/versions/node/v24.23.0/bin/node src/send-news.js --hour 9 >> data/news.log 2>&1
+0,30 7,8 * * * cd /home/islomphone-video/htdocs/video.islomphone.uz && /home/islomphone-video/.nvm/versions/node/v24.23.0/bin/node src/send-news.js --hour 11 >> data/news.log 2>&1
 ```
 
 ## Cookies YouTube и Instagram
