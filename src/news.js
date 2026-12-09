@@ -245,21 +245,13 @@ async function downloadImage(url, file, { fetchFn = fetch } = {}) {
   await fs.writeFile(file, buf);
 }
 
-// шрифт для номеров на плитках; не нашли — коллаж без номеров
-const FONTS = [
-  '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
-  '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf',
-  'C:/Windows/Fonts/arialbd.ttf',
-  '/System/Library/Fonts/Supplemental/Arial Bold.ttf',
-];
-async function findFont() {
-  for (const f of FONTS) if (await fs.access(f).then(() => true, () => false)) return f;
-  return null;
-}
+// Номера на плитках рисует фильтр ass (libass), как номера телефонов в phone.js: drawtext нет
+// в статической сборке ffmpeg под Linux. Шрифт — по имени семейства, libass ищет его сам.
+const FONT = process.platform === 'win32' ? 'Arial' : 'DejaVu Sans';
 
-function run(cmd, args, timeoutMs) {
+function run(cmd, args, timeoutMs, cwd) {
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    const p = spawn(cmd, args, { cwd, stdio: ['ignore', 'ignore', 'pipe'] });
     let err = '';
     p.stderr.on('data', (d) => (err += d));
     const t = setTimeout(() => p.kill('SIGKILL'), timeoutMs);
@@ -275,29 +267,53 @@ export function gridColumns(n) {
   return n <= 3 ? n : n === 4 ? 2 : 3;
 }
 
+/** Субтитры ASS с номерами в левом верхнем углу каждой плитки. */
+export function numbersAss(tiles, { cols, tileW, tileH }) {
+  const rows = Math.ceil(tiles.length / cols);
+  return [
+    '[Script Info]',
+    'ScriptType: v4.00+',
+    `PlayResX: ${cols * tileW}`,
+    `PlayResY: ${rows * tileH}`,
+    'ScaledBorderAndShadow: yes',
+    '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    // BorderStyle 3 — плашка цвета OutlineColour; &H55 — ~65% непрозрачности; Alignment 7 — левый верх
+    `Style: Num,${FONT},34,&H00FFFFFF,&H00FFFFFF,&H55000000,&H55000000,-1,0,0,0,100,100,0,0,3,8,0,7,0,0,0,1`,
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    ...tiles.map((t, k) => `Dialogue: 0,0:00:00.00,0:00:10.00,Num,,0,0,0,,{\\pos(${(k % cols) * tileW + 18},${Math.floor(k / cols) * tileH + 14})}${t.number}`),
+    '',
+  ].join('\n');
+}
+
 /**
  * Коллаж: картинки новостей плитками 320×200 с номером новости в углу. tiles — [{ file, number }].
- * Возвращает путь к JPEG.
+ * ffmpeg запускается в папке коллажа и получает имя файла субтитров без пути — так не нужно
+ * экранировать «C:» и «\» в описании фильтра. Возвращает путь к JPEG.
  */
 export async function makeCollage(tiles, outFile, { tileW = 320, tileH = 200 } = {}) {
-  const font = await findFont();
   const cols = gridColumns(tiles.length);
+  const dir = path.dirname(outFile);
+  const assName = `numbers-${path.parse(outFile).name}.ass`;
+  await fs.writeFile(path.join(dir, assName), numbersAss(tiles, { cols, tileW, tileH }), 'utf8');
   const args = ['-hide_banner', '-loglevel', 'error', '-y'];
   for (const t of tiles) args.push('-i', t.file);
-  const parts = tiles.map((t, k) => {
-    const label = font
-      ? `,drawtext=fontfile='${font.replace(/\\/g, '/').replace(/:/g, '\\:')}':text='${t.number}':fontsize=34:fontcolor=white:box=1:boxcolor=black@0.65:boxborderw=8:x=10:y=10`
-      : '';
-    return `[${k}:v]scale=${tileW}:${tileH}:force_original_aspect_ratio=increase,crop=${tileW}:${tileH},setsar=1,format=yuv420p${label}[v${k}]`;
-  });
-  let filter;
-  if (tiles.length === 1) filter = `${parts[0]}`.replace(/\[v0\]$/, '');
-  else {
-    const layout = tiles.map((_, k) => `${(k % cols) * tileW}_${Math.floor(k / cols) * tileH}`).join('|');
-    filter = `${parts.join(';')};${tiles.map((_, k) => `[v${k}]`).join('')}xstack=inputs=${tiles.length}:layout=${layout}:fill=white`;
+  const parts = tiles.map(
+    (t, k) => `[${k}:v]scale=${tileW}:${tileH}:force_original_aspect_ratio=increase,crop=${tileW}:${tileH},setsar=1,format=yuv420p[v${k}]`,
+  );
+  const stack =
+    tiles.length === 1
+      ? '[v0]null'
+      : `${tiles.map((_, k) => `[v${k}]`).join('')}xstack=inputs=${tiles.length}:layout=${tiles.map((_, k) => `${(k % cols) * tileW}_${Math.floor(k / cols) * tileH}`).join('|')}:fill=white`;
+  args.push('-filter_complex', `${parts.join(';')};${stack},ass=${assName}`, '-frames:v', '1', '-q:v', '3', outFile);
+  try {
+    await run(ffmpegPath, args, 60000, dir);
+  } finally {
+    await fs.rm(path.join(dir, assName), { force: true });
   }
-  args.push('-filter_complex', filter, '-frames:v', '1', '-q:v', '3', outFile);
-  await run(ffmpegPath, args, 60000);
   return outFile;
 }
 

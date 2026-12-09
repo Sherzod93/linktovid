@@ -1,7 +1,7 @@
 // Утренние новости: RSS, хранилище, отбор, подпись, расписание — без сети.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRss, NewsStore, parsePicked, buildCaption, skipReason, gridColumns, uzDate, newsPrompt, fetchFeeds } from '../src/news.js';
+import { parseRss, NewsStore, parsePicked, buildCaption, skipReason, gridColumns, numbersAss, uzDate, newsPrompt, fetchFeeds } from '../src/news.js';
 
 const RSS = `<?xml version="1.0"?><rss><channel><title>Sayt</title>
 <item><title><![CDATA[Benzin narxi &laquo;oshdi&raquo;]]></title><link>https://example.uz/1</link>
@@ -100,4 +100,10 @@ test('расписание: только в заданный час по Таш�
 
 test('коллаж: колонок 1–3, четыре картинки — квадратом', () => {
   assert.deepEqual([1, 2, 3, 4, 5, 6, 8].map(gridColumns), [1, 2, 3, 2, 3, 3, 3]);
+});
+
+test('номера на коллаже: по плитке в левом верхнем углу, размер кадра — как у коллажа', () => {
+  const ass = numbersAss([{ number: 1 }, { number: 2 }, { number: 5 }, { number: 7 }], { cols: 3, tileW: 320, tileH: 200 });
+  assert.match(ass, /PlayResX: 960\nPlayResY: 400/);
+  assert.deepEqual([...ass.matchAll(/\\pos\((\d+),(\d+)\)\}(\d+)/g)].map((m) => m.slice(1).map(Number)), [[18, 14, 1], [338, 14, 2], [658, 14, 5], [18, 214, 7]]);
 });
