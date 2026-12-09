@@ -35,6 +35,7 @@
     "maxPerTopic": 3,
     "maxPerSource": 2,
     "weather": { "name": "Toshkent", "lat": 41.31, "lon": 69.28 },
+    "photo": false,
     "dates": true,
     "rates": ["USD", "EUR", "RUB", "KZT"],
     "prayer": { "name": "Toshkent", "lat": 41.31, "lon": 69.28, "method": "99", "methodSettings": "15,null,15" },

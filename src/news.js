@@ -16,6 +16,7 @@ import { formatDates } from './holidays.js';
 const UA = 'linktovid-telegram-bot/1.0';
 const TZ_MS = 5 * 3600 * 1000; // Ташкент, UTC+5, без летнего времени
 const CAPTION_MAX = 1024; // подпись к фото у ботов — 1024 знака после разбора разметки
+const TEXT_MAX = 4096; // обычное сообщение
 
 export const TOPICS = [
   { key: 'drivers', icon: '🚗', title: 'Haydovchilar uchun' },
@@ -596,7 +597,7 @@ export function balanced(items, { perSource = 60, total = 600 } = {}) {
  * Собирает утренний выпуск: свежие новости за windowHours → Gemini → подпись и коллаж.
  * ask(prompt) — вызов модели, возвращает текст JSON. Возвращает { html, items, collage|null, dir } или null.
  */
-export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, maxPerTopic = 3, maxPerSource = 2, telegram = {}, weather = null, rates = null, prayer = null, dates = false, now = Date.now(), fetchFn = fetch, log = console.error } = {}) {
+export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, maxPerTopic = 3, maxPerSource = 2, telegram = {}, weather = null, rates = null, prayer = null, dates = false, photo = true, now = Date.now(), fetchFn = fetch, log = console.error } = {}) {
   const fresh = balanced(store.since(now - windowHours * 3600e3));
   if (!fresh.length) return null;
   const picked = parsePicked(await ask(newsPrompt(fresh, { maxItems, maxPerTopic, maxPerSource })), fresh, { maxItems, maxPerTopic, maxPerSource });
@@ -620,7 +621,10 @@ export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, 
         .then((t) => formatPrayer(t, prayer.name))
         .catch((e) => (log(new Date().toISOString(), `новости: намаз — ${e.message}`), null))
     : null;
-  const { html, items } = buildCaption(picked, { now, weather: weatherLine, rates: ratesLine, prayer: prayerBlock, dates: dates ? formatDates(now, { esc }) : null });
+  // без фото — обычное сообщение: 4096 знаков вместо 1024 у подписи, влезают все новости
+  const limit = photo ? CAPTION_MAX : TEXT_MAX;
+  const { html, items } = buildCaption(picked, { now, limit, weather: weatherLine, rates: ratesLine, prayer: prayerBlock, dates: dates ? formatDates(now, { esc }) : null });
+  if (!photo) return { html, items, collage: null, dir: null };
 
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'news-'));
   const tiles = [];
@@ -699,7 +703,7 @@ export async function collectNews(store, feeds, { fetchFn = fetch, log = console
  */
 export async function publishNews(store, { api, cfg, chatIds, ask, log = console.error }) {
   await collectNews(store, cfg.feeds, { log });
-  const digest = await buildDigest(store, { ask, windowHours: cfg.windowHours, maxItems: cfg.maxItems, maxPerTopic: cfg.maxPerTopic, maxPerSource: cfg.maxPerSource, telegram: cfg.telegram, weather: cfg.weather, rates: cfg.rates, prayer: cfg.prayer, dates: cfg.dates, log });
+  const digest = await buildDigest(store, { ask, windowHours: cfg.windowHours, maxItems: cfg.maxItems, maxPerTopic: cfg.maxPerTopic, maxPerSource: cfg.maxPerSource, telegram: cfg.telegram, weather: cfg.weather, rates: cfg.rates, prayer: cfg.prayer, dates: cfg.dates, photo: cfg.photo ?? true, log });
   const sent = [];
   const failed = [];
   if (!digest) return { digest, sent, failed };
@@ -714,7 +718,7 @@ export async function publishNews(store, { api, cfg, chatIds, ask, log = console
       }
     }
   } finally {
-    await fs.rm(digest.dir, { recursive: true, force: true });
+    if (digest.dir) await fs.rm(digest.dir, { recursive: true, force: true });
   }
   return { digest, sent, failed };
 }

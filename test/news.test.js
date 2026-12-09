@@ -148,6 +148,22 @@ test('выпуск: годных новостей в ответе нет — о�
   assert.equal(await buildDigest(new NewsStore(), { ask: async () => assert.fail('без новостей модель не спрашиваем') }), null);
 });
 
+test('выпуск без фото: текст до 4096 знаков — влезают все новости, картинки не качаются', async () => {
+  const store = new NewsStore();
+  const now = Date.now();
+  const long = 'Juda uzun sarlavha '.repeat(9).trim(); // ~170 знаков
+  store.add(Array.from({ length: 8 }, (_, k) => ({ source: `s${k}`, title: `t${k}`, link: `https://x${k}.uz/1`, date: now - 3600e3, image: 'https://x.uz/i.jpg', text: '' })));
+  const answer = JSON.stringify({ items: Array.from({ length: 8 }, (_, k) => ({ id: k, topic: ['football', 'sport'][k % 2], headline: long })) });
+  const fetchFn = async () => assert.fail('без фото ничего не качаем');
+  const opts = { ask: async () => answer, maxItems: 8, maxPerTopic: 4, maxPerSource: 2, now, fetchFn, log: () => {} };
+  const text = await buildDigest(store, { ...opts, photo: false });
+  assert.equal(text.items.length, 8);
+  assert.equal(text.collage, null);
+  assert.equal(text.dir, null);
+  // с фото те же 8 новостей в подпись 1024 знака не влезают
+  assert.ok(buildCaption(text.items, { now }).items.length < 8);
+});
+
 const CHANNEL = `<div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message" data-post="Daryo/140045">
 <a class="tgme_widget_message_photo_wrap" href="https://t.me/Daryo/140045"></a>
 <div class="tgme_widget_message_text js-message_text" dir="auto"><b>Toshkentda Teslani katta tezlikda boshqargan shaxs 1 yilga pravadan mahrum etildi</b><br/><br/>Batafsil: <a href="https://daryo.uz/p/728110/">daryo.uz</a></div>
