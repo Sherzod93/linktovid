@@ -28,6 +28,8 @@
   },
   "news": {
     "chatIds": null,
+    "models": ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"],
+    "timeoutSec": 90,
     "windowHours": 24,
     "maxItems": 10,
     "maxPerTopic": 3,
