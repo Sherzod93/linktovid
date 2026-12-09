@@ -746,7 +746,18 @@ export function newsAsk(config, apiKey, { log = console.error } = {}) {
       for (let attempt = 1; attempt <= 2; attempt++) {
         let retry = false;
         try {
-          const { text } = await askAi(prompt, { apiKey, models: [m], maxOutputTokens: 4096, timeoutSec: config.news.timeoutSec ?? 90, system: NEWS_SYSTEM, json: NEWS_SCHEMA });
+          // рассуждения тратят тот же лимит, что и ответ: при 4096 у gemini-3.5-flash на JSON
+          // оставалась сотня токенов и он обрывался на ~400 знаке. Рассуждения — низкие (отбор
+          // их не требует, и так вдвое быстрее), лимит — с запасом
+          const { text } = await askAi(prompt, {
+            apiKey,
+            models: [m],
+            maxOutputTokens: 16384,
+            thinking: config.news.thinkingLevel ?? 'low',
+            timeoutSec: config.news.timeoutSec ?? 90,
+            system: NEWS_SYSTEM,
+            json: NEWS_SCHEMA,
+          });
           let n;
           try {
             n = JSON.parse(text)?.items?.length ?? 0;

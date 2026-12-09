@@ -143,3 +143,30 @@ test('длинный ответ делится по строкам, ничего
   assert.deepEqual(words(parts.join('\n')), words(text));
   assert.deepEqual(splitMessage('qisqa'), ['qisqa']);
 });
+
+test('рассуждения: уровень уходит в thinkingConfig; модель его не знает — тот же вопрос без него', async () => {
+  const sent = [];
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    sent.push(body.generationConfig.thinkingConfig);
+    if (body.generationConfig.thinkingConfig) return { ok: false, status: 400, json: async () => ({ error: { message: 'Thinking level is not supported for this model.' } }) };
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: '{"items":[]}' }] } }] }) };
+  };
+  const { text } = await askAi('?', { apiKey: 'k', models: ['m'], thinking: 'low', json: { type: 'object' } });
+  assert.equal(text, '{"items":[]}');
+  assert.deepEqual(sent, [{ thinkingLevel: 'low' }, undefined]);
+});
+
+test('JSON упёрся в maxOutputTokens — ошибка и следующая модель; текст чата отдаётся оборванным', async () => {
+  const asked = [];
+  const cut = { candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '{"items":[{"id":0,' }] } }], usageMetadata: { thoughtsTokenCount: 3950, candidatesTokenCount: 120 } };
+  globalThis.fetch = async (url) => {
+    const m = url.match(/models\/([^:]+):/)[1];
+    asked.push(m);
+    return { ok: true, status: 200, json: async () => (m === 'a' ? cut : { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"items":[]}' }] } }] }) };
+  };
+  const { text, model } = await askAi('?', { apiKey: 'k', models: ['a', 'b'], json: { type: 'object' } });
+  assert.deepEqual([asked, model, text], [['a', 'b'], 'b', '{"items":[]}']);
+  await assert.rejects(askAi('?', { apiKey: 'k', models: ['a'], json: { type: 'object' } }), /uzilib qoldi \(MAX_TOKENS: fikrlash 3950, javob 120/);
+  assert.equal((await askAi('?', { apiKey: 'k', models: ['a'] })).text, '{"items":[{"id":0,');
+});

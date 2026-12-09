@@ -121,28 +121,47 @@ const withChatLog = (chatLog) =>
     : SYSTEM;
 
 // system — своя системная подсказка вместо подсказки чата; json — схема ответа (responseSchema),
-// тогда модель отвечает JSON-текстом, который разбирает вызывающий
-async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeoutSec = 60, context = [], chatLog = '', tools = [], system, json }) {
+// тогда модель отвечает JSON-текстом, который разбирает вызывающий; thinking — уровень рассуждений
+// (thinkingLevel: 'low' …): рассуждения тратят тот же maxOutputTokens, что и ответ
+async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeoutSec = 60, context = [], chatLog = '', tools = [], system, json, thinking }) {
   const contents = [...context, { role: 'user', text: question }].map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
-  let res;
-  try {
-    res = await fetch(`${API}/${encodeURIComponent(model)}:generateContent`, {
+  const request = (withThinking) =>
+    fetch(`${API}/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system ?? withChatLog(chatLog) }] },
         contents,
-        generationConfig: { maxOutputTokens, ...(json ? { responseMimeType: 'application/json', responseSchema: json } : {}) },
+        generationConfig: {
+          maxOutputTokens,
+          ...(json ? { responseMimeType: 'application/json', responseSchema: json } : {}),
+          ...(withThinking ? { thinkingConfig: { thinkingLevel: thinking } } : {}),
+        },
         ...(tools.length ? { tools: [{ functionDeclarations: tools }] } : {}),
       }),
       signal: AbortSignal.timeout(timeoutSec * 1000),
     });
+  let res;
+  let body;
+  try {
+    res = await request(Boolean(thinking));
+    body = await res.json().catch(() => null);
+    // модель не знает уровней рассуждений — тот же вопрос без них
+    if (thinking && res.status === 400 && /thinking/i.test(body?.error?.message ?? '')) {
+      res = await request(false);
+      body = await res.json().catch(() => null);
+    }
   } catch (e) {
     if (e.name === 'TimeoutError') throw new AiError('Javob juda uzoq kutildi, keyinroq urinib koʻring.', true);
     throw new AiError(`Tarmoq xatosi: ${e.message}`, true);
   }
-  const body = await res.json().catch(() => null);
   if (!res.ok) throw new AiError(httpError(res.status, body), res.status === 429 || res.status >= 500);
+  // JSON упёрся в maxOutputTokens (часто — рассуждениями): оборван, не разберётся. Текст чата
+  // оборванным всё же полезен — его отдаём как есть
+  if (json && body?.candidates?.[0]?.finishReason === 'MAX_TOKENS') {
+    const u = body.usageMetadata ?? {};
+    throw new AiError(`Javob uzilib qoldi (MAX_TOKENS: fikrlash ${u.thoughtsTokenCount ?? 0}, javob ${u.candidatesTokenCount ?? 0} token).`, true);
+  }
   const text = parseAiReply(body);
   const calls = parseAiCalls(body);
   // пусто (фильтр, «нечего сказать») — тоже повод спросить следующую модель
