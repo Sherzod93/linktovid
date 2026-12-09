@@ -225,12 +225,14 @@ export function uzDate(now = Date.now()) {
  * Подпись: заголовок дня, темы с пронумерованными новостями-ссылками. Не влезает в 1024 знака —
  * отбрасываются последние новости самой большой темы. Возвращает { html, items } (items — вошедшие).
  */
-export function buildCaption(picked, { now = Date.now(), limit = CAPTION_MAX, weather = null, rates = null } = {}) {
+export function buildCaption(picked, { now = Date.now(), limit = CAPTION_MAX, weather = null, rates = null, prayer = null } = {}) {
   let items = [...picked];
   for (;;) {
     const lines = [`📰 <b>${uzDate(now)} yangiliklari</b>`];
     if (weather) lines.push(esc(weather));
-    if (rates) lines.push(esc(rates));
+    // курсы и намаз — готовый HTML блоками (formatRates, formatPrayer)
+    if (rates) lines.push('', rates);
+    if (prayer) lines.push('', prayer);
     let n = 0;
     for (const t of TOPICS) {
       const list = items.filter((i) => i.topic === t.key);
@@ -296,7 +298,14 @@ export function formatWeather(w) {
 // --- Курсы валют ------------------------------------------------------------------------
 // Официальный курс ЦБ Узбекистана (cbu.uz, без ключа), строкой под погодой.
 
-const CURRENCY = { USD: '$', EUR: '€', RUB: '₽', KZT: '₸', CNY: '¥', GBP: '£' };
+const CURRENCY = {
+  USD: ['🇺🇸', 'AQSH dollari'],
+  EUR: ['🇪🇺', 'Yevro'],
+  RUB: ['🇷🇺', 'Rossiya rubli'],
+  KZT: ['🇰🇿', 'Qozogʻiston tengesi'],
+  CNY: ['🇨🇳', 'Xitoy yuani'],
+  GBP: ['🇬🇧', 'Angliya funti'],
+};
 
 /** Курсы ЦБ: [{ Ccy, Rate, Diff, Nominal, Date }]. */
 export async function fetchRates({ fetchFn = fetch } = {}) {
@@ -312,20 +321,56 @@ const sum = (n) => {
   return `${int.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}${frac === '00' ? '' : ',' + frac}`;
 };
 
-/** «💱 MB kursi: $ 12 101,96 ▲17,49 · € 13 153,62 ▲93,93 · ₽ 145,69 ▲0,14 · ₸ 26,33 ▼0,03» — за 1 единицу. */
+/**
+ * Блок курсов, по строке на валюту, за 1 единицу и изменение за день:
+ * 💱 <b>Valyuta kurslari</b> (Markaziy bank)
+ * 🇺🇸 1 AQSH dollari = <b>12 101,96</b> soʻm 🔺17,49
+ */
 export function formatRates(list, codes) {
-  const parts = [];
+  const lines = [];
   for (const code of codes) {
     const r = list.find((x) => x.Ccy === code);
     const nominal = Number(r?.Nominal) || 1;
     const rate = Number(r?.Rate) / nominal;
     if (!Number.isFinite(rate)) continue;
     const diff = Number(r.Diff) / nominal;
-    const arrow = diff > 0 ? ` ▲${sum(diff)}` : diff < 0 ? ` ▼${sum(diff)}` : '';
-    parts.push(`${CURRENCY[code] ?? code} ${sum(rate)}${arrow}`);
+    const change = diff > 0 ? ` 🔺${sum(diff)}` : diff < 0 ? ` 🔻${sum(diff)}` : '';
+    const [flag, name] = CURRENCY[code] ?? ['💵', code];
+    lines.push(`${flag} 1 ${esc(name)} = <b>${sum(rate)}</b> soʻm${change}`);
   }
-  if (!parts.length) throw new Error(`нет курсов ${codes.join(', ')}`);
-  return `💱 MB kursi: ${parts.join(' · ')}`;
+  if (!lines.length) throw new Error(`нет курсов ${codes.join(', ')}`);
+  return ['💱 <b>Valyuta kurslari</b> (Markaziy bank)', ...lines].join('\n');
+}
+
+// --- Время намаза ---------------------------------------------------------------------
+// Aladhan считает по координатам: углы 15°/15° (как в узбекских календарях), аср — ханафитский
+// (school=1). Расходится с календарём Управления мусульман на минуту-две.
+
+/** Время намаза на сегодня по Ташкенту: { Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha }. */
+export async function fetchPrayer({ lat, lon, method = '99', methodSettings = '15,null,15' }, { now = Date.now(), fetchFn = fetch } = {}) {
+  const d = new Date(now + TZ_MS);
+  const day = `${String(d.getUTCDate()).padStart(2, '0')}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${d.getUTCFullYear()}`;
+  const q = new URLSearchParams({ latitude: lat, longitude: lon, method, school: '1', timezonestring: 'Asia/Tashkent' });
+  if (String(method) === '99') q.set('methodSettings', methodSettings);
+  const res = await fetchFn(`https://api.aladhan.com/v1/timings/${day}?${q}`, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const t = (await res.json())?.data?.timings;
+  for (const k of ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']) if (!/^\d{2}:\d{2}/.test(t?.[k] ?? '')) throw new Error(`нет времени ${k}`);
+  return t;
+}
+
+/**
+ * 🕌 <b>Namoz vaqtlari</b> (Toshkent)
+ * Bomdod <b>06:14</b> · Quyosh <b>07:37</b> · Peshin <b>12:15</b>
+ * Asr <b>15:13</b> · Shom <b>16:53</b> · Xufton <b>18:16</b>
+ */
+export function formatPrayer(t, name = 'Toshkent') {
+  const at = (label, k) => `${label} <b>${t[k].slice(0, 5)}</b>`;
+  return [
+    `🕌 <b>Namoz vaqtlari</b> (${esc(name)})`,
+    [at('Bomdod', 'Fajr'), at('Quyosh', 'Sunrise'), at('Peshin', 'Dhuhr')].join(' · '),
+    [at('Asr', 'Asr'), at('Shom', 'Maghrib'), at('Xufton', 'Isha')].join(' · '),
+  ].join('\n');
 }
 
 // --- Посты в Telegram-каналах изданий ---------------------------------------------------
@@ -542,7 +587,7 @@ export function balanced(items, { perSource = 60, total = 600 } = {}) {
  * Собирает утренний выпуск: свежие новости за windowHours → Gemini → подпись и коллаж.
  * ask(prompt) — вызов модели, возвращает текст JSON. Возвращает { html, items, collage|null, dir } или null.
  */
-export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, maxPerTopic = 3, maxPerSource = 2, telegram = {}, weather = null, rates = null, now = Date.now(), fetchFn = fetch, log = console.error } = {}) {
+export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, maxPerTopic = 3, maxPerSource = 2, telegram = {}, weather = null, rates = null, prayer = null, now = Date.now(), fetchFn = fetch, log = console.error } = {}) {
   const fresh = balanced(store.since(now - windowHours * 3600e3));
   if (!fresh.length) return null;
   const picked = parsePicked(await ask(newsPrompt(fresh, { maxItems, maxPerTopic, maxPerSource })), fresh, { maxItems, maxPerTopic, maxPerSource });
@@ -561,7 +606,12 @@ export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, 
         .then((list) => formatRates(list, rates))
         .catch((e) => (log(new Date().toISOString(), `новости: курсы — ${e.message}`), null))
     : null;
-  const { html, items } = buildCaption(picked, { now, weather: weatherLine, rates: ratesLine });
+  const prayerBlock = prayer
+    ? await fetchPrayer(prayer, { now, fetchFn })
+        .then((t) => formatPrayer(t, prayer.name))
+        .catch((e) => (log(new Date().toISOString(), `новости: намаз — ${e.message}`), null))
+    : null;
+  const { html, items } = buildCaption(picked, { now, weather: weatherLine, rates: ratesLine, prayer: prayerBlock });
 
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'news-'));
   const tiles = [];
@@ -640,7 +690,7 @@ export async function collectNews(store, feeds, { fetchFn = fetch, log = console
  */
 export async function publishNews(store, { api, cfg, chatIds, ask, log = console.error }) {
   await collectNews(store, cfg.feeds, { log });
-  const digest = await buildDigest(store, { ask, windowHours: cfg.windowHours, maxItems: cfg.maxItems, maxPerTopic: cfg.maxPerTopic, maxPerSource: cfg.maxPerSource, telegram: cfg.telegram, weather: cfg.weather, rates: cfg.rates, log });
+  const digest = await buildDigest(store, { ask, windowHours: cfg.windowHours, maxItems: cfg.maxItems, maxPerTopic: cfg.maxPerTopic, maxPerSource: cfg.maxPerSource, telegram: cfg.telegram, weather: cfg.weather, rates: cfg.rates, prayer: cfg.prayer, log });
   const sent = [];
   const failed = [];
   if (!digest) return { digest, sent, failed };

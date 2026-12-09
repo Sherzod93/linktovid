@@ -36,6 +36,7 @@
     "maxPerSource": 2,
     "weather": { "name": "Toshkent", "lat": 41.31, "lon": 69.28 },
     "rates": ["USD", "EUR", "RUB", "KZT"],
+    "prayer": { "name": "Toshkent", "lat": 41.31, "lon": 69.28, "method": "99", "methodSettings": "15,null,15" },
     "telegram": { "kun.uz": "kunuz", "daryo.uz": "daryo", "spot.uz": "spotuz", "uza.uz": "uza_uz", "sports.uz": "sports_uz", "championat.com": "championat" },
     "feeds": [
       { "name": "kun.uz", "url": "https://kun.uz/news/rss" },

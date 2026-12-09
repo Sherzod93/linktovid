@@ -1,7 +1,7 @@
 // Утренние новости: RSS, хранилище, отбор, подпись, расписание — без сети.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRss, NewsStore, parsePicked, buildCaption, skipReason, gridColumns, numbersAss, balanced, newsAsk, buildDigest, parseChannelPage, fetchWeather, formatWeather, formatRates, urlKey, words, matchPost, attachTelegram, uzDate, newsPrompt, fetchFeeds } from '../src/news.js';
+import { parseRss, NewsStore, parsePicked, buildCaption, skipReason, gridColumns, numbersAss, balanced, newsAsk, buildDigest, parseChannelPage, fetchWeather, formatWeather, formatRates, fetchPrayer, formatPrayer, urlKey, words, matchPost, attachTelegram, uzDate, newsPrompt, fetchFeeds } from '../src/news.js';
 
 const RSS = `<?xml version="1.0"?><rss><channel><title>Sayt</title>
 <item><title><![CDATA[Benzin narxi &laquo;oshdi&raquo;]]></title><link>https://example.uz/1</link>
@@ -231,9 +231,31 @@ test('курсы: ЦБ → строка $ € ₽ ₸ со стрелками и
     { Ccy: 'RUB', Nominal: '1', Rate: '145.69', Diff: '0' },
     { Ccy: 'KZT', Nominal: '1', Rate: '26.33', Diff: '-0.03' },
   ];
-  assert.equal(formatRates(list, ['USD', 'EUR', 'RUB', 'KZT', 'XXX']), '💱 MB kursi: $ 12 101,96 ▲17,49 · € 13 153,62 ▲93,93 · ₽ 145,69 · ₸ 26,33 ▼0,03');
-  assert.equal(formatRates([{ Ccy: 'KZT', Nominal: '10', Rate: '263.30', Diff: '0' }], ['KZT']), '💱 MB kursi: ₸ 26,33');
+  assert.equal(
+    formatRates(list, ['USD', 'EUR', 'RUB', 'KZT', 'XXX']),
+    [
+      '💱 <b>Valyuta kurslari</b> (Markaziy bank)',
+      '🇺🇸 1 AQSH dollari = <b>12 101,96</b> soʻm 🔺17,49',
+      '🇪🇺 1 Yevro = <b>13 153,62</b> soʻm 🔺93,93',
+      '🇷🇺 1 Rossiya rubli = <b>145,69</b> soʻm',
+      '🇰🇿 1 Qozogʻiston tengesi = <b>26,33</b> soʻm 🔻0,03',
+    ].join('\n'),
+  );
+  assert.match(formatRates([{ Ccy: 'KZT', Nominal: '10', Rate: '263.30', Diff: '0' }], ['KZT']), /tengesi = <b>26,33<\/b> soʻm$/);
   assert.throws(() => formatRates(list, ['XXX']), /нет курсов/);
-  const { html } = buildCaption([{ link: 'https://x.uz/1', topic: 'sport', headline: 'h' }], { weather: 'W', rates: formatRates(list, ['USD']) });
-  assert.match(html, /<\/b>\nW\n💱 MB kursi: \$ 12 101,96/);
+});
+
+test('намаз: Aladhan по дате Ташкента → блок из двух строк; погода, курсы, намаз — под заголовком', async () => {
+  let seen;
+  const timings = { Fajr: '06:14', Sunrise: '07:37', Dhuhr: '12:15', Asr: '15:13', Maghrib: '16:53', Isha: '18:16 (+05)' };
+  const fetchFn = async (url) => ((seen = url), { ok: true, json: async () => ({ data: { timings } }) });
+  // 20:00 UTC 9 декабря — в Ташкенте уже 10-е
+  const t = await fetchPrayer({ lat: 41.31, lon: 69.28 }, { now: Date.parse('2026-12-09T20:00:00Z'), fetchFn });
+  assert.match(seen, /timings\/10-12-2026\?latitude=41.31&longitude=69.28&method=99&school=1&.*methodSettings=15%2Cnull%2C15/);
+  const block = formatPrayer(t);
+  assert.equal(block, '🕌 <b>Namoz vaqtlari</b> (Toshkent)\nBomdod <b>06:14</b> · Quyosh <b>07:37</b> · Peshin <b>12:15</b>\nAsr <b>15:13</b> · Shom <b>16:53</b> · Xufton <b>18:16</b>');
+  await assert.rejects(fetchPrayer({ lat: 1, lon: 1 }, { fetchFn: async () => ({ ok: true, json: async () => ({ data: { timings: {} } }) }) }), /нет времени/);
+  const rates = formatRates([{ Ccy: 'USD', Nominal: '1', Rate: '1', Diff: '0' }], ['USD']);
+  const { html } = buildCaption([{ link: 'https://x.uz/1', topic: 'sport', headline: 'h' }], { weather: 'W', rates, prayer: block });
+  assert.match(html, /<\/b>\nW\n\n💱 <b>Valyuta kurslari<\/b>.*\n.*\n\n🕌 <b>Namoz vaqtlari<\/b>.*\n.*\n.*\n\n🥊/);
 });
