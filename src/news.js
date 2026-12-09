@@ -575,18 +575,29 @@ export function newsAsk(config, apiKey, { log = console.error } = {}) {
   return async (prompt) => {
     let last = 'моделей нет';
     for (const m of models) {
-      try {
-        const { text } = await askAi(prompt, { apiKey, models: [m], maxOutputTokens: 4096, timeoutSec: config.news.timeoutSec ?? 90, system: NEWS_SYSTEM, json: NEWS_SCHEMA });
-        const n = JSON.parse(text)?.items?.length ?? 0;
-        if (n) {
-          console.log(`${new Date().toISOString()} новости: отобрала ${m}, ${n} шт.`);
-          return text;
+      // битый JSON у сильной модели бывает случайно — ещё одна попытка той же, потом следующая
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        let retry = false;
+        try {
+          const { text } = await askAi(prompt, { apiKey, models: [m], maxOutputTokens: 4096, timeoutSec: config.news.timeoutSec ?? 90, system: NEWS_SYSTEM, json: NEWS_SCHEMA });
+          let n;
+          try {
+            n = JSON.parse(text)?.items?.length ?? 0;
+          } catch (e) {
+            retry = true;
+            throw e;
+          }
+          if (n) {
+            console.log(`${new Date().toISOString()} новости: отобрала ${m}, ${n} шт.`);
+            return text;
+          }
+          last = `${m}: пустой список`;
+        } catch (e) {
+          last = `${m}: ${e.message}`;
         }
-        last = `${m}: пустой список`;
-      } catch (e) {
-        last = `${m}: ${e.message}`;
+        log(new Date().toISOString(), `новости: ${last}`);
+        if (!retry) break;
       }
-      log(new Date().toISOString(), `новости: ${last}`);
     }
     throw new Error(`отбор не удался — ${last}`);
   };

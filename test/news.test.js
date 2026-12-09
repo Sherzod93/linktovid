@@ -191,3 +191,23 @@ test('ссылки выпуска: найденный пост — t.me, кан�
   assert.match(html, /href="https:\/\/t\.me\/Daryo\/140045"/);
   assert.match(html, /href="https:\/\/daryo\.uz\/y"/);
 });
+
+test('отбор: битый JSON — ещё одна попытка той же модели, потом следующая', async () => {
+  const real = globalThis.fetch;
+  const asked = [];
+  let n = 0;
+  globalThis.fetch = async (url) => {
+    asked.push(url.match(/models\/([^:]+):/)[1]);
+    const text = ++n === 1 ? '{"items":[{"id":0,' : '{"items":[{"id":0,"topic":"sport","headline":"h"}]}';
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) };
+  };
+  const out = console.log;
+  console.log = () => {};
+  try {
+    await newsAsk({ news: { models: ['strong', 'lite'] } }, 'k', { log: () => {} })('?');
+    assert.deepEqual(asked, ['strong', 'strong']);
+  } finally {
+    globalThis.fetch = real;
+    console.log = out;
+  }
+});
