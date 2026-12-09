@@ -21,7 +21,7 @@ export const TOPICS = [
   { key: 'celebrities', icon: '⭐', title: 'Mashhurlar' },
   { key: 'football', icon: '⚽', title: 'Futbol' },
   { key: 'sport', icon: '🥊', title: 'Shaxmat, boks, MMA' },
-  { key: 'energy', icon: '⛽', title: 'Yoqilgʻi va energiya' },
+  { key: 'energy', icon: '💡', title: 'Energiya va kommunal toʻlovlar' },
 ];
 
 const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
@@ -146,8 +146,10 @@ export const NEWS_SYSTEM =
   '- sport: shaxmat, boks, MMA va UFC — dunyo yangiliklari (UFC turnirlari, jang natijalari, chempionlar) ' +
   'va oʻzbekistonlik sportchilar;\n' +
   '- energy: faqat benzin, dizel, metan, propan narxlari, tabiiy gaz va elektr energiyasi narxi, tariflari, ' +
-  'limitlari va taʼminoti (oʻchirishlar), yoqilgʻiga aksiz. Davlat budjeti, umumiy soliqlar, ekologiya va ' +
-  'boshqa loyihalar bu mavzuga kirmaydi.\n' +
+  'limitlari va taʼminoti (oʻchirishlar), yoqilgʻiga aksiz; kommunal toʻlovlar — gaz, elektr, ichimlik suvi, ' +
+  'issiqlik (isitish), issiq suv, chiqindi olib ketish uchun tariflar, toʻlov tartibi, qarzdorlik va jarimalar, ' +
+  'hisoblagichlar, imtiyoz va kompensatsiyalar. Davlat budjeti, umumiy soliqlar, ekologiya va boshqa loyihalar ' +
+  'bu mavzuga kirmaydi.\n' +
   'Mavzuga mos boʻlmagan yangilikni olma, sonni toʻldirish uchun ham. Bir voqea bir necha saytda boʻlsa — bittasini ol. ' +
   'Turli saytlardan tanla: bitta saytdan 2 tadan koʻp olma. ' +
   'Har biriga oʻzbek tilida, lotin yozuvida bitta qisqa gap yoz (headline): asosiy fakt, raqam boʻlsa — raqam bilan ' +
@@ -231,7 +233,7 @@ export function buildCaption(picked, { now = Date.now(), limit = CAPTION_MAX } =
       const list = items.filter((i) => i.topic === t.key);
       if (!list.length) continue;
       lines.push('', `${t.icon} <b>${t.title}</b>`);
-      for (const i of list) lines.push(`${++n}. <a href="${esc(i.link)}">${esc(i.headline)}</a>`);
+      for (const i of list) lines.push(`${++n}. <a href="${esc(i.tgLink ?? i.link)}">${esc(i.headline)}</a>`);
     }
     const html = lines.join('\n');
     if (visible(html) <= limit || items.length <= 1) return { html, items };
@@ -241,6 +243,109 @@ export function buildCaption(picked, { now = Date.now(), limit = CAPTION_MAX } =
     const last = items.map((i) => i.topic).lastIndexOf(big);
     items = items.filter((_, k) => k !== last);
   }
+}
+
+// --- Посты в Telegram-каналах изданий ---------------------------------------------------
+// Ссылка в выпуске ведёт на пост в канале издания — новость открывается в Telegram, а не в
+// браузере. Канал читается через t.me/s/<канал> (публичная веб-лента, без ключа, по 20 постов).
+// Ссылки в постах короткие (daryo.uz/p/123, kun.uz/uz/123) и с RSS не совпадают, поэтому пост
+// ищется по ссылке, если совпала, иначе по словам заголовка в тексте поста рядом по времени.
+// Не нашёлся — остаётся ссылка на сайт.
+
+/** Страница t.me/s/<канал> → [{ post: 'Daryo/140045', id, date, text, links }]. */
+export function parseChannelPage(html) {
+  const out = [];
+  for (const chunk of String(html).split('tgme_widget_message_wrap').slice(1)) {
+    const post = chunk.match(/data-post="([^"]+)"/)?.[1];
+    const date = Date.parse(chunk.match(/<time datetime="([^"]+)"/)?.[1] ?? '');
+    if (!post || !Number.isFinite(date)) continue;
+    const body = chunk.match(/<div class="tgme_widget_message_text[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
+    const links = [...chunk.matchAll(/href="(https?:\/\/[^"]+)"/g)].map((m) => decode(m[1])).filter((u) => !/\/\/(t\.me|telegram\.org|[^/]*telesco\.pe)\//.test(u));
+    out.push({ post, id: Number(post.split('/')[1]), date, text: plain(body.replace(/<br\s*\/?>/gi, ' ')).slice(0, 600), links });
+  }
+  return out;
+}
+
+/** Ключ ссылки для сравнения: сайт без www и путь без языка (oz, ru, uz…), запроса и «/» в конце. */
+export function urlKey(url) {
+  try {
+    const u = new URL(url);
+    const parts = u.pathname.split('/').filter(Boolean);
+    if (/^[a-z]{2}$/.test(parts[0] ?? '')) parts.shift();
+    return parts.length ? `${u.hostname.replace(/^www\./, '')}/${parts.join('/')}`.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+const CYR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'x', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya', ў: 'o', қ: 'q', ғ: 'g', ҳ: 'h' };
+const LAT = { ö: 'o', ü: 'u', ş: 'sh', ç: 'ch', ğ: 'g', ı: 'i' };
+
+/** Слова для сравнения: латиница (кириллица и «kun.uz-латиница» приводятся), первые 5 букв, от 3 букв. */
+export function words(s) {
+  const t = String(s)
+    .toLowerCase()
+    .replace(/[Ѐ-ӿ]/g, (c) => CYR[c] ?? c)
+    .replace(/[öüşçğı]/g, (c) => LAT[c])
+    .replace(/[ʻʼ‘’'`´]/g, '');
+  return new Set(t.split(/[^a-z0-9]+/).filter((w) => w.length >= 3).map((w) => w.slice(0, 5)));
+}
+
+/** Пост канала про эту новость или null. */
+export function matchPost(item, posts) {
+  const near = posts.filter((p) => p.date >= item.date - 3 * 3600e3 && p.date <= item.date + 18 * 3600e3);
+  const key = urlKey(item.link);
+  const exact = near.find((p) => p.links.some((l) => urlKey(l) === key));
+  if (exact) return exact;
+  const title = words(item.title);
+  if (title.size < 3) return null;
+  let best = null;
+  let bestScore = 0.6; // не меньше 60% слов заголовка
+  for (const p of near) {
+    const text = words(p.text);
+    let hit = 0;
+    for (const w of title) if (text.has(w)) hit++;
+    const score = hit / title.size - Math.abs(p.date - item.date) / 864e6; // при равенстве — ближе по времени
+    if (score > bestScore) [best, bestScore] = [p, score];
+  }
+  return best;
+}
+
+/** Посты канала с самого нового до since: страницы t.me/s/<канал>?before=<id>, не больше maxPages. */
+export async function fetchChannel(channel, { since, fetchFn = fetch, maxPages = 10 } = {}) {
+  const posts = [];
+  let before = null;
+  for (let page = 0; page < maxPages; page++) {
+    const url = `https://t.me/s/${encodeURIComponent(channel)}${before ? `?before=${before}` : ''}`;
+    const res = await fetchFn(url, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(`t.me/s/${channel}: HTTP ${res.status}`);
+    const list = parseChannelPage(await res.text());
+    if (!list.length) break;
+    posts.push(...list);
+    before = Math.min(...list.map((p) => p.id));
+    if (Math.min(...list.map((p) => p.date)) < since) break;
+  }
+  return posts;
+}
+
+/** Ставит item.tgLink новостям, чей пост нашёлся в канале издания. channels — { источник: канал }. */
+export async function attachTelegram(items, channels = {}, { fetchFn = fetch, log = console.error } = {}) {
+  const bySource = {};
+  for (const i of items) if (channels?.[i.source]) (bySource[i.source] ??= []).push(i);
+  for (const [source, list] of Object.entries(bySource)) {
+    const channel = channels[source];
+    try {
+      const posts = await fetchChannel(channel, { since: Math.min(...list.map((i) => i.date)) - 3 * 3600e3, fetchFn });
+      for (const i of list) {
+        const p = matchPost(i, posts);
+        if (p) i.tgLink = `https://t.me/${p.post}`;
+        else log(new Date().toISOString(), `новости: в @${channel} нет поста про ${i.link}`);
+      }
+    } catch (e) {
+      log(new Date().toISOString(), `новости: канал @${channel} — ${e.message}`);
+    }
+  }
+  return items;
 }
 
 // --- Картинки --------------------------------------------------------------------------
@@ -351,13 +456,14 @@ export function balanced(items, { perSource = 60, total = 600 } = {}) {
  * Собирает утренний выпуск: свежие новости за windowHours → Gemini → подпись и коллаж.
  * ask(prompt) — вызов модели, возвращает текст JSON. Возвращает { html, items, collage|null, dir } или null.
  */
-export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, maxPerTopic = 3, maxPerSource = 2, now = Date.now(), fetchFn = fetch, log = console.error } = {}) {
+export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, maxPerTopic = 3, maxPerSource = 2, telegram = {}, now = Date.now(), fetchFn = fetch, log = console.error } = {}) {
   const fresh = balanced(store.since(now - windowHours * 3600e3));
   if (!fresh.length) return null;
   const picked = parsePicked(await ask(newsPrompt(fresh, { maxItems, maxPerTopic, maxPerSource })), fresh, { maxItems, maxPerTopic, maxPerSource });
   // ответ был, но годных новостей нет (чужие id, неизвестные темы) — это сбой, а не «новостей нет»:
   // день не отмечается, cron спросит ещё раз
   if (!picked.length) throw new Error('модель не выбрала ни одной годной новости');
+  await attachTelegram(picked, telegram, { fetchFn, log });
   const { html, items } = buildCaption(picked, { now });
 
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'news-'));
@@ -437,7 +543,7 @@ export async function collectNews(store, feeds, { fetchFn = fetch, log = console
  */
 export async function publishNews(store, { api, cfg, chatIds, ask, log = console.error }) {
   await collectNews(store, cfg.feeds, { log });
-  const digest = await buildDigest(store, { ask, windowHours: cfg.windowHours, maxItems: cfg.maxItems, maxPerTopic: cfg.maxPerTopic, maxPerSource: cfg.maxPerSource, log });
+  const digest = await buildDigest(store, { ask, windowHours: cfg.windowHours, maxItems: cfg.maxItems, maxPerTopic: cfg.maxPerTopic, maxPerSource: cfg.maxPerSource, telegram: cfg.telegram, log });
   const sent = [];
   const failed = [];
   if (!digest) return { digest, sent, failed };

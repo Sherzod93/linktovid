@@ -1,7 +1,7 @@
 // Утренние новости: RSS, хранилище, отбор, подпись, расписание — без сети.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRss, NewsStore, parsePicked, buildCaption, skipReason, gridColumns, numbersAss, balanced, newsAsk, buildDigest, uzDate, newsPrompt, fetchFeeds } from '../src/news.js';
+import { parseRss, NewsStore, parsePicked, buildCaption, skipReason, gridColumns, numbersAss, balanced, newsAsk, buildDigest, parseChannelPage, urlKey, words, matchPost, attachTelegram, uzDate, newsPrompt, fetchFeeds } from '../src/news.js';
 
 const RSS = `<?xml version="1.0"?><rss><channel><title>Sayt</title>
 <item><title><![CDATA[Benzin narxi &laquo;oshdi&raquo;]]></title><link>https://example.uz/1</link>
@@ -77,7 +77,7 @@ test('подпись: темы с номерами и ссылками, HTML э�
   assert.equal(kept.length, 2);
   assert.match(html, /^📰 <b>9-dekabr yangiliklari<\/b>/);
   assert.match(html, /🚗 <b>Haydovchilar uchun<\/b>\n1\. <a href="https:\/\/x\.uz\/a\?b=1&amp;c=2">Jarima &lt;yangi&gt;<\/a>/);
-  assert.match(html, /⛽ <b>Yoqilgʻi va energiya<\/b>\n2\. /);
+  assert.match(html, /💡 <b>Energiya va kommunal toʻlovlar<\/b>\n2\. /);
 
   const many = Array.from({ length: 12 }, (_, k) => ({ link: `https://x.uz/${k}`, topic: k < 9 ? 'sport' : 'energy', headline: 'h'.repeat(120) }));
   const cut = buildCaption(many, { now });
@@ -146,4 +146,48 @@ test('выпуск: годных новостей в ответе нет — о�
   store.add([{ source: 's', title: 't', link: 'https://x.uz/1', date: Date.now() - 3600e3, image: null, text: '' }]);
   await assert.rejects(buildDigest(store, { ask: async () => '{"items":[{"id":7,"topic":"sport","headline":"h"}]}' }), /ни одной/);
   assert.equal(await buildDigest(new NewsStore(), { ask: async () => assert.fail('без новостей модель не спрашиваем') }), null);
+});
+
+const CHANNEL = `<div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message" data-post="Daryo/140045">
+<a class="tgme_widget_message_photo_wrap" href="https://t.me/Daryo/140045"></a>
+<div class="tgme_widget_message_text js-message_text" dir="auto"><b>Toshkentda Teslani katta tezlikda boshqargan shaxs 1 yilga pravadan mahrum etildi</b><br/><br/>Batafsil: <a href="https://daryo.uz/p/728110/">daryo.uz</a></div>
+<a class="tgme_widget_message_date" href="https://t.me/Daryo/140045"><time datetime="2026-12-09T06:10:00+00:00" class="time">11:10</time></a></div></div>
+<div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message" data-post="spotuz/41536">
+<div class="tgme_widget_message_text js-message_text" dir="auto">Акциз на топливо <a href="https://www.spot.uz/ru/2026/12/09/excise-tax/?utm_source=tg">spot.uz</a></div>
+<time datetime="2026-12-09T05:00:00+00:00"></time></div></div>`;
+
+test('канал: посты с номером, временем, текстом и ссылками (без t.me и картинок)', () => {
+  const posts = parseChannelPage(CHANNEL);
+  assert.deepEqual(posts.map((p) => [p.post, p.id, p.date]), [['Daryo/140045', 140045, Date.parse('2026-12-09T06:10:00Z')], ['spotuz/41536', 41536, Date.parse('2026-12-09T05:00:00Z')]]);
+  assert.match(posts[0].text, /^Toshkentda Teslani .* Batafsil: daryo\.uz$/);
+  assert.deepEqual(posts[0].links, ['https://daryo.uz/p/728110/']);
+});
+
+test('поиск поста: по ссылке (язык и запрос не важны), иначе по словам заголовка рядом по времени', () => {
+  const posts = parseChannelPage(CHANNEL);
+  const at = Date.parse('2026-12-09T06:00:00Z');
+  assert.equal(urlKey('https://www.spot.uz/oz/2026/12/09/excise-tax/'), 'spot.uz/2026/12/09/excise-tax');
+  assert.equal(matchPost({ link: 'https://www.spot.uz/oz/2026/12/09/excise-tax/', title: 'Aksiz', date: at }, posts).post, 'spotuz/41536');
+  const tesla = { link: 'https://daryo.uz/2026/12/09/toshkentda-teslani/', title: 'Toshkentda Teslani katta tezlikda boshqargan shaxs 1 yilga pravadan mahrum etildi', date: at };
+  assert.equal(matchPost(tesla, posts).post, 'Daryo/140045');
+  assert.equal(matchPost({ ...tesla, date: at + 2 * 864e5 }, posts), null, 'далеко по времени');
+  assert.equal(matchPost({ ...tesla, title: 'Samarqandda yangi metro bekati ochildi' }, posts), null);
+  // kun.uz пишет «ö», «ş»; кириллица приводится к латинице
+  assert.deepEqual([...words('Jidda minorasining böyi oşdi')], [...words('Jidda minorasining boyi oshdi')]);
+  assert.deepEqual([...words('Тошкентда метро')], ['toshk', 'metro']);
+});
+
+test('ссылки выпуска: найденный пост — t.me, канала нет или пост не найден — сайт', async () => {
+  const fetchFn = async (url) => ({ ok: true, text: async () => (url.includes('before') ? '' : CHANNEL) });
+  const at = Date.parse('2026-12-09T06:00:00Z');
+  const items = [
+    { source: 'daryo.uz', link: 'https://daryo.uz/x', title: 'Toshkentda Teslani katta tezlikda boshqargan shaxs 1 yilga pravadan mahrum etildi', date: at },
+    { source: 'daryo.uz', link: 'https://daryo.uz/y', title: 'Boshqa yangilik haqida uzun sarlavha matni', date: at },
+    { source: 'bbc.co.uk', link: 'https://bbc.co.uk/z', title: 'Man City', date: at },
+  ];
+  await attachTelegram(items, { 'daryo.uz': 'daryo' }, { fetchFn, log: () => {} });
+  assert.deepEqual(items.map((i) => i.tgLink), ['https://t.me/Daryo/140045', undefined, undefined]);
+  const { html } = buildCaption(items.map((i) => ({ ...i, topic: 'sport', headline: 'h' })));
+  assert.match(html, /href="https:\/\/t\.me\/Daryo\/140045"/);
+  assert.match(html, /href="https:\/\/daryo\.uz\/y"/);
 });

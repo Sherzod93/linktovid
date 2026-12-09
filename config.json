@@ -34,6 +34,7 @@
     "maxItems": 10,
     "maxPerTopic": 3,
     "maxPerSource": 2,
+    "telegram": { "kun.uz": "kunuz", "daryo.uz": "daryo", "spot.uz": "spotuz", "uza.uz": "uza_uz", "sports.uz": "sports_uz", "championat.com": "championat" },
     "feeds": [
       { "name": "kun.uz", "url": "https://kun.uz/news/rss" },
       { "name": "daryo.uz", "url": "https://daryo.uz/feed" },
