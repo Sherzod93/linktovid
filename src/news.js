@@ -135,8 +135,9 @@ export const NEWS_SYSTEM =
   'Quyidagi mavzularga aniq mos keladigan eng muhim yangiliklarni tanla:\n' +
   '- drivers: haydovchilar — yoʻl harakati qoidalari, jarimalar, yangi qonun va qarorlarda haydovchilarning ' +
   'majburiyati va javobgarligi, avtomobil, haydovchilik guvohnomasi, YHXX;\n' +
-  '- celebrities: faqat oʻzbekistonlik mashhurlar — xonandalar, aktyorlar, sanʼatkorlar, mashhur blogerlar ' +
-  '(chet ellik mashhurlar — Ronaldu, Gollivud yulduzlari va hokazo — bu mavzuga kirmaydi);\n' +
+  '- celebrities: faqat oʻzbekistonlik sanʼat va shou-biznes vakillari — xonandalar, aktyorlar, sanʼatkorlar, ' +
+  'mashhur blogerlar. Chet elliklar (Ronaldu, Gollivud yulduzlari, boshqa davlatlar rahbarlari, masalan Ramzan ' +
+  'Qodirov), siyosatchilar va amaldorlar bu mavzuga kirmaydi;\n' +
   '- football: Yevropaning eng mashhur futbol klublari — Angliya klublari, ayniqsa Manchester Siti ' +
   '(Manchester Siti haqida yangilik boʻlsa — albatta ol), Real Madrid, Barselona, PSJ, Bavariya va shunga oʻxshash; ' +
   'Chempionlar ligasi, Angliya Premer-ligasi va boshqa mashhur turnirlar: transferlar, oʻyin natijalari, ' +
@@ -144,11 +145,14 @@ export const NEWS_SYSTEM =
   'bu mavzuga kirmaydi, olma;\n' +
   '- sport: shaxmat, boks, MMA va UFC — dunyo yangiliklari (UFC turnirlari, jang natijalari, chempionlar) ' +
   'va oʻzbekistonlik sportchilar;\n' +
-  '- energy: benzin, dizel, metan, propan narxlari, tabiiy gaz va elektr energiyasi narxi, tariflari, limitlari.\n' +
+  '- energy: faqat benzin, dizel, metan, propan narxlari, tabiiy gaz va elektr energiyasi narxi, tariflari, ' +
+  'limitlari va taʼminoti (oʻchirishlar), yoqilgʻiga aksiz. Davlat budjeti, umumiy soliqlar, ekologiya va ' +
+  'boshqa loyihalar bu mavzuga kirmaydi.\n' +
   'Mavzuga mos boʻlmagan yangilikni olma, sonni toʻldirish uchun ham. Bir voqea bir necha saytda boʻlsa — bittasini ol. ' +
   'Turli saytlardan tanla: bitta saytdan 2 tadan koʻp olma. ' +
   'Har biriga oʻzbek tilida, lotin yozuvida bitta qisqa gap yoz (headline): asosiy fakt, raqam boʻlsa — raqam bilan ' +
-  '(masalan narx), 90 belgigacha, qoʻshtirnoqsiz, oxirida nuqtasiz. Oʻzingdan fakt qoʻshma.';
+  '(masalan narx), 90 belgigacha, qoʻshtirnoqsiz, oxirida nuqtasiz. Faqat sarlavha va matnda yozilgan faktni ayt: ' +
+  'hisob, natija, raqam yoki ism matnda boʻlmasa — oʻzingdan qoʻshma, taxmin qilma.';
 
 export const NEWS_SCHEMA = {
   type: 'object',
