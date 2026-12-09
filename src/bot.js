@@ -40,6 +40,14 @@ const saveChats = async () => {
 };
 if (openMode) console.warn('ownerIds в config.json пуст — бот открыт всем. Узнать свой ID: /id');
 
+// grammY без runner обрабатывает обновления строго по одному: пока бот 5–90 с отвечает на /ai,
+// переводит или качает чужое видео, следующая ссылка стоит в очереди. Обработку запускаем и не
+// ждём — следующее сообщение берётся сразу. Ошибки ловим здесь: bot.catch их уже не увидит.
+// Одна загрузка на человека по-прежнему держится через busy.
+bot.use((ctx, next) => {
+  next().catch((err) => console.error(new Date().toISOString(), 'Ошибка бота:', err?.error ?? err));
+});
+
 // /id — до проверки доступа, чтобы владелец мог узнать свой ID
 bot.command('id', (ctx) => ctx.reply(`Sizning ID: ${ctx.from?.id}\nBu chat ID si: ${ctx.chat.id}`));
 
