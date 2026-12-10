@@ -2,6 +2,7 @@
 // запасной — Claude (Anthropic API, платный): только когда ни одна модель Gemini не ответила.
 // Ключи — GEMINI_API_KEY и ANTHROPIC_API_KEY в .env; модели и лимиты — открыто в config.json, раздел ai.
 import Anthropic from '@anthropic-ai/sdk';
+import { recordUsage } from './gemini-usage.js';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 
@@ -155,6 +156,8 @@ async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeo
     if (e.name === 'TimeoutError') throw new AiError('Javob juda uzoq kutildi, keyinroq urinib koʻring.', true);
     throw new AiError(`Tarmoq xatosi: ${e.message}`, true);
   }
+  // учёт для /limit: запросы, токены, лимит из 429 (не ждём — ответ не задерживаем)
+  recordUsage(model, { status: res.status, body });
   if (!res.ok) throw new AiError(httpError(res.status, body), res.status === 429 || res.status >= 500);
   // JSON упёрся в maxOutputTokens (часто — рассуждениями): оборван, не разберётся. Текст чата
   // оборванным всё же полезен — его отдаём как есть

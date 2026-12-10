@@ -7,6 +7,7 @@ import { isRussian, translate } from './translate.js';
 import { askAi, AiError, splitMessage } from './ai.js';
 import { AI_TOOLS, runAiAction } from './ai-actions.js';
 import { ChatHistory, refreshPolls } from './history.js';
+import { loadUsage, formatUsage } from './gemini-usage.js';
 import { NewsStore, newsAsk, newsOnRequest, sendDigest, NEWS_TOOL } from './news.js';
 import { fileURLToPath } from 'node:url';
 import { config, findLink, download, cleanup, cleanupAll } from './downloader.js';
@@ -259,6 +260,12 @@ async function answerAi(ctx, question, context = []) {
   }
 }
 
+// /limit — сколько запросов и токенов Gemini ушло за сутки Google и сколько осталось (если лимит известен)
+bot.command('limit', async (ctx) => {
+  const models = [...new Set([...(config.ai?.models ?? []), ...(config.news?.models ?? [])])];
+  await ctx.reply(formatUsage(await loadUsage(), models), { reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true } });
+});
+
 bot.command('ai', (ctx) => {
   const replied = ctx.message.reply_to_message;
   const about = replied?.text ?? replied?.caption ?? '';
@@ -453,6 +460,7 @@ await bot.api.setMyCommands([
   { command: 'bura', description: 'Bura botlar bilan (Mini App)' },
   { command: 'mafia', description: 'Mafiya botlar bilan (Mini App)' },
   { command: 'play', description: 'Oʻyinlar Telegram oynasida (Mini App)' },
+  { command: 'limit', description: 'Gemini limiti: bugun qancha ishlatildi' },
   { command: 'help', description: 'Bot nima qila oladi' },
 ]);
 await bot.api.setMyCommands(
