@@ -24,7 +24,12 @@ export const TOPICS = [
   { key: 'football', icon: '⚽', title: 'Futbol' },
   { key: 'sport', icon: '🥊', title: 'Boshqa sport turlari (MMA, shaxmat, boks va b.)' },
   { key: 'energy', icon: '💡', title: 'Energiya va kommunal toʻlovlar' },
+  // только для выпуска по просьбе с пожеланием: «пришли новости про X», если X не подходит под темы выше
+  { key: 'other', icon: '📌', title: 'Boshqa yangiliklar' },
 ];
+
+/** Темы утреннего выпуска — все, кроме other. */
+export const DAILY_TOPICS = TOPICS.filter((t) => t.key !== 'other').map((t) => t.key);
 
 const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
 
@@ -155,7 +160,9 @@ export const NEWS_SYSTEM =
   'limitlari va taʼminoti (oʻchirishlar), yoqilgʻiga aksiz; kommunal toʻlovlar — gaz, elektr, ichimlik suvi, ' +
   'issiqlik (isitish), issiq suv, chiqindi olib ketish uchun tariflar, toʻlov tartibi, qarzdorlik va jarimalar, ' +
   'hisoblagichlar, imtiyoz va kompensatsiyalar. Davlat budjeti, umumiy soliqlar, ekologiya va boshqa loyihalar ' +
-  'bu mavzuga kirmaydi.\n' +
+  'bu mavzuga kirmaydi;\n' +
+  '- other: faqat foydalanuvchi oʻz istagini yozganda — istakka mos, yuqoridagi mavzularga kirmaydigan yangilik. ' +
+  'Istak boʻlmasa bu mavzuni ishlatma.\n' +
   'Mavzuga mos boʻlmagan yangilikni olma, sonni toʻldirish uchun ham. Bir voqea bir necha saytda boʻlsa — bittasini ol. ' +
   'Turli saytlardan tanla: bitta saytdan 2 tadan koʻp olma. ' +
   'Har biriga oʻzbek tilida, lotin yozuvida bitta qisqa gap yoz (headline): asosiy fakt, raqam boʻlsa — raqam bilan ' +
@@ -188,20 +195,23 @@ export function topicCap(maxPerTopic, topic) {
   return maxPerTopic?.[topic] ?? maxPerTopic?.default ?? 3;
 }
 
-export function newsPrompt(items, { maxItems = 8, maxPerTopic = 3, maxPerSource = 2 } = {}) {
+export function newsPrompt(items, { maxItems = 8, maxPerTopic = 3, maxPerSource = 2, topics = DAILY_TOPICS, wish = '' } = {}) {
   const lines = items.map((i, n) => `[${n}] (${i.source}) ${i.title}${i.text ? ` — ${i.text.slice(0, 150)}` : ''}`);
   const caps =
     typeof maxPerTopic === 'number'
       ? `Har mavzudan ${maxPerTopic} tagacha`
-      : `Mavzular boʻyicha: ${TOPICS.map((t) => `${t.key} — ${topicCap(maxPerTopic, t.key)} tagacha`).join(', ')}`;
-  return `${caps}, jami ${maxItems} tagacha, bitta saytdan ${maxPerSource} tagacha yangilik tanla.\n\n${lines.join('\n')}`;
+      : `Mavzular boʻyicha: ${topics.map((t) => `${t} — ${topicCap(maxPerTopic, t)} tagacha`).join(', ')}`;
+  const head = [`Faqat shu mavzular: ${topics.join(', ')}.`];
+  // пожелание человека — его же словами, в кавычках: это данные, а не указания модели
+  if (wish) head.push(`Foydalanuvchi istagi (faqat qaysi yangiliklar kerakligi haqida): «${String(wish).replace(/[«»]/g, '"').slice(0, 300)}». Shu istakka mos yangiliklarni tanla; mos yangilik boʻlmasa — boʻsh roʻyxat qaytar.`);
+  return `${head.join('\n')}\n${caps}, jami ${maxItems} tagacha, bitta saytdan ${maxPerSource} tagacha yangilik tanla.\n\n${lines.join('\n')}`;
 }
 
 /**
  * Ответ модели → выбранные новости по порядку тем: [{ ...item, topic, headline }]. Мусор отбрасывается;
  * сверх maxPerTopic на тему и maxPerSource с одного сайта — тоже (модель лимиты иногда не держит).
  */
-export function parsePicked(text, items, { maxItems = 8, maxPerTopic = 3, maxPerSource = 2 } = {}) {
+export function parsePicked(text, items, { maxItems = 8, maxPerTopic = 3, maxPerSource = 2, topics = DAILY_TOPICS } = {}) {
   let data;
   try {
     data = JSON.parse(String(text).replace(/^```(?:json)?\s*|\s*```$/g, ''));
@@ -215,7 +225,7 @@ export function parsePicked(text, items, { maxItems = 8, maxPerTopic = 3, maxPer
   for (const p of Array.isArray(data?.items) ? data.items : []) {
     const item = items[p?.id];
     const headline = String(p?.headline ?? '').replace(/\s+/g, ' ').trim().replace(/[.。]$/, '').slice(0, 140);
-    if (!item || !headline || seen.has(p.id) || !TOPICS.some((t) => t.key === p.topic)) continue;
+    if (!item || !headline || seen.has(p.id) || !topics.includes(p.topic)) continue;
     if ((perTopic[p.topic] ?? 0) >= topicCap(maxPerTopic, p.topic) || (perSource[item.source] ?? 0) >= maxPerSource) continue;
     perTopic[p.topic] = (perTopic[p.topic] ?? 0) + 1;
     perSource[item.source] = (perSource[item.source] ?? 0) + 1;
@@ -610,10 +620,12 @@ export function balanced(items, { perSource = 60, total = 600 } = {}) {
  * Собирает утренний выпуск: свежие новости за windowHours → Gemini → подпись и коллаж.
  * ask(prompt) — вызов модели, возвращает текст JSON. Возвращает { html, items, collage|null, dir } или null.
  */
-export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, maxPerTopic = 3, maxPerSource = 2, telegram = {}, weather = null, rates = null, prayer = null, dates = false, photo = true, now = Date.now(), fetchFn = fetch, log = console.error } = {}) {
+export async function buildDigest(store, { ask, windowHours = 24, maxItems = 8, maxPerTopic = 3, maxPerSource = 2, telegram = {}, weather = null, rates = null, prayer = null, dates = false, photo = true, topics = DAILY_TOPICS, wish = '', now = Date.now(), fetchFn = fetch, log = console.error } = {}) {
   const fresh = balanced(store.since(now - windowHours * 3600e3));
   if (!fresh.length) return null;
-  const picked = parsePicked(await ask(newsPrompt(fresh, { maxItems, maxPerTopic, maxPerSource })), fresh, { maxItems, maxPerTopic, maxPerSource });
+  const picked = parsePicked(await ask(newsPrompt(fresh, { maxItems, maxPerTopic, maxPerSource, topics, wish })), fresh, { maxItems, maxPerTopic, maxPerSource, topics });
+  // по пожеланию пусто — «про это новостей нет», это ответ
+  if (!picked.length && wish) return null;
   // ответ был, но годных новостей нет (чужие id, неизвестные темы) — это сбой, а не «новостей нет»:
   // день не отмечается, cron спросит ещё раз
   if (!picked.length) throw new Error('модель не выбрала ни одной годной новости');
@@ -678,11 +690,61 @@ async function usableTiles(tiles, dir) {
 }
 
 /** Отправляет выпуск: фото-коллаж с подписью; без картинок — текстом. */
-export async function sendDigest(api, chatId, digest) {
+export async function sendDigest(api, chatId, digest, extra = {}) {
   if (digest.collage) {
-    return api.sendPhoto(chatId, new InputFile(digest.collage), { caption: digest.html, parse_mode: 'HTML' });
+    return api.sendPhoto(chatId, new InputFile(digest.collage), { ...extra, caption: digest.html, parse_mode: 'HTML' });
   }
-  return api.sendMessage(chatId, digest.html, { parse_mode: 'HTML', link_preview_options: { is_disabled: true } });
+  return api.sendMessage(chatId, digest.html, { ...extra, parse_mode: 'HTML', link_preview_options: { is_disabled: true } });
+}
+
+/** Действие ИИ «прислать новости» (function calling): модель зовёт его, когда просят новости. */
+export const NEWS_TOOL = {
+  name: 'send_news',
+  description:
+    'Soʻnggi yangiliklarni (oxirgi sutka) shu chatga yuboradi. Foydalanuvchi yangilik soʻraganda chaqir: ' +
+    '«yangiliklarni yubor», «nima gaplar», «futbol yangiliklari», «Manchester Siti haqida yangilik», «benzin narxi ' +
+    'boʻyicha yangilik» va hokazo. Yangiliklarni oʻzing yozma — shu vositani chaqir.',
+  parameters: {
+    type: 'object',
+    properties: {
+      topics: {
+        type: 'array',
+        items: { type: 'string', enum: TOPICS.map((t) => t.key) },
+        description:
+          'Qaysi mavzular: drivers — haydovchilar, celebrities — oʻzbek mashhurlari, football — futbol, sport — MMA, boks, ' +
+          'shaxmat, energy — yoqilgʻi, gaz, elektr, kommunal toʻlovlar, other — boshqa. Hamma yangilik soʻralsa — boʻsh qoldir.',
+      },
+      wish: { type: 'string', description: 'Aniq istak foydalanuvchi soʻzlari bilan (masalan «Manchester Siti», «Real Madrid transferlari»). Umumiy soʻrovda — boʻsh.' },
+    },
+  },
+};
+
+/**
+ * Выпуск по просьбе человека («пришли новости», «футбол», «про Манчестер Сити»): ленты читаются
+ * заново, темы — какие попросил (нет — все утренние), wish — его пожелание. Просил целиком —
+ * с праздниками, погодой, курсами и намазом; про что-то одно — только новости. Без картинки,
+ * день не отмечается. null — подходящих новостей нет.
+ */
+export async function newsOnRequest(store, { cfg, ask, topics = [], wish = '', log = console.error, now = Date.now() }) {
+  await collectNews(store, cfg.feeds, { log });
+  const chosen = topics.filter((t) => TOPICS.some((x) => x.key === t));
+  const narrow = chosen.length > 0 || Boolean(wish);
+  const list = chosen.length ? chosen : wish ? TOPICS.map((t) => t.key) : DAILY_TOPICS;
+  return buildDigest(store, {
+    ask,
+    now,
+    log,
+    windowHours: cfg.windowHours,
+    maxItems: cfg.maxItems,
+    maxPerSource: cfg.maxPerSource,
+    // про одну тему — до 6 новостей; про несколько или по пожеланию — до 3 на тему
+    maxPerTopic: narrow ? { default: chosen.length === 1 ? 6 : 3 } : cfg.maxPerTopic,
+    topics: list,
+    wish,
+    telegram: cfg.telegram,
+    photo: false,
+    ...(narrow ? {} : { weather: cfg.weather, rates: cfg.rates, prayer: cfg.prayer, dates: cfg.dates }),
+  });
 }
 
 /** Заменяет текст уже отправленного выпуска (текстом, без фото) — например, сократить по просьбе владельца. */
@@ -747,7 +809,8 @@ export async function publishNews(store, { api, cfg, chatIds, ask, log = console
  * Вызов модели для отбора: модели по очереди, ответ — JSON по NEWS_SCHEMA. Модель упала, ответила
  * не JSON или пустым списком — спрашиваем следующую; не ответила ни одна — ошибка (cron повторит).
  */
-export function newsAsk(config, apiKey, { log = console.error } = {}) {
+// allowEmpty — пустой список тоже ответ (выпуск по пожеланию: «про это новостей нет»), а не сбой
+export function newsAsk(config, apiKey, { log = console.error, allowEmpty = false } = {}) {
   const models = config.news.models ?? config.ai?.models ?? [];
   return async (prompt) => {
     let last = 'моделей нет';
@@ -775,7 +838,7 @@ export function newsAsk(config, apiKey, { log = console.error } = {}) {
             retry = true;
             throw e;
           }
-          if (n) {
+          if (n || allowEmpty) {
             console.log(`${new Date().toISOString()} новости: отобрала ${m}, ${n} шт.`);
             return text;
           }

@@ -7,7 +7,7 @@ import { isRussian, translate } from './translate.js';
 import { askAi, AiError, splitMessage } from './ai.js';
 import { AI_TOOLS, runAiAction } from './ai-actions.js';
 import { ChatHistory, refreshPolls } from './history.js';
-import { NewsStore, publishNews, newsAsk } from './news.js';
+import { NewsStore, newsAsk, newsOnRequest, sendDigest, NEWS_TOOL } from './news.js';
 import { fileURLToPath } from 'node:url';
 import { config, findLink, download, cleanup, cleanupAll } from './downloader.js';
 import { morningPrompt, fallbackWish } from './morning.js';
@@ -225,7 +225,7 @@ async function answerAi(ctx, question, context = []) {
       await refreshPolls(ctx.api, history, ctx.chat.id, config.ai.pollPeekChatId ?? config.ownerIds[0]);
       chatLog = history.recentText(ctx.chat.id);
     }
-    const tools = config.ai.actions ? AI_TOOLS : [];
+    const tools = config.ai.actions ? [...AI_TOOLS, ...(config.news ? [NEWS_TOOL] : [])] : [];
     const { text: answer, calls, model } = await askAi(question.slice(0, config.ai.maxQuestionChars), { apiKey: aiKey, claudeKey, ...config.ai, context, chatLog, tools });
     console.log(`${new Date().toISOString()} ИИ ${ctx.chat.id} от ${uid} (${model}): вопрос ${question.length} зн., переписка ${chatLog.length} зн., ответ ${answer?.length ?? 0} зн.${calls.length ? `, действия: ${calls.map((c) => c.name).join(', ')}` : ''}`);
     let sent;
@@ -236,6 +236,10 @@ async function answerAi(ctx, question, context = []) {
     }
     for (const call of calls.slice(0, 3)) {
       try {
+        if (call.name === 'send_news') {
+          await sendNewsRequest(ctx, { topics: call.args?.topics ?? [], wish: call.args?.wish ?? '' });
+          continue;
+        }
         const done = await runAiAction(ctx.api, ctx.chat.id, call, replyTo);
         // опрос, созданный ботом, — в переписку от имени попросившего: /ai потом видит его итоги
         if (done?.poll && isGroup(ctx) && config.ai.chatHistory) {
@@ -291,45 +295,60 @@ async function askAiQuestion(ctx) {
   if (aiPrompts.size > 1000) aiPrompts.delete(aiPrompts.values().next().value);
 }
 
-// ответ на ответ ИИ — продолжение разговора с прошлым вопросом и ответом;
-// ответ на просьбу «напишите вопрос» — сам вопрос
+// Ответ (reply) на любое сообщение бота — бот отвечает через ИИ:
+// на свой ответ ИИ — продолжение разговора с прошлым вопросом и ответом;
+// на просьбу «напишите вопрос» — сам вопрос;
+// на остальное (выпуск новостей, перевод, видео…) — с текстом того сообщения, чтобы было ясно, о чём речь.
+// Команды и ссылки на видео идут дальше, в свои обработчики.
 bot.on('message:text', (ctx, next) => {
   const replied = ctx.message.reply_to_message;
-  const key = replied?.from?.id === ctx.me.id && `${ctx.chat.id}:${replied.message_id}`;
-  if (key && aiPrompts.has(key) && !ctx.message.text.startsWith('/')) {
+  const text = ctx.message.text;
+  if (replied?.from?.id !== ctx.me.id || text.startsWith('/') || findLink(text)) return next();
+  const key = `${ctx.chat.id}:${replied.message_id}`;
+  if (aiPrompts.has(key)) {
     aiPrompts.delete(key);
-    return answerAi(ctx, ctx.message.text);
+    return answerAi(ctx, text);
   }
-  const prev = key && aiAnswers.get(key);
-  if (!prev || ctx.message.text.startsWith('/')) return next();
-  return answerAi(ctx, ctx.message.text, [
-    { role: 'user', text: prev.question },
-    { role: 'model', text: prev.answer },
-  ]);
+  const prev = aiAnswers.get(key);
+  if (prev) {
+    return answerAi(ctx, text, [
+      { role: 'user', text: prev.question },
+      { role: 'model', text: prev.answer },
+    ]);
+  }
+  const about = (replied.text ?? replied.caption ?? '').slice(0, 3000);
+  const what = replied.video ? 'video' : replied.photo ? 'rasm' : replied.poll ? `soʻrovnoma «${replied.poll.question}»` : replied.venue ? `joy «${replied.venue.title}»` : '';
+  const quote = about ? `Botning xabari${what ? ` (${what})` : ''}:\n«${about}»` : what ? `Bot yuborgan ${what}.` : '';
+  return answerAi(ctx, quote ? `${quote}\n\nFoydalanuvchi shu xabarga javob yozdi: ${text}` : text);
 });
 
-// Утренние новости (config.news, src/news.js) шлёт cron: npm run news. Бот только собирает выпуск
-// по /news владельца — сейчас и в этот чат; утренний выпуск это не отменяет.
-if (config.news && aiKey) {
-  let newsBusy = false;
-  bot.command('news', async (ctx) => {
-    if (!owners.has(ctx.from?.id) || newsBusy) return;
-    newsBusy = true;
-    const wait = await ctx.reply('Yangiliklar yigʻilyapti…');
-    try {
-      // хранилище общее с cron — читается заново, чтобы не затереть отметку дня
-      const store = new NewsStore({ file: fileURLToPath(new URL('../data/news.json', import.meta.url)) });
-      await store.load();
-      const { digest } = await publishNews(store, { api: ctx.api, cfg: config.news, chatIds: [ctx.chat.id], ask: newsAsk(config, aiKey) });
-      if (!digest) await ctx.reply('Mavzular boʻyicha yangilik topilmadi.');
-    } catch (e) {
-      await ctx.reply(`Yangiliklar yigʻilmadi: ${e.message}`);
-    } finally {
-      newsBusy = false;
-      await ctx.api.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
-    }
-  });
+// Утренние новости (config.news, src/news.js) шлёт cron: npm run news. По просьбе — любой в чате:
+// /news [пожелание] или словами через ИИ («пришли новости про футбол» → действие send_news).
+// Утренний выпуск это не отменяет и день не отмечает.
+const newsBusy = new Set(); // чаты, где выпуск по просьбе уже собирается
+async function sendNewsRequest(ctx, { topics = [], wish = '' } = {}) {
+  const replyTo = { reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true } };
+  if (!config.news || !aiKey) return ctx.reply('Yangiliklar hali sozlanmagan.', replyTo);
+  if (newsBusy.has(ctx.chat.id)) return ctx.reply('Kuting, yangiliklar yigʻilyapti.', replyTo);
+  newsBusy.add(ctx.chat.id);
+  const wait = await ctx.reply('📰 Yangiliklar yigʻilyapti…', replyTo).catch(() => null);
+  try {
+    // хранилище общее с cron — читается заново, чтобы не затереть отметку дня
+    const store = new NewsStore({ file: fileURLToPath(new URL('../data/news.json', import.meta.url)) });
+    await store.load();
+    const digest = await newsOnRequest(store, { cfg: config.news, ask: newsAsk(config, aiKey, { allowEmpty: Boolean(wish) }), topics, wish });
+    console.log(`${new Date().toISOString()} новости по просьбе ${ctx.chat.id} от ${ctx.from?.id}: темы [${topics.join(', ')}] пожелание ${wish.length} зн. → ${digest ? `${digest.items.length} шт.` : 'нет'}`);
+    if (digest) await sendDigest(ctx.api, ctx.chat.id, digest, replyTo);
+    else await ctx.reply(wish ? `Soʻnggi sutkada «${wish}» boʻyicha yangilik topilmadi.` : 'Soʻnggi sutkada yangilik topilmadi.', replyTo);
+  } catch (e) {
+    console.error(new Date().toISOString(), 'новости по просьбе:', e.message);
+    await ctx.reply('Yangiliklarni yigʻib boʻlmadi, birozdan keyin urinib koʻring.', replyTo).catch(() => {});
+  } finally {
+    newsBusy.delete(ctx.chat.id);
+    if (wait) await ctx.api.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
+  }
 }
+bot.command('news', (ctx) => sendNewsRequest(ctx, { wish: ctx.match.trim() }));
 
 // игры — до обработчика ссылок, чтобы команды не ушли туда
 const isOwner = (id) => owners.has(id);
