@@ -44,3 +44,13 @@ test('действие ИИ send_news: темы — из списка тем, п
   assert.deepEqual(NEWS_TOOL.parameters.properties.topics.items.enum, TOPICS.map((t) => t.key));
   assert.equal(NEWS_TOOL.parameters.properties.wish.type, 'string');
 });
+
+test('по просьбе: other без пожелания — весь выпуск, как «пришли новости»', async () => {
+  const cfg = { feeds: [], windowHours: 24, maxItems: 9, maxPerSource: 3, maxPerTopic: { default: 3 }, telegram: {}, dates: false };
+  const store = new NewsStore();
+  store.add(items);
+  let prompt;
+  const ask = async (p) => ((prompt = p), '{"items":[{"id":0,"topic":"football","headline":"h"}]}');
+  await newsOnRequest(store, { cfg, ask, topics: ['other'] });
+  assert.match(prompt, /^Faqat shu mavzular: drivers, celebrities, football, sport, energy\./);
+});

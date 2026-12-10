@@ -712,7 +712,8 @@ export const NEWS_TOOL = {
         items: { type: 'string', enum: TOPICS.map((t) => t.key) },
         description:
           'Qaysi mavzular: drivers — haydovchilar, celebrities — oʻzbek mashhurlari, football — futbol, sport — MMA, boks, ' +
-          'shaxmat, energy — yoqilgʻi, gaz, elektr, kommunal toʻlovlar, other — boshqa. Hamma yangilik soʻralsa — boʻsh qoldir.',
+          'shaxmat, energy — yoqilgʻi, gaz, elektr, kommunal toʻlovlar, other — boshqa (faqat wish bilan). Umuman yangilik ' +
+          'soʻralsa («yangiliklarni yubor», «nima gaplar») — boʻsh qoldir.',
       },
       wish: { type: 'string', description: 'Aniq istak foydalanuvchi soʻzlari bilan (masalan «Manchester Siti», «Real Madrid transferlari»). Umumiy soʻrovda — boʻsh.' },
     },
@@ -727,7 +728,8 @@ export const NEWS_TOOL = {
  */
 export async function newsOnRequest(store, { cfg, ask, topics = [], wish = '', log = console.error, now = Date.now() }) {
   await collectNews(store, cfg.feeds, { log });
-  const chosen = topics.filter((t) => TOPICS.some((x) => x.key === t));
+  // other без пожелания — модель так понимает «пришли новости» (замер): это весь выпуск
+  const chosen = topics.filter((t) => TOPICS.some((x) => x.key === t) && (t !== 'other' || wish));
   const narrow = chosen.length > 0 || Boolean(wish);
   const list = chosen.length ? chosen : wish ? TOPICS.map((t) => t.key) : DAILY_TOPICS;
   return buildDigest(store, {
