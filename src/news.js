@@ -23,7 +23,7 @@ export const TOPICS = [
   { key: 'celebrities', icon: '⭐', title: 'Mashhurlar' },
   { key: 'football', icon: '⚽', title: 'Futbol' },
   { key: 'sport', icon: '🥊', title: 'Boshqa sport turlari (MMA, shaxmat, boks va b.)' },
-  { key: 'energy', icon: '💡', title: 'Energiya va kommunal toʻlovlar' },
+  { key: 'energy', icon: '💡', title: 'Yoqilgʻi va kommunal' },
   // только для выпуска по просьбе с пожеланием: «пришли новости про X», если X не подходит под темы выше
   { key: 'other', icon: '📌', title: 'Boshqa yangiliklar' },
 ];

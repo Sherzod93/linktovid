@@ -77,7 +77,7 @@ test('подпись: темы с номерами и ссылками, HTML э�
   assert.equal(kept.length, 2);
   assert.match(html, /^📰 <b>9-dekabr yangiliklari<\/b>/);
   assert.match(html, /🚗 <b>Haydovchilar uchun<\/b>\n1\. <a href="https:\/\/x\.uz\/a\?b=1&amp;c=2">Jarima &lt;yangi&gt;<\/a>/);
-  assert.match(html, /💡 <b>Energiya va kommunal toʻlovlar<\/b>\n2\. /);
+  assert.match(html, /💡 <b>Yoqilgʻi va kommunal<\/b>\n2\. /);
 
   const many = Array.from({ length: 12 }, (_, k) => ({ link: `https://x.uz/${k}`, topic: k < 9 ? 'sport' : 'energy', headline: 'h'.repeat(120) }));
   const cut = buildCaption(many, { now });
