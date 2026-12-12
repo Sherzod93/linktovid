@@ -874,6 +874,71 @@ const mmss = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0
 const AVATAR_COLORS = ['#e57373', '#64b5f6', '#81c784', '#ffb74d', '#ba68c8', '#4db6ac', '#f06292', '#a1887f', '#7986cb', '#dce775'];
 const avatarColor = (id) => AVATAR_COLORS[Math.abs(Number(id) || 0) % AVATAR_COLORS.length];
 
+// ---------- мафия: анимации ----------
+// Страница перерисовывается целиком, поэтому каждое движение — от прошлого состояния: смена фазы
+// (плашка «проезжает», страница плавно темнеет/светлеет), новый голос (значок подпрыгивает, мой
+// выбор «отзывается»), выбывший (встряхивается и гаснет), новое событие в журнале (выезжает сверху).
+const mafiaAnim = { phase: null, votes: {}, alive: null, last: null, myVote: undefined, room: null };
+
+function animateMafia(v) {
+  const A = mafiaAnim;
+  const phaseKey = v.status.over ? 'over' : `${v.stage}-${v.round}`;
+  const fresh = A.room !== roomId; // другая комната — без анимаций «изменений»
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const grid = $('table').querySelector('.seats.grid');
+  const cardOf = (id) => grid?.querySelector(`[data-id="${id}"]`);
+  const go = (node, frames, opt) => node && !calm && node.animate(frames, { easing: 'cubic-bezier(.2,.8,.25,1)', ...opt });
+
+  if (fresh || A.phase !== phaseKey) {
+    // новая фаза: плашка въезжает, роль и игроки появляются по очереди
+    go($('table').querySelector('.phase'), [{ transform: 'translateY(-14px) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 520 });
+    go($('table').querySelector('.role'), [{ transform: 'translateY(10px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 480, delay: 90, fill: 'backwards' });
+    [...(grid?.children ?? [])].forEach((c, i) =>
+      go(c, [{ transform: 'translateY(12px) scale(.96)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: 140 + i * 45, fill: 'backwards' }));
+  } else {
+    // голоса: значок подпрыгивает, когда за игрока добавился голос
+    for (const s of v.seats) {
+      if ((s.votes ?? 0) > (A.votes[s.id] ?? 0)) {
+        go(cardOf(s.id)?.querySelector('.vt'), [{ transform: 'scale(.2)' }, { transform: 'scale(1.35)', offset: 0.6 }, { transform: 'scale(1)' }], { duration: 420 });
+      }
+    }
+    // мой выбор — карточка «отзывается»
+    if (v.me && v.me.vote !== A.myVote && v.me.vote !== null) {
+      go(v.me.vote === 0 ? grid?.querySelector('.seat.none') : cardOf(v.me.vote), [{ transform: 'scale(1)' }, { transform: 'scale(1.06)', offset: 0.4 }, { transform: 'scale(1)' }], { duration: 320 });
+    }
+  }
+  // выбывший: встряхивается и гаснет
+  if (A.alive && !fresh) {
+    for (const s of v.seats) {
+      if (A.alive.has(s.id) && !s.alive) {
+        go(cardOf(s.id), [
+          { transform: 'none', filter: 'none', opacity: 1 },
+          { transform: 'translateX(-6px) rotate(-2deg)', offset: 0.15 },
+          { transform: 'translateX(6px) rotate(2deg)', offset: 0.3 },
+          { transform: 'translateX(-4px)', offset: 0.45 },
+          { transform: 'none', filter: 'grayscale(1)', opacity: 0.45 },
+        ], { duration: 900, delay: 300, fill: 'backwards' });
+      }
+    }
+  }
+  // журнал: новые события выезжают сверху
+  // журнал приходит последними 8 событиями — новые ищем до прошлого последнего
+  const shown = [...v.log].reverse();
+  const seen = shown.indexOf(A.last);
+  const newLog = fresh || A.last === null ? 0 : seen < 0 ? shown.length : seen;
+  if (newLog > 0) {
+    [...$('moves').children].slice(0, newLog).forEach((e, i) =>
+      go(e, [{ transform: 'translateY(-10px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 400, delay: i * 80, fill: 'backwards' }));
+  }
+
+  A.room = roomId;
+  A.phase = phaseKey;
+  A.votes = Object.fromEntries(v.seats.map((s) => [s.id, s.votes ?? 0]));
+  A.alive = new Set(v.seats.filter((s) => s.alive).map((s) => s.id));
+  A.last = v.log.at(-1) ?? null;
+  A.myVote = v.me?.vote ?? null;
+}
+
 function renderMafia(v) {
   const me = v.me;
   const night = v.stage === 'night';
@@ -941,6 +1006,7 @@ function renderMafia(v) {
     const can = !v.status.over && v.targets.includes(s.id);
     const cls = 'seat' + (s.alive ? '' : ' dead') + (me?.vote === s.id ? ' voted' : '') + (s.id === v.you.id ? ' me' : '') + (can ? ' can' : '') + (s.role?.includes('ovchi') ? ' hunter' : '');
     const card = el(can ? 'button' : 'div', cls);
+    card.dataset.id = s.id;
     // в кружке — первая буква имени; у ботов (имя с 🤖) — робот
     const letter = (s.name ?? '').includes('🤖') ? '🤖' : ((s.name ?? '').match(/[\p{L}\p{N}]/u)?.[0] ?? '?').toUpperCase();
     const av = el('div', 'av', s.alive ? letter : '💀');
@@ -982,6 +1048,7 @@ function renderMafia(v) {
   const more = v.canExtend ? button(`⏳ +${v.extendSec} soniya`, () => run('move', { extend: true })) : null;
   const leave = me?.alive && !v.status.over ? button('🚪 Oʻyindan chiqish', confirmLeave, 'danger') : null;
   actions(more, leave, v.phase === 'over' ? againBtn() : null);
+  animateMafia(v);
 }
 
 async function vote(target) {
