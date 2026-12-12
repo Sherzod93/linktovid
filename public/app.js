@@ -380,13 +380,11 @@ const cardRow = (cards, cls) => {
   return row;
 };
 
+// Бура: всё на зелёном столе — соперники сверху (имя, карты рубашкой, чей ход), в центре —
+// текущий ход и ответы, сбоку — козырь и колода; своя рука веером под столом.
 function renderBura(v) {
   const myTurn = v.phase === 'playing' && v.turn === v.you.id;
   const name = (id) => v.seats.find((x) => x.id === id)?.name ?? '';
-  for (const s of v.seats) {
-    const note = s.out ? '🏳' : `${s.cards} karta`;
-    $('players').append(playerRow(null, s.name, s.id === v.you.id, !v.status.over && s.id === v.turn, note));
-  }
 
   if (v.status.over) {
     setStatus(`🏁 ${v.status.text} Gʻolib: ${v.status.winners.join(', ')}.`, 'alert');
@@ -396,32 +394,54 @@ function renderBura(v) {
     setStatus(`${name(v.turn)} ${v.table ? 'javob beryapti' : 'yuryapti'}…` + (v.you.player ? '' : ' Siz tomosha qilyapsiz.'));
   }
 
-  const table = $('table');
-  const info = el('div', 'info');
-  info.append(el('span', '', 'Kozir:'), cardEl(v.trump, 'mini'), el('span', '', `Dastada: ${v.deck}`));
-  if (v.points !== null) info.append(el('span', 'pts', `Ochkolaringiz: ${v.points}`));
-  table.append(info);
+  const felt = el('div', 'felt bura');
 
+  // соперники (и я, если только смотрю) — сверху стола
+  const others = el('div', 'opps');
+  for (const s of v.seats) {
+    if (s.id === v.you.id) continue;
+    const opp = el('div', 'opp' + (!v.status.over && s.id === v.turn ? ' turn' : '') + (s.out ? ' out' : ''));
+    const backs = el('div', 'backs');
+    for (let i = 0; i < Math.min(s.cards, 6); i++) backs.append(backEl('tiny'));
+    opp.append(backs, el('div', 'nm', (s.out ? '🏳 ' : '') + s.name));
+    others.append(opp);
+  }
+  felt.append(others);
+
+  // центр стола
+  const mid = el('div', 'mid');
   if (v.status.over) {
     const list = el('div', 'scores');
     for (const x of v.status.scores) list.append(el('div', x.win ? 'win' : '', `${x.win ? '🏆' : x.out ? '🏳' : '▫️'} ${x.name} — ${x.pts}`));
-    table.append(list);
+    mid.append(list);
   } else if (v.table) {
     const t = v.table;
-    const felt = el('div', 'felt');
-    felt.append(el('div', 'label', `${t.by} yurdi:`), cardRow(t.lead));
+    mid.append(el('div', 'label', `${t.by} yurdi`), cardRow(t.lead));
     for (const a of t.answers) {
-      felt.append(el('div', 'label', `${a.name}: ${a.beat ? 'urdi' : 'ura olmadi'}`));
-      felt.append(a.beat ? cardRow(a.cards) : rowOfBacks(a.count)); // не побил — карты закрыты
+      mid.append(el('div', 'label', `${a.name}: ${a.beat ? 'urdi ⚔' : 'ura olmadi'}`));
+      mid.append(a.beat ? cardRow(a.cards) : rowOfBacks(a.count)); // не побил — карты закрыты
     }
-    if (t.answers.length) felt.append(el('div', 'label', 'Urish kerak:'), cardRow(t.best));
-    table.append(felt);
+    if (t.answers.length) mid.append(el('div', 'label', 'Urish kerak:'), cardRow(t.best));
   } else if (v.lastTrick) {
     const lt = v.lastTrick;
-    const felt = el('div', 'felt quiet');
-    felt.append(el('div', 'label', `Oldingi olish: ${lt.winner} — ${lt.beaten ? 'urdi' : 'yurishi urilmadi'}`), cardRow(lt.cards));
-    table.append(felt);
+    const prev = el('div', 'prev');
+    prev.append(el('div', 'label', `Oldingi: ${lt.winner} — ${lt.beaten ? 'urdi' : 'olib ketdi'}`), cardRow(lt.cards));
+    mid.append(prev);
+  } else {
+    mid.append(el('div', 'label hint', myTurn ? 'Kartani tanlab, yuring' : 'Stol boʻsh'));
   }
+
+  // козырь и колода — справа
+  const side = el('div', 'deck');
+  const pile = el('div', 'pile');
+  pile.append(cardEl(v.trump, 'trump'), ...(v.deck ? [backEl('top')] : []));
+  side.append(pile, el('div', 'label', `Kozir · ${v.deck ? `dastada ${v.deck}` : 'dasta tugadi'}`));
+  const center = el('div', 'center');
+  center.append(mid, side);
+  felt.append(center);
+
+  if (v.points !== null) felt.append(el('div', 'mine', `Ochkolaringiz: ${v.points}`));
+  $('table').append(felt);
 
   // своя рука: нажать — выбрать, ещё раз — снять
   const key = JSON.stringify([v.hand, v.turn, v.table?.answers.length ?? -1]);
@@ -430,25 +450,26 @@ function renderBura(v) {
     picked = [];
   }
   if (v.hand.length) {
-    const hand = el('div', 'hand');
+    const hand = el('div', 'hand' + (myTurn ? ' active' : ''));
     v.hand.forEach((c, i) => {
       const e = cardEl(c, 'big' + (picked.includes(i) ? ' picked' : ''));
       e.style.setProperty('--fan', `${(i - (v.hand.length - 1) / 2) * 7}deg`);
       e.onclick = () => {
         if (!myTurn) return toast('Hozir sizning navbatingiz emas.');
         picked = picked.includes(i) ? picked.filter((x) => x !== i) : [...picked, i];
+        tg?.HapticFeedback?.selectionChanged?.();
         render(view);
       };
       hand.append(e);
     });
-    table.append(el('div', 'label', 'Kartalaringiz:'), hand);
+    $('table').append(hand);
   }
 
   const play = myTurn
-    ? button(`${v.table ? '⚔ Javob berish' : '▶ Yurish'} (${picked.length})`, async () => {
+    ? button(`${v.table ? '⚔ Javob berish' : '▶ Yurish'}${picked.length ? ` (${picked.length})` : ''}`, async () => {
         if (!picked.length) return toast('Avval kartani tanlang.');
         if (await run('move', { cards: picked })) tg?.HapticFeedback?.impactOccurred('light');
-      })
+      }, picked.length ? 'go' : 'go idle')
     : null;
   const mine = v.seats.find((x) => x.id === v.you.id);
   actions(play, mine && !mine.out && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' ? againBtn() : null);

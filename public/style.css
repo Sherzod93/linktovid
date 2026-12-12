@@ -244,3 +244,34 @@ button.seat { cursor: pointer; }
 .seat { box-shadow: 0 1px 3px #0002; transition: transform .1s; }
 button.seat:active { transform: scale(.98); }
 .seat.voted { box-shadow: 0 0 0 2px var(--accent), 0 3px 8px #0003; }
+
+/* ---------- бура: всё на столе ---------- */
+.felt.bura { padding: 14px 12px 12px; gap: 10px; min-height: 300px; }
+.opps { display: flex; justify-content: space-around; gap: 8px; flex-wrap: wrap; }
+.opp { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 8px; border-radius: 12px; transition: background .2s; }
+.opp .nm { color: #eaf7ee; font-size: 13px; font-weight: 600; text-shadow: 0 1px 1px #0008; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opp.turn { background: #ffffff1f; box-shadow: 0 0 0 2px #ffd54a; }
+.opp.turn .nm::before { content: "⏳ "; }
+.opp.out { opacity: .45; }
+.backs { display: flex; height: 40px; }
+.card.tiny { width: 28px; height: 40px; border-radius: 4px; margin-left: -14px; }
+.card.tiny:first-child { margin-left: 0; }
+.center { display: flex; align-items: center; gap: 10px; flex: 1; }
+.mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; }
+.mid .cards { justify-content: center; }
+.mid .label.hint { opacity: .7; font-size: 14px; }
+.mid .prev { opacity: .65; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.mid .scores { background: #0000004d; color: #fff; width: 100%; }
+.deck { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pile { position: relative; width: 84px; height: 62px; }
+.pile .card { position: absolute; width: 40px; height: 58px; }
+.pile .trump { left: 34px; top: 2px; transform: rotate(90deg); transform-origin: 50% 50%; }
+.pile .top { z-index: 1; }
+.pile .trump .cr.br { display: none; }
+.pile .top { left: 0; top: 2px; }
+.deck .label { font-size: 12px; }
+.felt .mine { align-self: flex-end; color: #fff3c4; font-weight: 700; font-size: 14px; text-shadow: 0 1px 1px #0008; }
+.hand { margin-top: 4px; }
+.hand:not(.active) .card.big { filter: saturate(.85) brightness(.96); }
+button.go { min-width: 150px; }
+button.go.idle { opacity: .6; }
