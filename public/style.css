@@ -284,7 +284,7 @@ button.go.idle { opacity: .6; }
 .felt.bura .row { display: flex; align-items: center; gap: 6px; flex: 1; }
 .felt.bura .side { flex: none; display: flex; flex-direction: column; gap: 8px; }
 .felt.bura .row .center { flex: 1; min-width: 0; }
-#app.wide { max-width: 860px; }
+#app.wide { max-width: none; }
 #app.wide header h1 { display: none; }
 #app.wide .felt.bura { border-radius: 120px / 60px; padding: 12px 22px; min-height: 0; }
 #app.wide .hand { padding-top: 8px; }
@@ -294,7 +294,7 @@ button.go.idle { opacity: .6; }
 /* телефон держат вертикально — всё повёрнуто на 90°: повернуть телефон боком и играть */
 body.turned { overflow: hidden; }
 body.turned #app {
-  position: fixed; top: 0; left: 100vw; width: 100vh; height: 100vw; max-width: none;
+  position: fixed; top: 0; left: var(--turn-h, 100vw); width: var(--turn-w, 100vh); height: var(--turn-h, 100vw); max-width: none;
   transform: rotate(90deg); transform-origin: top left; overflow-y: auto; padding: 8px 14px;
 }
 body.turned .toast { transform: translateX(-50%) rotate(90deg); }
@@ -313,3 +313,15 @@ body.turned .toast { transform: translateX(-50%) rotate(90deg); }
 #app.wide .hand { padding: 6px 0 2px; }
 #app.wide footer { margin-top: 6px; }
 #app.wide footer button { padding: 7px 14px; }
+/* стол во всю ширину: меньше полей, места у сидящих сбоку — не больше нужного */
+#app.wide .felt.bura { width: 100%; padding: 8px 12px; border-radius: 90px / 50px; }
+#app.wide .felt.bura .side { max-width: 70px; }
+#app.wide .opp .nm { max-width: 70px; font-size: 12px; }
+#app.wide .mid { gap: 4px 10px; }
+/* повёрнутый экран невысокий — рука и кнопки поменьше, чтобы всё влезло без прокрутки */
+body.turned #app .card.big { width: 54px; height: 78px; }
+body.turned #app .card.big .s { font-size: 26px; }
+body.turned #app .card.big .cr { font-size: 13px; }
+body.turned #app .card.big .cr i { font-size: 11px; }
+body.turned #app .hand { padding: 4px 0 0; }
+body.turned #app .felt.bura { padding: 6px 12px; }

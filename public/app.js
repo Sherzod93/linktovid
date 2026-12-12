@@ -531,11 +531,20 @@ const cardRow = (cards, cls) => {
 // текущий ход и ответы, сбоку — козырь и колода; своя рука веером под столом.
 // Альбомный стол: в буре больше трёх игроков — соперники рассаживаются слева, сверху и справа.
 // Телефон держат вертикально — страница поворачивается на 90°, и его удобно повернуть боком.
+// Размер повёрнутой страницы — в пикселях видимой области (100vh в Telegram больше видимого:
+// правая часть стола уходила за край).
 function setWide(on) {
+  const turned = on && innerHeight > innerWidth;
   $('app').classList.toggle('wide', on);
-  document.body.classList.toggle('turned', on && innerHeight > innerWidth);
+  document.body.classList.toggle('turned', turned);
+  const root = document.documentElement.style;
+  if (turned) {
+    root.setProperty('--turn-w', `${tg?.viewportStableHeight || innerHeight}px`);
+    root.setProperty('--turn-h', `${innerWidth}px`);
+  }
 }
 addEventListener('resize', () => view?.game === 'bura' && render(view));
+tg?.onEvent?.('viewportChanged', () => view?.game === 'bura' && render(view));
 
 function oppEl(v, s) {
   const opp = el('div', 'opp' + (!v.status.over && s.id === v.turn ? ' turn' : '') + (s.out ? ' out' : ''));
