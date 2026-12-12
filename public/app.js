@@ -27,7 +27,116 @@ const pieceSvg = (color, type) =>
 // 3D — доска под наклоном, фигуры стоят; выбор помнится в браузере
 let board3d = localStorage.getItem('board3d') !== '0';
 function apply3d() {
-  $('stage').classList.toggle('d3', board3d && ['chess', 'checkers'].includes(view?.game));
+  const real = chess3d();
+  $('stage').classList.toggle('d3', board3d && view?.game === 'checkers');
+  $('stage').hidden = real;
+  $('board3d').hidden = !real;
+}
+
+// ---------- шахматы в настоящем 3D: chessboard3.js (three.js, WebGL), public/vendor/chessboard3 ----------
+// Фигуры — 3D-модели, доску можно вращать пальцем по пустому месту; ход — перетащить фигуру.
+// Нет WebGL — остаётся наклонная доска на CSS. Скрипты (~1 МБ) грузятся, только когда нужны.
+let hasWebgl = null;
+function webgl() {
+  if (hasWebgl === null) {
+    try {
+      const c = document.createElement('canvas');
+      hasWebgl = Boolean(c.getContext('webgl') || c.getContext('experimental-webgl'));
+    } catch {
+      hasWebgl = false;
+    }
+  }
+  return hasWebgl;
+}
+const chess3d = () => board3d && view?.game === 'chess' && webgl();
+
+const loadScript = (src) =>
+  new Promise((ok, no) => {
+    const tag = document.createElement('script');
+    tag.src = src;
+    tag.onload = ok;
+    tag.onerror = no;
+    document.head.append(tag);
+  });
+let libLoading = null;
+const loadLib = () =>
+  (libLoading ??= (async () => {
+    // ?v= — сменить при правке файлов в vendor/: браузер держит их неделю
+    for (const f of ['three.min.js', 'OrbitControls.js', 'chessboard3.js']) await loadScript(`vendor/chessboard3/${f}?v=2`);
+  })());
+
+// цвет фона страницы числом 0xRRGGBB — доска стоит «на странице», без серого квадрата
+function pageColor() {
+  const m = getComputedStyle(document.body).backgroundColor.match(/\d+/g) ?? [255, 255, 255];
+  return (Number(m[0]) << 16) | (Number(m[1]) << 8) | Number(m[2]);
+}
+
+let b3 = null; // { widget, fen, orient }
+let b3Creating = null;
+async function drawChess3d(v) {
+  const fen = v.fen.split(' ')[0];
+  const orient = v.you.color === 'b' ? 'black' : 'white';
+  if (!b3) {
+    if (!b3Creating) {
+      $('board3d').textContent = '3D taxta yuklanmoqda…';
+      b3Creating = loadLib()
+        .then(() => {
+          $('board3d').textContent = '';
+          const widget = new window.ChessBoard3('board3d', { // по ID: DOM-узел библиотека отвергает (ждёт jQuery)
+            position: fen,
+            orientation: orient,
+            draggable: true,
+            pieceSet: 'vendor/chessboard3/pieces/{piece}.json',
+            fontData: 'vendor/chessboard3/helvetiker.json',
+            backgroundColor: pageColor(),
+            lightSquareColor: 0xf0d6ae,
+            darkSquareColor: 0x9c6a44,
+            whitePieceColor: 0xf3e6cc,
+            blackPieceColor: 0x2a2320,
+            onDragStart: (src, piece) => dragStart3d(widget, src, piece),
+            onDrop: (src, to) => drop3d(widget, src, to),
+          });
+          b3 = { widget, fen, orient };
+        })
+        .catch(() => {
+          // не загрузилось — играем на обычной доске
+          hasWebgl = false;
+          toast('3D taxta yuklanmadi — oddiy taxta.');
+        })
+        .finally(() => (b3Creating = null));
+    }
+    await b3Creating;
+    if (!b3) return render(view);
+  }
+  if (b3.orient !== orient) {
+    b3.widget.orientation(orient);
+    b3.orient = orient;
+  }
+  const now = view.fen.split(' ')[0]; // пока грузилось, мог прийти новый ход
+  if (b3.fen !== now) {
+    b3.widget.position(now, true);
+    b3.fen = now;
+  }
+}
+
+function dragStart3d(widget, src, piece) {
+  if (!view || view.phase !== 'playing' || !view.you.color || view.turn !== view.you.color) return false;
+  if (piece[0] !== view.you.color) return false;
+  const to = view.legal.filter((m) => m.from === src).map((m) => m.to);
+  if (!to.length) return false;
+  to.forEach((sq) => widget.greySquare(sq)); // куда можно — тёмные клетки
+  tg?.HapticFeedback?.selectionChanged?.();
+  return true;
+}
+
+function drop3d(widget, src, to) {
+  widget.removeGreySquares();
+  if (src === to || !view.legal.some((m) => m.from === src && m.to === to)) return 'snapback';
+  b3.fen = null; // позицию после хода (рокировка, взятие на проходе, ферзь) пришлёт сервер
+  run('move', { from: src, to }).then((ok) => {
+    if (ok) tg?.HapticFeedback?.impactOccurred('light');
+    else drawChess3d(view);
+  });
 }
 const toggle3dBtn = () =>
   button(board3d ? '⬛ 2D' : '🧊 3D', () => {
@@ -253,14 +362,15 @@ function renderDuel(v) {
     const who = v.status.winner ? ` Gʻolib: ${v.players[v.status.winner].name}.` : '';
     setStatus(`${v.status.text}${who}`, 'alert');
   } else if (me && v.turn === me) {
-    setStatus((check ? 'Shoh! ' : '') + (v.chain ? 'Urishda davom eting!' : 'Sizning navbatingiz.'), 'turn');
+    setStatus((check ? 'Shoh! ' : '') + (v.chain ? 'Urishda davom eting!' : chess3d() ? 'Sizning navbatingiz — figurani surib yuring.' : 'Sizning navbatingiz.'), 'turn');
   } else {
     setStatus(`${check ? 'Shoh! ' : ''}${v.players[v.turn].name} yuradi.` + (me ? '' : ' Siz oʻyinni tomosha qilyapsiz.'), check ? 'alert' : '');
   }
 
   if (v.game === 'chess') {
     if (selected && !v.legal.some((m) => m.from === selected)) selected = null;
-    drawChess(v);
+    if (chess3d()) drawChess3d(v);
+    else drawChess(v);
     $('moves').textContent = v.history.map((m, i) => (i % 2 ? m : `${i / 2 + 1}. ${m}`)).join(' ');
     $('moves').scrollTop = 1e6;
   } else {

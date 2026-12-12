@@ -8,7 +8,7 @@ import { verifyInitData } from './auth.js';
 import { getRoom, view, join, act, resign, addBot, start, createRoom, GAMES, gameList } from './rooms.js';
 
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8' };
 
 // Заголовки безопасности — вариант правила для Telegram Mini App: без X-Frame-Options,
 // встраивать страницу разрешено только Telegram.
@@ -43,6 +43,11 @@ async function serveStatic(req, res) {
   if (!file.startsWith(PUBLIC + path.sep)) return send(res, 404, 'Topilmadi', 'text/plain; charset=utf-8');
   try {
     const data = await fs.readFile(file);
+    // сторонние библиотеки (vendor/ — 3D-доска, ~1 МБ) не меняются: браузер держит их неделю
+    if (rel.startsWith('vendor/')) {
+      res.writeHead(200, { ...SECURITY, 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'public, max-age=604800' });
+      return res.end(data);
+    }
     return send(res, 200, data, TYPES[path.extname(file)] ?? 'application/octet-stream');
   } catch {
     return send(res, 404, 'Topilmadi', 'text/plain; charset=utf-8');

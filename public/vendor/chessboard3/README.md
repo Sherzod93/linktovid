@@ -1,0 +1,10 @@
+# chessboard3.js 0.1.3 — 3D-доска для шахмат в Mini App
+
+Источник: https://github.com/jtiscione/chessboard3js (ветка gh-pages), лицензия MIT — файл LICENSE.
+three.js r80 и OrbitControls — оттуда же. Фигуры — набор classic (pieces/), шрифт подписей — helvetiker.
+
+Правка в chessboard3.js одна: `RENDERER.setPixelRatio(...)` после создания WebGLRenderer
+(помечена комментарием linktovid) — без неё на телефонах доска размыта.
+Вторая правка, следствие первой: в расчёте луча под пальцем (`pickingRayCaster`, им же пользуется `projectOntoPlane`)
+`domElement.width/height` заменены на `clientWidth/clientHeight` — иначе при pixelRatio 2 нажатие
+попадает не в ту клетку.
