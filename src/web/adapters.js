@@ -14,7 +14,7 @@
 import { chess } from '../games/chess.js';
 import { checkers, captures, quietMoves, mustCapture } from '../games/checkers.js';
 import { bura, points, MIN_PLAYERS, MAX_PLAYERS } from '../games/bura.js';
-import { mafia, top, ROLE, EXTEND_SEC, MIN_PLAYERS as MAFIA_MIN, MAX_PLAYERS as MAFIA_MAX } from '../games/mafia-core.js';
+import { mafia, top, ROLE, EXTEND_SEC, huntersCount, MIN_PLAYERS as MAFIA_MIN, MAX_PLAYERS as MAFIA_MAX } from '../games/mafia-core.js';
 import { shuffle } from '../games/util.js';
 
 export const BOT_ID = 0; // бот в шахматах и шашках; боты буры и мафии — отрицательные id
@@ -282,6 +282,7 @@ const mafiaRoom = {
       noneBy: showVotes && !night ? by[0] ?? [] : [],
       votes: showVotes ? [...s.votes].map(([from, to]) => ({ from: name(from), to: to ? name(to) : 'hech kim' })) : [],
       waitingFor: mafia.voters(s).filter((id) => !s.votes.has(id)).length,
+      hunters: huntersCount(s.ids.length), // сколько охотников в игре — по правилу и так известно всем
       log: s.log.slice(-8),
       status: { over: st.over, text: st.text ?? '', winner: st.winner ?? null },
     };

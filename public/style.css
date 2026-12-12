@@ -379,3 +379,47 @@ body #app .felt.bura .mid .play .label { max-width: calc(var(--cw, 62px) + 30px)
 .felt.bura .mid .play.best .cards { border-radius: 10px; box-shadow: 0 0 0 3px #f5c542, 0 0 14px #f5c54299; }
 body.turned #app .card.big { width: 62px; height: 89px; }
 body.turned #app .card.big .s { font-size: 30px; }
+
+/* ---------- мафия: плашка фазы, роль, игроки сеткой ---------- */
+body.mafia-night { background: #0e1424; color: #e6ebf5; transition: background .6s; }
+body.mafia-night .status { color: #9fb3d9; }
+.phase { border-radius: 16px; padding: 14px 16px; color: #fff; box-shadow: 0 8px 20px #0003; position: relative; overflow: hidden; }
+.phase.day { background: linear-gradient(135deg, #ffb347, #ff7e5f 60%, #f05d6c); }
+.phase.night { background: radial-gradient(circle at 85% 15%, #fff6 0 6px, transparent 7px), radial-gradient(circle at 20% 30%, #fff8 0 1.5px, transparent 2px),
+  radial-gradient(circle at 60% 70%, #fff6 0 1px, transparent 2px), radial-gradient(circle at 40% 15%, #fff7 0 1px, transparent 2px), linear-gradient(135deg, #1b2a52, #0b1026); }
+.phase.over { background: linear-gradient(135deg, #3a7d44, #1f4d2b); }
+.ph-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ph-title { font-size: 22px; font-weight: 800; text-shadow: 0 2px 4px #0004; }
+.ph-timer { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; background: #0003; border-radius: 10px; padding: 2px 10px; }
+.ph-timer.low { background: #d32f2f; animation: pulse 1s infinite; }
+@keyframes pulse { 50% { transform: scale(1.08); } }
+.ph-todo { margin-top: 8px; font-size: 16px; font-weight: 600; line-height: 1.3; }
+.ph-vote { margin-top: 8px; display: inline-block; background: #ffffff2e; border-radius: 999px; padding: 4px 12px; font-size: 14px; font-weight: 600; }
+.ph-vote.wait { background: #0003; }
+.role { display: flex; align-items: center; gap: 12px; }
+.role .ic { font-size: 38px; line-height: 1; filter: drop-shadow(0 2px 3px #0006); }
+.role .tx { flex: 1; min-width: 0; }
+.role .mates { margin-top: 6px; font-weight: 600; opacity: 1; }
+.counts { display: flex; flex-wrap: wrap; gap: 6px; }
+.counts span { background: var(--card); border-radius: 999px; padding: 5px 11px; font-size: 13px; font-weight: 600; box-shadow: 0 1px 3px #0002; }
+body.mafia-night .counts span, body.mafia-night .seat, body.mafia-night .rules, body.mafia-night .moves { background: #1a2338; color: #e6ebf5; }
+.seats.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.seats.grid .seat { flex-wrap: nowrap; align-items: center; padding: 8px; gap: 8px; position: relative; min-height: 58px; }
+.seat .av { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 17px;
+  background: #555; box-shadow: inset 0 -3px 0 #0002; }
+.seat .inf { flex: 1; min-width: 0; }
+.seat .inf .nm { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seat .inf .rl, .seat .inf .by { font-size: 11px; color: var(--hint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seats.grid .seat .vt { position: absolute; top: -6px; right: -6px; min-width: 22px; height: 22px; border-radius: 11px; background: #e53935; color: #fff;
+  font-size: 12px; font-weight: 800; display: grid; place-items: center; padding: 0 5px; margin: 0; box-shadow: 0 2px 4px #0004; }
+.seats.grid .seat.can { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.seats.grid .seat.voted { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--card)); }
+.seats.grid .seat.dead { opacity: .45; filter: grayscale(1); }
+.seats.grid .seat.dead.hunter { opacity: .7; filter: none; }
+.seats.grid .seat.none { grid-column: 1 / -1; justify-content: center; min-height: 0; }
+.rules { background: var(--card); border-radius: 12px; padding: 8px 12px; font-size: 13px; line-height: 1.4; }
+.rules summary { font-weight: 700; cursor: pointer; }
+.rules div { margin-top: 6px; }
+.moves.feed { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; white-space: normal; }
+.moves.feed .ev { padding: 6px 10px; border-radius: 8px; background: #0000000d; font-size: 13px; }
+.moves.feed .ev:first-child { font-weight: 700; background: color-mix(in srgb, var(--accent) 14%, transparent); }

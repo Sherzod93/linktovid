@@ -349,6 +349,8 @@ function render(v) {
   $('moves').textContent = '';
   clearInterval(tick);
   setWide(false);
+  document.body.classList.remove('mafia-night');
+  $('moves').classList.remove('feed');
   if (v.menu) return renderMenu(v);
   if (v.phase === 'waiting') return renderWaiting(v);
   if (v.game === 'bura') return renderBura(v);
@@ -769,60 +771,115 @@ function renderBura(v) {
 
 const mmss = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
+// Мафия: плашка фазы (что делать сейчас и сколько осталось), своя роль с целью, игроки сеткой
+// (нажать — голос), журнал событий списком, правила под спойлером. Ночью страница тёмная.
+const AVATAR_COLORS = ['#e57373', '#64b5f6', '#81c784', '#ffb74d', '#ba68c8', '#4db6ac', '#f06292', '#a1887f', '#7986cb', '#dce775'];
+const avatarColor = (id) => AVATAR_COLORS[Math.abs(Number(id) || 0) % AVATAR_COLORS.length];
+
 function renderMafia(v) {
   const me = v.me;
   const night = v.stage === 'night';
+  document.body.classList.toggle('mafia-night', night && !v.status.over);
+  const table = $('table');
+  const nameOf = (id) => v.seats.find((x) => x.id === id)?.name;
 
-  // статус и обратный отсчёт до конца фазы
-  if (v.status.over) setStatus(`🏁 ${v.status.text}`, 'alert');
-  else {
-    const head = night ? `🌙 ${v.round}-kecha` : `☀️ ${v.round}-kun`;
-    const what = !me ? 'Siz tomosha qilyapsiz.'
-      : !me.alive ? 'Siz oʻyindan chiqdingiz — tomosha qiling.'
-      : night ? (me.role === 'hunter' ? 'Qurbonni tanlang.' : 'Shahar uxlaydi — ovchilar tanlayapti.')
-      : 'Muhokama qiling va kimni haydashga ovoz bering.';
+  // что делать сейчас — одной фразой, крупно
+  let todo;
+  if (v.status.over) todo = v.status.text;
+  else if (!me) todo = 'Siz tomosha qilyapsiz.';
+  else if (!me.alive) todo = 'Siz oʻyindan chiqdingiz — endi faqat tomosha.';
+  else if (night) todo = me.role === 'hunter' ? 'Kimni ovlaysiz? Pastdan oʻyinchini bosing 👇' : 'Shahar uxlaydi. Ovchilar qurbon tanlayapti — kuting…';
+  else todo = 'Kim ovchi? Muhokama qiling va haydaladiganni bosing 👇';
+  const myVote = me?.vote === undefined || me?.vote === null ? null : me.vote === 0 ? 'Hech kim' : nameOf(me.vote);
+
+  const phase = el('div', 'phase ' + (v.status.over ? 'over' : night ? 'night' : 'day'));
+  const top = el('div', 'ph-top');
+  top.append(el('div', 'ph-title', v.status.over ? '🏁 Oʻyin tugadi' : night ? `🌙 ${v.round}-kecha` : `☀️ ${v.round}-kun`));
+  const timer = el('div', 'ph-timer', '');
+  if (!v.status.over && v.left !== null) top.append(timer);
+  phase.append(top, el('div', 'ph-todo', todo));
+  if (myVote && !v.status.over) phase.append(el('div', 'ph-vote', `✅ Ovozingiz: ${myVote}`));
+  else if (v.canVote && !v.status.over) phase.append(el('div', 'ph-vote wait', '⏳ Siz hali ovoz bermadingiz'));
+  table.append(phase);
+
+  if (!v.status.over) {
     const until = Date.now() + (v.left ?? 0) * 1000;
-    const draw = () => setStatus(`${head} · ${mmss(Math.max(0, Math.round((until - Date.now()) / 1000)))} · ${what}`, v.canVote && me.vote === null ? 'turn' : '');
+    const draw = () => {
+      const sec = Math.max(0, Math.round((until - Date.now()) / 1000));
+      timer.textContent = mmss(sec);
+      timer.classList.toggle('low', sec <= 10);
+      setStatus(night ? 'Tun — ovchilar vaqti' : 'Kun — shahar vaqti', v.canVote && me?.vote === null ? 'turn' : '');
+    };
     draw();
     if (v.left !== null) tick = setInterval(draw, 1000);
-  }
+  } else setStatus(v.status.winner === 'hunter' ? '🔫 Ovchilar yutdi' : '🙂 Tinch aholi yutdi', 'alert');
 
   // своя роль — видна только себе
-  const table = $('table');
   if (me) {
+    const hunter = me.role === 'hunter';
     const role = el('div', 'role ' + me.role);
-    role.append(el('div', 'big', `Siz — ${me.roleName}`));
-    let hint = me.role === 'hunter'
-      ? (me.mates.length ? `Boshqa ovchilar: ${me.mates.join(', ')}.` : 'Siz yagona ovchisiz.') + ' Kechasi qurbonni tanlaysiz.'
-      : 'Kunduzi ovchilarni aniqlang va ularga qarshi ovoz bering.';
-    if (!me.alive) hint = 'Siz oʻyindan chiqdingiz.';
-    role.append(el('div', 'hint', hint));
+    role.append(el('div', 'ic', hunter ? '🔫' : '🙂'));
+    const txt = el('div', 'tx');
+    txt.append(el('div', 'big', `Siz — ${hunter ? 'OVCHI' : 'TINCH AHOLI'}`));
+    txt.append(el('div', 'hint', !me.alive ? 'Siz oʻyindan chiqdingiz.'
+      : hunter ? 'Maqsad: tinch aholini kamaytirish. Kechasi qurbon tanlaysiz, kunduzi oʻzingizni oshkor qilmang.'
+      : 'Maqsad: ovchilarni topib haydash. Kunduzi shubhali oʻyinchiga ovoz bering.'));
+    if (hunter && me.alive) txt.append(el('div', 'hint mates', me.mates.length ? `🤝 Sheriklaringiz: ${me.mates.join(', ')}` : '🤝 Siz yagona ovchisiz.'));
+    role.append(txt);
     table.append(role);
   }
 
-  // игроки: нажать — голос; видны голоса (днём — всем, ночью — охотникам)
-  const list = el('div', 'seats');
+  // кто ещё в игре
+  const alive = v.seats.filter((s) => s.alive).length;
+  const deadHunters = v.seats.filter((s) => !s.alive && s.role?.includes('ovchi')).length;
+  const counts = el('div', 'counts');
+  counts.append(el('span', '', `👥 Tirik: ${alive} / ${v.seats.length}`), el('span', '', `🔫 Ovchilar: ${v.hunters - deadHunters} ta qoldi`));
+  if (!v.status.over && v.waitingFor) counts.append(el('span', '', `🗳 Kutilmoqda: ${v.waitingFor}`));
+  table.append(counts);
+
+  // игроки сеткой: нажать — голос; видны голоса (днём — всем, ночью — охотникам)
+  const grid = el('div', 'seats grid');
   for (const s of v.seats) {
     const can = !v.status.over && v.targets.includes(s.id);
-    const row = el(can ? 'button' : 'div', 'seat' + (s.alive ? '' : ' dead') + (me?.vote === s.id ? ' voted' : '') + (s.id === v.you.id ? ' me' : ''));
-    row.append(el('span', 'nm', (s.alive ? '' : '💀 ') + s.name + (s.id === v.you.id ? ' (siz)' : '')));
-    if (s.role) row.append(el('span', 'rl', s.role));
-    if (s.votes) row.append(el('span', 'vt', `🗳 ${s.votes}`));
-    // кто голосовал: днём — всем, ночью — охотникам и выбывшим (сервер другим не присылает)
-    if (s.by.length) row.append(el('span', 'by', `${night ? '🔫' : '←'} ${s.by.join(', ')}`));
-    if (can) row.onclick = () => vote(s.id);
-    list.append(row);
+    const cls = 'seat' + (s.alive ? '' : ' dead') + (me?.vote === s.id ? ' voted' : '') + (s.id === v.you.id ? ' me' : '') + (can ? ' can' : '') + (s.role?.includes('ovchi') ? ' hunter' : '');
+    const card = el(can ? 'button' : 'div', cls);
+    // в кружке — первая буква имени; у ботов (имя с 🤖) — робот
+    const letter = (s.name ?? '').includes('🤖') ? '🤖' : ((s.name ?? '').match(/[\p{L}\p{N}]/u)?.[0] ?? '?').toUpperCase();
+    const av = el('div', 'av', s.alive ? letter : '💀');
+    if (s.alive) av.style.background = avatarColor(s.id);
+    card.append(av);
+    const info = el('div', 'inf');
+    info.append(el('div', 'nm', (s.name ?? '').replace('🤖', '').trim() + (s.id === v.you.id ? ' (siz)' : '')));
+    if (s.role) info.append(el('div', 'rl', s.role));
+    if (s.by.length) info.append(el('div', 'by', `${night ? '🔫' : '🗳'} ${s.by.join(', ')}`));
+    card.append(info);
+    if (s.votes) card.append(el('div', 'vt', String(s.votes)));
+    if (can) card.onclick = () => vote(s.id);
+    grid.append(card);
   }
   if (!v.status.over && v.targets.includes(0)) {
-    const none = button(`🤷 Hech kim${v.noneVotes ? ` · 🗳 ${v.noneVotes}` : ''}${v.noneBy.length ? ` ← ${v.noneBy.join(', ')}` : ''}`, () => vote(0), 'seat' + (me?.vote === 0 ? ' voted' : ''));
-    list.append(none);
+    const none = button(`🤷 Hech kimni haydamaymiz${v.noneVotes ? ` · 🗳 ${v.noneVotes}` : ''}`, () => vote(0), 'seat none' + (me?.vote === 0 ? ' voted' : ''));
+    grid.append(none);
   }
-  table.append(list);
-  if (!v.status.over && v.waitingFor) table.append(el('div', 'label', `Ovoz bermaganlar: ${v.waitingFor}`));
+  table.append(grid);
 
-  // журнал: что было ночью и днём
-  $('moves').textContent = v.log.join('\n');
-  $('moves').scrollTop = 1e6;
+  // правила — коротко, под спойлером
+  const rules = el('details', 'rules');
+  rules.append(el('summary', '', '❓ Qoidalar'));
+  for (const line of [
+    '🔫 Ovchilar yashirin. Har kecha ular bitta oʻyinchini «ovlaydi» — u oʻyindan chiqadi.',
+    '☀️ Kunduzi hamma muhokama qiladi va ovoz beradi: eng koʻp ovoz olgan haydaladi. Teng boʻlsa — hech kim.',
+    '🙂 Tinch aholi yutadi — barcha ovchilar haydalsa.',
+    '🔫 Ovchilar yutadi — ular tinch aholidan kam boʻlmasa.',
+    '⏳ Vaqt yetmasa — «+30 soniya» tugmasi.',
+  ]) rules.append(el('div', '', line));
+  table.append(rules);
+
+  // журнал: что было ночью и днём — списком, новое сверху
+  const moves = $('moves');
+  moves.textContent = '';
+  moves.classList.add('feed');
+  for (const line of [...v.log].reverse()) moves.append(el('div', 'ev', line));
 
   const more = v.canExtend ? button(`⏳ +${v.extendSec} soniya`, () => run('move', { extend: true })) : null;
   const leave = me?.alive && !v.status.over ? button('🚪 Oʻyindan chiqish', confirmLeave, 'danger') : null;
