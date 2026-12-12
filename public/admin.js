@@ -3,6 +3,10 @@
 const tg = window.Telegram?.WebApp;
 tg?.ready();
 tg?.expand();
+// в Telegram цвета берутся из его темы; запасная тёмная тема — только вне Telegram
+if (tg?.initData) document.documentElement.dataset.tg = '';
+tg?.setHeaderColor?.('secondary_bg_color');
+tg?.setBackgroundColor?.('secondary_bg_color');
 const initData = tg?.initData ?? '';
 const $ = (id) => document.getElementById(id);
 
@@ -37,9 +41,21 @@ const confirmAsk = (text) =>
 const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
 const when = (ms) => (ms ? `${new Date(ms).getDate()}-${MONTHS[new Date(ms).getMonth()]}` : '');
 
-// строка списка: заголовок, подпись, метка и кнопки [{ text, cls, onClick }]
-function row({ title, sub, tag, buttons = [] }) {
+// круглый значок с первой буквой; цвет — по ID, как у аватаров Telegram
+const COLORS = ['#ff6b5e', '#ff9f0a', '#a78bfa', '#34c759', '#30b0c7', '#0a84ff', '#ff375f'];
+function avatar(title, id) {
+  const el = document.createElement('div');
+  el.className = 'avatar';
+  const letter = [...String(title ?? '').replace(/[^\p{L}\p{N}]/gu, '')][0];
+  el.textContent = (letter ?? '#').toUpperCase();
+  el.style.background = `linear-gradient(160deg, ${COLORS[Math.abs(Number(id)) % COLORS.length]}, ${COLORS[(Math.abs(Number(id)) + 1) % COLORS.length]})`;
+  return el;
+}
+
+// строка списка: значок, заголовок, подпись, метка и кнопки [{ text, cls, onClick }]
+function row({ title, sub, tag, id, buttons = [] }) {
   const li = document.createElement('li');
+  li.append(avatar(title, id));
   const who = document.createElement('div');
   who.className = 'who';
   const b = document.createElement('b');
@@ -50,7 +66,7 @@ function row({ title, sub, tag, buttons = [] }) {
   li.append(who);
   if (tag) {
     const t = document.createElement('span');
-    t.className = 'tag';
+    t.className = 'badge';
     t.textContent = tag;
     li.append(t);
   }
@@ -94,19 +110,20 @@ async function run(body, done) {
 }
 
 function render({ chats, users, rejected }) {
-  status(`Guruhlar: ${chats.length}, odamlar: ${users.length}`);
+  status(`${chats.length} ta guruh · ${users.length} ta odam`);
   fill(
     'chats',
     chats.map((c) =>
       row({
         title: c.title ?? 'Nomi nomaʼlum',
+        id: c.id,
         sub: `${c.id}${c.at ? ` · ${when(c.at)} dan` : ''}`,
         tag: c.fixed ? 'config.json' : '',
         buttons: c.fixed
           ? []
           : [{
               text: 'Olib tashlash',
-              cls: 'ghost',
+              cls: 'danger',
               onClick: async () => {
                 if (await confirmAsk(`«${c.title ?? c.id}» dan ruxsat olinadi va bot guruhdan chiqadi. Davom etamizmi?`))
                   await run({ action: 'deny', kind: 'chat', id: c.id }, 'Guruh olib tashlandi');
@@ -121,13 +138,14 @@ function render({ chats, users, rejected }) {
     users.map((u) =>
       row({
         title: u.owner ? 'Bot egasi' : u.name ?? 'Ismi nomaʼlum',
+        id: u.id,
         sub: `${u.id}${u.at ? ` · ${when(u.at)} dan` : ''}`,
         tag: u.owner ? 'egasi' : '',
         buttons: u.fixed
           ? []
           : [{
               text: 'Olib tashlash',
-              cls: 'ghost',
+              cls: 'danger',
               onClick: async () => {
                 if (await confirmAsk(`${u.name ?? u.id} endi bot bilan shaxsiy chatda foydalana olmaydi. Davom etamizmi?`))
                   await run({ action: 'deny', kind: 'user', id: u.id }, 'Olib tashlandi');
@@ -141,11 +159,12 @@ function render({ chats, users, rejected }) {
     'rejected',
     rejected.map((r) =>
       row({
-        title: `${r.kind === 'chat' ? '👥' : '👤'} ${r.title ?? r.id}`,
-        sub: `${r.id} · ${when(r.at)}${r.by ? ` · qoʻshgan: ${r.by}` : ''}`,
+        title: r.title ?? String(r.id),
+        id: r.id,
+        sub: `${r.kind === 'chat' ? 'guruh' : 'odam'} · ${when(r.at)}${r.by ? ` · qoʻshgan: ${r.by}` : ''}`,
         buttons: [
-          { text: 'Ruxsat berish', onClick: () => run({ action: 'allow', kind: r.kind, id: r.id, name: r.title }, 'Ruxsat berildi') },
-          { text: '✕', cls: 'plain', onClick: () => run({ action: 'forget', kind: r.kind, id: r.id }) },
+          { text: 'Ruxsat', cls: 'pill', onClick: () => run({ action: 'allow', kind: r.kind, id: r.id, name: r.title }, 'Ruxsat berildi') },
+          { text: '✕', cls: 'icon', onClick: () => run({ action: 'forget', kind: r.kind, id: r.id }) },
         ],
       }),
     ),

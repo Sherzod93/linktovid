@@ -2,47 +2,45 @@
 <html lang="uz">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <title>Boshqaruv</title>
-  <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="admin.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
   <main id="admin">
-    <header>
-      <h1>⚙️ Boshqaruv</h1>
+    <header class="hero">
+      <div class="hero-icon">⚙️</div>
+      <h1>Boshqaruv</h1>
       <p id="status" class="status">Yuklanmoqda…</p>
     </header>
 
-    <section>
-      <h2>👥 Guruhlar</h2>
-      <p class="hint">Bot faqat shu guruhlarda ishlaydi. Boshqa guruhga qoʻshilsa — chiqib ketadi.</p>
+    <h2 class="caption">Guruhlar</h2>
+    <div class="group">
       <ul id="chats" class="list"></ul>
       <form id="add-chat" class="add">
-        <input name="id" inputmode="numeric" placeholder="Guruh ID si, masalan -1001234567890" autocomplete="off">
-        <button>Qoʻshish</button>
+        <input name="id" inputmode="numeric" placeholder="Guruh ID si: -100…" autocomplete="off">
+        <button class="link">Qoʻshish</button>
       </form>
-      <p class="hint">ID ni guruhda <b>/id</b> yozib bilasiz. Qoʻshilgan guruhga botni istalgan kishi qoʻsha oladi.</p>
-    </section>
+    </div>
+    <p class="footnote">Bot faqat shu guruhlarda ishlaydi, boshqasidan chiqib ketadi. Guruh ID sini guruhda <b>/id</b> yozib bilasiz.</p>
 
-    <section>
-      <h2>👤 Shaxsiy chatda kimlar foydalana oladi</h2>
-      <p class="hint">Video yuklash va savol-javob — bot bilan alohida chatda.</p>
+    <h2 class="caption">Shaxsiy chatda</h2>
+    <div class="group">
       <ul id="users" class="list"></ul>
       <form id="add-user" class="add">
-        <input name="id" inputmode="numeric" placeholder="Odamning ID si" autocomplete="off">
-        <input name="name" placeholder="Ismi (ixtiyoriy)" autocomplete="off">
-        <button>Qoʻshish</button>
+        <input name="id" inputmode="numeric" placeholder="ID" autocomplete="off" class="short">
+        <input name="name" placeholder="Ismi" autocomplete="off">
+        <button class="link">Qoʻshish</button>
       </form>
-      <p class="hint">Odam botga yozsa, u pastdagi roʻyxatda paydo boʻladi — oʻsha yerdan bir bosishda qoʻshing.</p>
-    </section>
+    </div>
+    <p class="footnote">Video yuklash va savol-javob — bot bilan alohida chatda. Odam botga yozsa, pastda paydo boʻladi.</p>
 
-    <section>
-      <h2>🚪 Kirmoqchi boʻlganlar</h2>
-      <p class="hint">Bot rad etgan guruhlar va odamlar (oxirgi 50 ta).</p>
+    <h2 class="caption">Kirmoqchi boʻlganlar</h2>
+    <div class="group">
       <ul id="rejected" class="list"></ul>
-    </section>
+    </div>
+    <p class="footnote">Bot rad etgan guruhlar va odamlar, oxirgi 50 ta.</p>
   </main>
   <div id="toast" class="toast" hidden></div>
   <script type="module" src="admin.js"></script>
