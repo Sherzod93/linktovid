@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { config } from './downloader.js';
 import { ChatHistory } from './history.js';
+import { addedChatIds } from './access.js';
 
 const MEDIA = {
   media_photo: 'photo',
@@ -106,7 +107,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     console.error('Использование: npm run import-history -- <папка выгрузки или messages.html> [ID группы]');
     process.exit(1);
   }
-  const chatId = Number(chatArg ?? config.allowedChatIds?.[0]);
+  // без ID — первая группа бота: из config.json, иначе из data/chats.json
+  const chatId = Number(chatArg ?? config.allowedChatIds?.[0] ?? (await addedChatIds(new URL('../data/chats.json', import.meta.url)))[0]);
   const stat = await fs.stat(src);
   const files = stat.isDirectory()
     ? (await fs.readdir(src)).filter((f) => /^messages\d*\.html$/.test(f)).sort((a, b) => a.length - b.length || a.localeCompare(b)).map((f) => path.join(src, f))
