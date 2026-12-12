@@ -129,13 +129,37 @@ export function createCheckers3d(container, { onTap, background }) {
   controls.target.set(0, 0, 0.5);
   controls.update();
 
+  // анимации: { obj, from, to, ms, start, arc, scaleTo, done } — ход летит дугой, побитые тают
+  let anims = [];
+  const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+  function animate(obj, to, { ms = 420, arc = 0, scaleTo = null, done = null } = {}) {
+    anims = anims.filter((a) => a.obj !== obj);
+    anims.push({ obj, from: obj.position.clone(), to, ms, start: performance.now(), arc, scaleTo, done });
+  }
+  function stepAnims(now) {
+    anims = anims.filter((a) => {
+      const t = Math.min(1, (now - a.start) / a.ms);
+      const k = ease(t);
+      a.obj.position.lerpVectors(a.from, a.to, k);
+      a.obj.position.y += Math.sin(Math.PI * k) * a.arc;
+      if (a.scaleTo !== null) a.obj.scale.setScalar(1 + (a.scaleTo - 1) * k);
+      if (t < 1) return true;
+      a.done?.();
+      return false;
+    });
+  }
+
   let dirty = true;
   controls.addEventListener('change', () => (dirty = true));
   let alive = true;
-  (function loop() {
+  (function loop(now) {
     if (!alive) return;
     requestAnimationFrame(loop);
     controls.update();
+    if (anims.length) {
+      stepAnims(now ?? performance.now());
+      dirty = true;
+    }
     if (dirty) {
       renderer.render(scene, camera);
       dirty = false;
@@ -165,6 +189,10 @@ export function createCheckers3d(container, { onTap, background }) {
   window.addEventListener('resize', onResize);
 
   let flipped = null;
+  let prev = null; // прошлая доска и выбор — чтобы понять, что сдвинулось
+  let prevSel = null;
+  const ghosts = new THREE.Group(); // исчезающие побитые шашки
+  world.add(ghosts);
   return {
     update(v) {
       const flip = v.you.color === 'b';
@@ -172,15 +200,47 @@ export function createCheckers3d(container, { onTap, background }) {
         world.rotation.y = flip ? Math.PI : 0;
         flipped = flip;
       }
+      // что изменилось: освободившиеся и занятые клетки; ход — шашка того же цвета ушла с одной и встала на другую
+      const moves = [];
+      const vanished = [];
+      if (prev) {
+        const left = prev.map((p, i) => (p && !v.board[i] ? i : -1)).filter((i) => i >= 0);
+        const came = v.board.map((p, i) => (p && !prev[i] ? i : -1)).filter((i) => i >= 0);
+        for (const to of came) {
+          const k = left.findIndex((i) => prev[i].c === v.board[to].c);
+          if (k >= 0) moves.push({ from: left.splice(k, 1)[0], to });
+        }
+        vanished.push(...left); // остались — побитые, сняты с доски
+      }
+      for (const i of vanished) {
+        const g = makeDisc(prev[i], false, undefined);
+        g.position.copy(at(i));
+        ghosts.add(g);
+        animate(g, at(i, -0.2), { ms: 380, scaleTo: 0.2, done: () => ghosts.remove(g) });
+      }
+
+      anims = anims.filter((a) => a.obj.parent === ghosts); // старые фигуры заменяются новыми
       world.remove(pieces, overlay);
       pieces = new THREE.Group();
       overlay = new THREE.Group();
       v.board.forEach((p, i) => {
         if (!p) return;
         const d = makeDisc(p, v.captured.includes(i), i);
-        d.position.copy(at(i, v.sel === i ? 0.18 : 0)); // выбранная приподнята
+        const lift = v.sel === i ? 0.18 : 0; // выбранная приподнята
+        const mv = moves.find((m) => m.to === i);
+        if (mv) {
+          // ход: дугой с прежней клетки, через несколько клеток (взятие) — выше
+          d.position.copy(at(mv.from, prevSel === mv.from ? 0.18 : 0));
+          const far = Math.max(Math.abs((mv.to % 8) - (mv.from % 8)), 1);
+          animate(d, at(i, lift), { ms: 300 + far * 70, arc: 0.35 + far * 0.12 });
+        } else if ((prevSel === i) !== (v.sel === i)) {
+          d.position.copy(at(i, prevSel === i ? 0.18 : 0));
+          animate(d, at(i, lift), { ms: 160 });
+        } else d.position.copy(at(i, lift));
         pieces.add(d);
       });
+      prev = v.board.map((p) => p && { ...p });
+      prevSel = v.sel;
       const mark = (i, geo, mat, y) => {
         const m = new THREE.Mesh(geo, mat);
         m.rotation.x = -Math.PI / 2;
