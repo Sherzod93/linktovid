@@ -14,12 +14,28 @@
       <p id="status" class="status">Yuklanmoqda…</p>
     </header>
     <section id="players" class="players"></section>
-    <section id="board" class="board" aria-label="Taxta"></section>
+    <div id="stage" class="stage">
+      <div class="frame"><section id="board" class="board" aria-label="Taxta"></section></div>
+    </div>
     <section id="table" class="table"></section>
     <section id="moves" class="moves"></section>
     <footer id="actions"></footer>
   </main>
   <div id="toast" class="toast" hidden></div>
+  <!-- краски фигур: слоновая кость и чёрное дерево, блик слева сверху -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="pw" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#fffdf7"/><stop offset=".55" stop-color="#efe4cf"/><stop offset="1" stop-color="#c9b48f"/>
+      </linearGradient>
+      <linearGradient id="pb" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#6b625a"/><stop offset=".45" stop-color="#2c2622"/><stop offset="1" stop-color="#0c0a09"/>
+      </linearGradient>
+      <radialGradient id="shine" cx=".32" cy=".25" r=".5">
+        <stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+  </svg>
   <script type="module" src="app.js"></script>
 </body>
 </html>

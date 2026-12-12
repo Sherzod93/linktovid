@@ -10,8 +10,31 @@ const $ = (id) => document.getElementById(id);
 const initData = tg?.initData ?? '';
 let roomId = tg?.initDataUnsafe?.start_param ?? '';
 const solo = !roomId;
-const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-const T = '︎';
+// Фигуры — рисунки SVG (viewBox 100×100, основание внизу): крупнее и чётче значков шрифта,
+// с объёмом от градиента. Белые — слоновая кость, чёрные — тёмное дерево (градиенты в index.html).
+const BASE = '<path d="M22 92c0-7 5-11 12-12h32c7 1 12 5 12 12z"/>';
+const PIECE = {
+  p: BASE + '<path d="M36 80c3-12 6-19 8-24h12c2 5 5 12 8 24z"/><ellipse cx="50" cy="56" rx="13" ry="4"/><circle cx="50" cy="40" r="13"/>',
+  r: BASE + '<path d="M34 80l4-34h24l4 34z"/><path d="M31 47V25h9v7h6v-7h8v7h6v-7h9v22z"/><ellipse cx="50" cy="47" rx="19" ry="4"/>',
+  b: BASE + '<path d="M37 80c4-12 6-18 7-24h12c1 6 3 12 7 24z"/><ellipse cx="50" cy="56" rx="14" ry="4"/><path d="M50 21C35 32 35 47 41 55h18c6-8 6-23-9-34z"/><path d="M55 31l-9 11" fill="none" stroke-width="3"/><circle cx="50" cy="16" r="5"/>',
+  n: BASE + '<path d="M33 80c0-13 9-19 13-27-6 3-12 5-17 1-5-4-2-10 4-15 7-6 10-15 18-20l2-7 5 8c13 4 18 22 14 37-2 8-4 14-4 23z"/><circle cx="47" cy="32" r="2.6" class="eye"/><path d="M63 28c4 8 5 18 3 28" fill="none" stroke-width="2.5" class="mane"/>',
+  q: BASE + '<path d="M34 80c6-14 8-22 8-30h16c0 8 2 16 8 30z"/><ellipse cx="50" cy="50" rx="15" ry="4"/><path d="M37 50l-8-25 11 12 4-18 6 16 6-16 4 18 11-12-8 25z"/><circle cx="29" cy="23" r="4"/><circle cx="44" cy="17" r="4"/><circle cx="56" cy="17" r="4"/><circle cx="71" cy="23" r="4"/>',
+  k: BASE + '<path d="M34 80c6-14 8-21 8-28h16c0 7 2 14 8 28z"/><ellipse cx="50" cy="52" rx="15" ry="4"/><path d="M36 52c-6-15 3-22 14-20 11-2 20 5 14 20z"/><path d="M47 9h6v7h7v6h-7v10h-6V22h-7v-6h7z"/>',
+};
+const pieceSvg = (color, type) =>
+  `<svg viewBox="14 6 72 88" class="pc ${color}" aria-hidden="true"><g class="body">${PIECE[type]}</g><g class="gloss">${PIECE[type]}</g></svg>`;
+
+// 3D — доска под наклоном, фигуры стоят; выбор помнится в браузере
+let board3d = localStorage.getItem('board3d') !== '0';
+function apply3d() {
+  $('stage').classList.toggle('d3', board3d && ['chess', 'checkers'].includes(view?.game));
+}
+const toggle3dBtn = () =>
+  button(board3d ? '⬛ 2D' : '🧊 3D', () => {
+    board3d = !board3d;
+    localStorage.setItem('board3d', board3d ? '1' : '0');
+    render(view);
+  }, 'ghost');
 const RED = new Set(['♥', '♦']);
 
 let view = null;
@@ -142,6 +165,7 @@ function render(v) {
   $('players').replaceChildren();
   $('board').replaceChildren();
   $('board').className = 'board ' + (v.game ?? '');
+  apply3d();
   $('table').replaceChildren();
   $('moves').textContent = '';
   clearInterval(tick);
@@ -243,7 +267,7 @@ function renderDuel(v) {
     drawCheckers(v);
     if (v.last) $('moves').textContent = `Oxirgi yurish: ${v.last}`;
   }
-  actions(me && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' ? againBtn() : null);
+  actions(toggle3dBtn(), me && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' ? againBtn() : null);
 }
 
 function boardFromFen(fen) {
@@ -281,7 +305,11 @@ function drawChess(v) {
       if (c === 0) cell.append(coord('rank', rank));
       if (r === 7) cell.append(coord('file', file));
       const p = cells[sq];
-      if (p) cell.append(el('span', 'piece ' + p.color, GLYPH[p.type] + T));
+      if (p) {
+        const piece = el('span', 'piece ' + p.color);
+        piece.innerHTML = pieceSvg(p.color, p.type);
+        cell.append(piece);
+      }
       cell.onclick = () => tapChess(sq);
       board.append(cell);
     }
@@ -334,9 +362,15 @@ function drawCheckers(v) {
 
 // ---------- бура ----------
 
+// карта как настоящая: индекс в углах (сверху слева и снизу справа, перевёрнут), масть в центре
 function cardEl(c, cls = '') {
   const e = el('div', `card ${cls}${RED.has(c.s) ? ' red' : ''}`);
-  e.append(el('span', 'r', c.r), el('span', 's', c.s));
+  const corner = (k) => {
+    const x = el('span', 'cr ' + k);
+    x.append(el('b', '', c.r), el('i', '', c.s));
+    return x;
+  };
+  e.append(corner('tl'), el('span', 's', c.s), corner('br'));
   return e;
 }
 const backEl = (cls = '') => el('div', 'card back ' + cls);
@@ -399,6 +433,7 @@ function renderBura(v) {
     const hand = el('div', 'hand');
     v.hand.forEach((c, i) => {
       const e = cardEl(c, 'big' + (picked.includes(i) ? ' picked' : ''));
+      e.style.setProperty('--fan', `${(i - (v.hand.length - 1) / 2) * 7}deg`);
       e.onclick = () => {
         if (!myTurn) return toast('Hozir sizning navbatingiz emas.');
         picked = picked.includes(i) ? picked.filter((x) => x !== i) : [...picked, i];

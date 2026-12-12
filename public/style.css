@@ -8,7 +8,7 @@
   --danger: var(--tg-theme-destructive-text-color, #e0473e);
   --light: #eed8b5;
   --dark: #b58863;
-  --size: min(calc(100vw - 24px), 480px);
+  --size: min(calc(100vw - 48px), 460px);
 }
 
 * { box-sizing: border-box; }
@@ -41,35 +41,68 @@ header h1 { margin: 0; font-size: 20px; }
 .player.active { outline: 2px solid var(--accent); }
 .player .you { margin-left: auto; color: var(--hint); font-size: 13px; }
 
+/* доска в деревянной рамке; в режиме 3D (.stage.d3) — наклонена, фигуры стоят на ней */
+.stage { --tilt: 0deg; perspective: 1100px; perspective-origin: 50% 0; }
+.stage.d3 { --tilt: 30deg; margin-top: calc(var(--size) * -0.05); margin-bottom: 6px; }
+.frame {
+  width: calc(var(--size) + 20px); margin: 0 auto; padding: 10px; border-radius: 12px;
+  background: linear-gradient(135deg, #7a4a26, #4a2a12 55%, #6b3e1c);
+  box-shadow: inset 0 1px 0 #ffffff40, inset 0 -2px 0 #0006, 0 10px 24px #0006;
+  transform-origin: 50% 100%; transform: rotateX(var(--tilt)); transform-style: preserve-3d;
+  transition: transform .35s ease; pointer-events: none;
+}
+.frame:has(.board:empty) { display: none; }
 .board {
   width: var(--size); height: var(--size);
   display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
-  border-radius: 6px; overflow: hidden; margin: 0 auto;
-  box-shadow: 0 2px 10px #0003;
+  border-radius: 3px; margin: 0 auto; transform-style: preserve-3d;
+  pointer-events: none; /* в 3D доска и клетки в одной плоскости — нажатие должно доставаться клетке */
+  box-shadow: 0 0 0 2px #2a170a;
 }
 .board:empty { display: none; }
 .sq {
   position: relative; display: flex; align-items: center; justify-content: center;
-  min-width: 0; min-height: 0; overflow: hidden;
-  font-size: calc(var(--size) / 8 * 0.74); line-height: 1; cursor: pointer;
+  min-width: 0; min-height: 0; transform-style: preserve-3d; pointer-events: auto; transform: translateZ(.5px);
+  line-height: 1; cursor: pointer;
 }
-.sq.l { background: var(--light); }
-.sq.d { background: var(--dark); }
+/* клетки — светлый клён и орех, лёгкие волокна */
+.sq.l { background: linear-gradient(160deg, #f6e3c3, #e8cc9e); }
+.sq.d { background: linear-gradient(160deg, #b9814f, #93603a); }
 .sq.last::before { content: ""; position: absolute; inset: 0; background: #f6eb5a66; }
 .sq.sel::before { content: ""; position: absolute; inset: 0; background: #5ab0f6aa; }
 .sq.check::before { content: ""; position: absolute; inset: 0; background: radial-gradient(#ff3b30, #ff3b3000 70%); }
 .sq.target::after {
-  content: ""; position: absolute; width: 30%; height: 30%; border-radius: 50%; background: #0000004d;
+  content: ""; position: absolute; width: 30%; height: 30%; border-radius: 50%; background: #1d6f3a99; z-index: 2;
 }
 .sq.target.capture::after { width: 86%; height: 86%; background: none; border: 4px solid #0000004d; }
 .sq .coord { position: absolute; font-size: 10px; opacity: .7; font-weight: 600; }
 .sq .coord.file { right: 3px; bottom: 1px; }
 .sq .coord.rank { left: 3px; top: 1px; }
-.sq.l .coord { color: var(--dark); }
-.sq.d .coord { color: var(--light); }
-.piece { position: relative; z-index: 1; }
-.piece.w { color: #fff; text-shadow: 0 0 1px #000, 0 0 1px #000, 0 0 2px #000, 0 1px 2px #0008; }
-.piece.b { color: #111; text-shadow: 0 0 1px #fff8; }
+.sq.l .coord { color: #93603a; }
+.sq.d .coord { color: #f6e3c3; }
+
+/* фигура: SVG с объёмом, тень на клетке; в 3D встаёт вертикально (поворот назад на угол доски) */
+.piece {
+  position: absolute; left: 4%; right: 4%; bottom: 6%; height: 92%; z-index: 1;
+  transform-origin: 50% 92%; transform: rotateX(calc(var(--tilt) * -1)) translateZ(1px);
+  pointer-events: none;
+}
+.piece::before {
+  content: ""; position: absolute; left: 18%; right: 18%; bottom: 1%; height: 12%; border-radius: 50%;
+  background: radial-gradient(#000a, #0000 70%);
+}
+.stage.d3 .piece { height: 130%; bottom: 8%; left: 0; right: 0; }
+.pc { position: relative; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 2px 1.5px #0007); }
+.pc .body > * { stroke-width: 2.6; stroke-linejoin: round; }
+.pc.w .body > * { fill: url(#pw); stroke: #4a3a28; }
+.pc.b .body > * { fill: url(#pb); stroke: #000; }
+.pc.b .body .eye { fill: #e8d9bf; stroke: none; }
+.pc.w .body .eye { fill: #3a2c1e; stroke: none; }
+.pc .body .mane, .pc .body [fill="none"] { fill: none !important; }
+.pc.b .body .mane, .pc.b .body [fill="none"] { stroke: #8a7f74; }
+.pc .gloss > * { fill: url(#shine); stroke: none; }
+.pc .gloss [fill="none"], .pc .gloss .eye { display: none; }
+.stage.d3 .sq.sel .piece { transform: rotateX(calc(var(--tilt) * -1)) translateZ(1px) translateY(-8%); transition: transform .15s; }
 
 .moves {
   margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: var(--card);
@@ -83,6 +116,7 @@ button {
   background: var(--accent); color: var(--accent-text);
 }
 button.danger { background: var(--card); color: var(--danger); }
+button.ghost { background: var(--card); color: var(--text); }
 
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
@@ -98,18 +132,37 @@ button.danger { background: var(--card); color: var(--danger); }
 /* шашки */
 .board.checkers .sq.d { cursor: pointer; }
 .board.checkers .sq.l { cursor: default; }
+/* шашка: точёный кругляш с бороздками, толщина — тенью вниз (в 3D видна как ребро) */
 .disc {
-  position: relative; z-index: 1; width: 74%; height: 74%; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
-  box-shadow: inset 0 -4px 0 #0003, inset 0 0 0 3px #0001, 0 2px 4px #0007;
+  position: relative; z-index: 1; width: 80%; height: 80%; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; transform: translateZ(1px);
+  transition: transform .15s;
 }
-.disc.w { background: radial-gradient(circle at 35% 30%, #ffffff, #e4dccc); }
-.disc.b { background: radial-gradient(circle at 35% 30%, #5b5b5b, #121212); }
-.disc.king::after { content: "♛"; font-size: calc(var(--size) / 8 * 0.42); line-height: 1; }
-.disc.w.king::after { color: #b8860b; }
-.disc.b.king::after { color: #f0c040; }
+.disc.w {
+  background:
+    radial-gradient(circle at 35% 30%, #ffffffd0, #fff0 45%),
+    repeating-radial-gradient(circle, #f4ead6 0 7%, #d9c7a4 7% 8.5%),
+    #efe2c8;
+  box-shadow: 0 1px 0 #cbb78f, 0 2px 0 #b9a27a, 0 3px 0 #a88f66, 0 4px 0 #957c54, 0 7px 7px #0008, inset 0 0 0 2px #fff8;
+}
+.disc.b {
+  background:
+    radial-gradient(circle at 35% 30%, #ffffff55, #fff0 45%),
+    repeating-radial-gradient(circle, #3a2a22 0 7%, #1e1410 7% 8.5%),
+    #2a1c16;
+  box-shadow: 0 1px 0 #1a100c, 0 2px 0 #140c09, 0 3px 0 #0e0806, 0 4px 0 #080403, 0 7px 7px #000a, inset 0 0 0 2px #ffffff22;
+}
+/* дамка — вторая шашка сверху и золотая корона */
+.disc.king { transform: translateZ(1px) translateY(-9%); }
+.disc.w.king { box-shadow: 0 1px 0 #cbb78f, 0 2px 0 #b9a27a, 0 3px 0 #a88f66, 0 4px 0 #957c54, 0 5px 0 #efe2c8, 0 8px 0 #d9c7a4, 0 9px 0 #a88f66, 0 12px 9px #0008; }
+.disc.b.king { box-shadow: 0 1px 0 #1a100c, 0 2px 0 #140c09, 0 3px 0 #0e0806, 0 4px 0 #080403, 0 5px 0 #2a1c16, 0 8px 0 #1e1410, 0 9px 0 #000, 0 12px 9px #000a; }
+.disc.king::after {
+  content: "♛"; font-size: calc(var(--size) / 8 * 0.42); line-height: 1;
+  color: #f2c230; text-shadow: 0 1px 0 #8a6300, 0 0 4px #000a;
+}
 .disc.gone { opacity: .35; }
-.sq.can .disc { outline: 3px solid #5ab0f6; outline-offset: 1px; }
+.sq.sel .disc { transform: translateZ(1px) translateY(-12%); }
+.sq.can .disc { outline: 3px solid #4fc3ff; outline-offset: 2px; }
 
 /* бура */
 .table:empty { display: none; }
@@ -117,36 +170,64 @@ button.danger { background: var(--card); color: var(--danger); }
 .table .info { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--hint); }
 .table .info .pts { margin-left: auto; color: var(--text); font-weight: 600; }
 .table .label { color: var(--hint); font-size: 13px; }
-.felt { background: #1f6b3d; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
-.felt .label { color: #d7f0dd; }
-.felt.quiet { background: var(--card); }
-.felt.quiet .label { color: var(--hint); }
-.cards { display: flex; gap: 6px; flex-wrap: wrap; }
-.card {
-  width: 46px; height: 66px; border-radius: 7px; background: #fff; color: #111;
-  border: 1px solid #0003; box-shadow: 0 1px 3px #0004;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
+/* стол — зелёное сукно с подсветкой по центру и деревянным бортом */
+.felt {
+  background: radial-gradient(ellipse at 50% 35%, #2f8a52, #1b5e35 60%, #124226);
+  border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 6px;
+  box-shadow: inset 0 0 0 5px #5a3418, inset 0 0 0 6px #2a170a, inset 0 6px 18px #0007, 0 6px 16px #0005;
 }
-.card .r { font-weight: 700; font-size: 17px; }
-.card .s { font-size: 22px; }
-.card.red { color: #d42020; }
-.card.back { background: repeating-linear-gradient(45deg, #2f5fb3 0 6px, #3d72cc 6px 12px); border: 2px solid #fff; }
-.card.mini { width: 32px; height: 44px; }
-.card.mini .r { font-size: 13px; }
-.card.mini .s { font-size: 15px; }
-.hand { display: flex; gap: 10px; justify-content: center; padding: 6px 0 4px; }
-.card.big { width: 84px; height: 120px; border-radius: 10px; cursor: pointer; transition: transform .12s; }
-.card.big .r { font-size: 30px; }
-.card.big .s { font-size: 40px; }
-.card.big.picked { transform: translateY(-12px); outline: 3px solid var(--accent); }
+.felt .label { color: #d7f0dd; text-shadow: 0 1px 1px #0008; padding: 0 4px; }
+.felt.quiet { background: radial-gradient(ellipse at 50% 35%, #2a6e47, #174a2c); opacity: .85; }
+.felt.quiet .label { color: #cfe6d6; }
+.cards { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 4px; }
+.card {
+  position: relative; width: 50px; height: 72px; border-radius: 7px; color: #1a1a1a;
+  background: linear-gradient(160deg, #ffffff, #f1ede4);
+  box-shadow: 0 0 0 1px #0002, 0 2px 4px #0005, inset 0 0 0 3px #fff;
+  display: grid; place-items: center; line-height: 1; font-family: Georgia, "Times New Roman", serif;
+}
+.card .cr { position: absolute; display: flex; flex-direction: column; align-items: center; font-size: 12px; }
+.card .cr b { font-weight: 700; }
+.card .cr i { font-style: normal; font-size: 11px; margin-top: 1px; }
+.card .cr.tl { left: 4px; top: 4px; }
+.card .cr.br { right: 4px; bottom: 4px; transform: rotate(180deg); }
+.card .s { font-size: 26px; filter: drop-shadow(0 1px 0 #0002); }
+.card.red { color: #c81e1e; }
+.card.back {
+  background: repeating-linear-gradient(45deg, #1f4fa3 0 5px, #2e66c4 5px 10px);
+  box-shadow: 0 0 0 1px #0003, 0 2px 4px #0005, inset 0 0 0 3px #fff, inset 0 0 0 6px #1f4fa3;
+}
+.card.mini { width: 34px; height: 48px; border-radius: 5px; }
+.card.mini .cr { font-size: 9px; }
+.card.mini .cr i { font-size: 8px; }
+.card.mini .cr.tl { left: 2px; top: 2px; }
+.card.mini .cr.br { display: none; }
+.card.mini .s { font-size: 17px; }
+/* рука — веером, выбранная карта приподнимается */
+.hand { display: flex; justify-content: center; padding: 14px 0 8px; }
+.card.big {
+  width: 86px; height: 124px; border-radius: 10px; cursor: pointer; margin: 0 -8px;
+  transform-origin: 50% 160%; transform: rotate(var(--fan, 0deg));
+  transition: transform .15s ease, box-shadow .15s ease;
+  box-shadow: 0 0 0 1px #0002, -2px 4px 10px #0004, inset 0 0 0 4px #fff;
+}
+.card.big .cr { font-size: 18px; }
+.card.big .cr i { font-size: 16px; }
+.card.big .cr.tl { left: 7px; top: 7px; }
+.card.big .cr.br { right: 7px; bottom: 7px; }
+.card.big .s { font-size: 46px; }
+.card.big.picked {
+  transform: rotate(var(--fan, 0deg)) translateY(-18px);
+  box-shadow: 0 0 0 3px var(--accent), 0 10px 18px #0005, inset 0 0 0 4px #fff;
+}
 .scores { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 10px; background: var(--card); }
 .scores .win { font-weight: 700; }
 
 /* ---------- мафия ---------- */
 .moves { white-space: pre-line; }
-.role { border-radius: 12px; padding: 10px 12px; background: var(--card); }
-.role.hunter { background: #4a1414; color: #ffd9d9; }
-.role.citizen { background: #14334a; color: #d9ecff; }
+.role { border-radius: 14px; padding: 12px 14px; background: var(--card); box-shadow: 0 6px 16px #0003; }
+.role.hunter { background: linear-gradient(135deg, #6a1717, #2a0606); color: #ffd9d9; }
+.role.citizen { background: linear-gradient(135deg, #1c4a6e, #0b1f30); color: #d9ecff; }
 .role .big { font-size: 18px; font-weight: 700; }
 .role .hint { font-size: 13px; opacity: .85; margin-top: 2px; }
 .seats { display: flex; flex-direction: column; gap: 6px; }
@@ -160,3 +241,6 @@ button.seat { cursor: pointer; }
 .seat .vt { margin-left: auto; font-weight: 600; }
 .seat { flex-wrap: wrap; }
 .seat .by { flex-basis: 100%; font-size: 12px; color: var(--hint); }
+.seat { box-shadow: 0 1px 3px #0002; transition: transform .1s; }
+button.seat:active { transform: scale(.98); }
+.seat.voted { box-shadow: 0 0 0 2px var(--accent), 0 3px 8px #0003; }
