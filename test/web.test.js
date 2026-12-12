@@ -429,3 +429,19 @@ test('отмена хода: шашки с ботом; в партии двух 
   assert.equal(j.body.canUndo, false);
   assert.equal((await call(duo.id, 'undo', 1)).status, 409);
 });
+
+test('отмена хода: бура с ботами — мой ход и ходы ботов отменяются, рука и колода как были', async () => {
+  const solo = (body) =>
+    fetch(`${base}/api/solo`, { method: 'POST', headers: { Authorization: `tma ${init(99)}` }, body: JSON.stringify(body) }).then((r) => r.json());
+  const room = getRoom((await solo({ game: 'bura', bots: 2 })).id);
+  const mine = () => !room.over && bura.turn(room.state) === 99 && !room.botPending;
+  assert.ok(await waitFor(mine));
+  const before = JSON.stringify([room.state.hands[99], room.state.deck.length, room.state.table?.lead ?? null]);
+  const need = room.state.table ? room.state.table.lead.length : 1;
+  assert.equal((await call(room.id, 'move', 99, { cards: [...Array(need).keys()] })).status, 200);
+  assert.ok(await waitFor(() => mine() || room.over), 'боты сходили, снова мой ход');
+  const u = await call(room.id, 'undo', 99);
+  assert.equal(u.status, 200, u.body.error);
+  assert.equal(JSON.stringify([room.state.hands[99], room.state.deck.length, room.state.table?.lead ?? null]), before);
+  assert.equal(bura.turn(room.state), 99);
+});

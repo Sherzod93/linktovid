@@ -412,6 +412,7 @@ function renderDuel(v) {
 
 function undoMove() {
   selected = null;
+  picked = [];
   if (b3) b3.sel = null;
   run('undo').then((ok) => ok && tg?.HapticFeedback?.impactOccurred('light'));
 }
@@ -819,7 +820,8 @@ function renderBura(v) {
     drop = button(`🂠 Tashlash (${n})`, () => send(dropIx), canBeat ? 'soft' : 'go');
   }
   const mine = v.seats.find((x) => x.id === v.you.id);
-  actions(play, drop, mine && !mine.out && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' ? againBtn() : null);
+  const undoBtn = v.canUndo ? button('↩ Qaytarish', undoMove, 'ghost') : null; // только против ботов
+  actions(play, drop, undoBtn, mine && !mine.out && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' ? againBtn() : null);
   fitMid(mid); // после руки и кнопок — иначе их высота не учтена
   animateBura(v);
 }

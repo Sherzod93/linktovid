@@ -102,10 +102,11 @@ async function botStep(room) {
   settle(room, 'move');
 }
 
-// ---------- отмена хода в игре с ботом (шахматы, шашки) ----------
+// ---------- отмена хода в игре с ботами (шахматы, шашки, бура) ----------
 // В начале каждого моего хода запоминается позиция. «Qaytarish» возвращает последнюю запомненную,
 // отличную от текущей: мой ход и ответ бота отменяются вместе; нажать ещё — на ход раньше.
-const undoable = (room) => Boolean(rules(room).snapshot) && room.players.some(isBot) && room.state;
+// только против ботов: человек за столом один, иначе откат отменил бы ходы другого человека
+const undoable = (room) => Boolean(rules(room).snapshot) && room.players.some(isBot) && room.players.filter((id) => !isBot(id)).length === 1 && room.state;
 const humanTurn = (room) => !isBot(rules(room).turnId(room));
 
 function noteTurn(room) {

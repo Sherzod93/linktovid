@@ -216,6 +216,12 @@ const buraRoom = {
     bura.botPlay(room.state);
     return true;
   },
+  // отмена хода (rooms.undo, только когда человек за столом один): копия всего стола и колоды
+  posKey: (room) => JSON.stringify(room.state, (_, x) => (x instanceof Set ? [...x] : x)),
+  snapshot: (room) => structuredClone(room.state),
+  restore(room, snap) {
+    room.state = structuredClone(snap);
+  },
   resign(room, uid) {
     const s = room.state;
     if (!s.order.includes(uid) || s.out.has(uid)) return 'Siz bu oʻyinda qatnashmaysiz.';
