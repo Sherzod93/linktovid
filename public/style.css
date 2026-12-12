@@ -279,3 +279,37 @@ button.go.idle { opacity: .6; }
 /* 3D-шахматы (WebGL): холст во всю ширину, вращать — пальцем по пустому месту */
 .board3d { width: min(calc(100vw - 24px), 480px); aspect-ratio: 4 / 3; margin: 0 auto; /* библиотека берёт пропорции камеры из размера контейнера */ color: var(--hint); text-align: center; touch-action: none; }
 .board3d canvas { display: block; width: 100% !important; height: auto !important; border-radius: 12px; }
+
+/* ---------- бура: альбомный стол (больше трёх игроков) ---------- */
+.felt.bura .row { display: flex; align-items: center; gap: 6px; flex: 1; }
+.felt.bura .side { flex: none; display: flex; flex-direction: column; gap: 8px; }
+.felt.bura .row .center { flex: 1; min-width: 0; }
+#app.wide { max-width: 860px; }
+#app.wide header h1 { display: none; }
+#app.wide .felt.bura { border-radius: 120px / 60px; padding: 12px 22px; min-height: 0; }
+#app.wide .hand { padding-top: 8px; }
+#app.wide .card.big { width: 64px; height: 92px; }
+#app.wide .card.big .s { font-size: 32px; }
+#app.wide .card.big .cr { font-size: 15px; }
+/* телефон держат вертикально — всё повёрнуто на 90°: повернуть телефон боком и играть */
+body.turned { overflow: hidden; }
+body.turned #app {
+  position: fixed; top: 0; left: 100vw; width: 100vh; height: 100vw; max-width: none;
+  transform: rotate(90deg); transform-origin: top left; overflow-y: auto; padding: 8px 14px;
+}
+body.turned .toast { transform: translateX(-50%) rotate(90deg); }
+.mid .play { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#app.wide main, #app.wide { padding-top: 6px; }
+#app.wide .status { margin: 0 0 6px; }
+#app.wide .felt.bura { gap: 4px; padding: 8px 22px; }
+#app.wide .mid { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 4px 14px; }
+#app.wide .mid .card { width: 40px; height: 58px; }
+#app.wide .mid .card .s { font-size: 20px; }
+#app.wide .mid .card .cr { font-size: 10px; }
+#app.wide .opp { padding: 3px 6px; gap: 2px; }
+#app.wide .backs { height: 30px; }
+#app.wide .card.tiny { width: 21px; height: 30px; margin-left: -11px; }
+#app.wide .card.tiny:first-child { margin-left: 0; }
+#app.wide .hand { padding: 6px 0 2px; }
+#app.wide footer { margin-top: 6px; }
+#app.wide footer button { padding: 7px 14px; }

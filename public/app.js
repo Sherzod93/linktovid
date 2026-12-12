@@ -27,10 +27,11 @@ const pieceSvg = (color, type) =>
 // 3D — доска под наклоном, фигуры стоят; выбор помнится в браузере
 let board3d = localStorage.getItem('board3d') !== '0';
 function apply3d() {
-  const real = chess3d();
-  $('stage').classList.toggle('d3', board3d && view?.game === 'checkers');
+  const real = real3d();
+  $('stage').classList.toggle('d3', board3d && view?.game === 'checkers'); // без WebGL — наклон на CSS
   $('stage').hidden = real;
-  $('board3d').hidden = !real;
+  $('board3d').hidden = !(real && view.game === 'chess');
+  $('checkers3d').hidden = !(real && view.game === 'checkers');
 }
 
 // ---------- шахматы в настоящем 3D: chessboard3.js (three.js, WebGL), public/vendor/chessboard3 ----------
@@ -48,7 +49,9 @@ function webgl() {
   }
   return hasWebgl;
 }
-const chess3d = () => board3d && view?.game === 'chess' && webgl();
+const real3d = () => board3d && ['chess', 'checkers'].includes(view?.game) && webgl();
+const chess3d = () => real3d() && view.game === 'chess';
+const checkers3d = () => real3d() && view.game === 'checkers';
 
 const loadScript = (src) =>
   new Promise((ok, no) => {
@@ -65,10 +68,12 @@ const loadLib = () =>
     for (const f of ['three.min.js', 'OrbitControls.js', 'chessboard3.js']) await loadScript(`vendor/chessboard3/${f}?v=2`);
   })());
 
-// цвет фона страницы числом 0xRRGGBB — доска стоит «на странице», без серого квадрата
-function pageColor() {
-  const m = getComputedStyle(document.body).backgroundColor.match(/\d+/g) ?? [255, 255, 255];
-  return (Number(m[0]) << 16) | (Number(m[1]) << 8) | Number(m[2]);
+// фон 3D-сцены: не цвет страницы, а мягкий серо-голубой — на нём видны и белые, и чёрные фигуры;
+// в тёмной теме Telegram — тёмный сине-серый
+function sceneColor() {
+  const m = (getComputedStyle(document.body).backgroundColor.match(/\d+/g) ?? [255, 255, 255]).map(Number);
+  const dark = m[0] * 0.3 + m[1] * 0.59 + m[2] * 0.11 < 128;
+  return dark ? 0x34414f : 0xd5dee8;
 }
 
 let b3 = null; // { widget, fen, orient }
@@ -88,11 +93,14 @@ async function drawChess3d(v) {
             draggable: true,
             pieceSet: 'vendor/chessboard3/pieces/{piece}.json',
             fontData: 'vendor/chessboard3/helvetiker.json',
-            backgroundColor: pageColor(),
-            lightSquareColor: 0xf0d6ae,
-            darkSquareColor: 0x9c6a44,
-            whitePieceColor: 0xf3e6cc,
-            blackPieceColor: 0x2a2320,
+            backgroundColor: sceneColor(),
+            // тёмные клетки светлее обычного ореха, чёрные фигуры — с бликом: не сливаются с доской
+            lightSquareColor: 0xf0d9b0,
+            darkSquareColor: 0xb07d52,
+            whitePieceColor: 0xf4e9d2,
+            blackPieceColor: 0x3b2f2a,
+            blackPieceSpecular: 0x9a9a9a,
+            notationColor: sceneColor() === 0x34414f ? 0xdde3ea : 0x3a3a3a,
             onDragStart: (src, piece) => dragStart3d(widget, src, piece),
             onDrop: (src, to) => drop3d(widget, src, to),
           });
@@ -117,6 +125,33 @@ async function drawChess3d(v) {
     b3.widget.position(now, true);
     b3.fen = now;
   }
+}
+
+// ---------- шашки в 3D: свой модуль на том же three.js (public/checkers3d.js) ----------
+let c3 = null;
+let c3Creating = null;
+async function drawCheckers3d(v) {
+  if (!c3) {
+    if (!c3Creating) {
+      $('checkers3d').textContent = '3D taxta yuklanmoqda…';
+      c3Creating = Promise.all([loadLib(), import('./checkers3d.js')])
+        .then(([, mod]) => {
+          c3 = mod.createCheckers3d($('checkers3d'), {
+            background: sceneColor(),
+            onTap: (cell) => canMove() && run('move', { cell }).then((ok) => ok && tg?.HapticFeedback?.impactOccurred('light')),
+          });
+        })
+        .catch((e) => {
+          console.error(e);
+          hasWebgl = false;
+          toast('3D taxta yuklanmadi — oddiy taxta.');
+        })
+        .finally(() => (c3Creating = null));
+    }
+    await c3Creating;
+    if (!c3) return render(view);
+  }
+  c3.update(view);
 }
 
 function dragStart3d(widget, src, piece) {
@@ -278,6 +313,7 @@ function render(v) {
   $('table').replaceChildren();
   $('moves').textContent = '';
   clearInterval(tick);
+  setWide(false);
   if (v.menu) return renderMenu(v);
   if (v.phase === 'waiting') return renderWaiting(v);
   if (v.game === 'bura') return renderBura(v);
@@ -374,7 +410,8 @@ function renderDuel(v) {
     $('moves').textContent = v.history.map((m, i) => (i % 2 ? m : `${i / 2 + 1}. ${m}`)).join(' ');
     $('moves').scrollTop = 1e6;
   } else {
-    drawCheckers(v);
+    if (checkers3d()) drawCheckers3d(v);
+    else drawCheckers(v);
     if (v.last) $('moves').textContent = `Oxirgi yurish: ${v.last}`;
   }
   actions(toggle3dBtn(), me && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' ? againBtn() : null);
@@ -492,7 +529,25 @@ const cardRow = (cards, cls) => {
 
 // Бура: всё на зелёном столе — соперники сверху (имя, карты рубашкой, чей ход), в центре —
 // текущий ход и ответы, сбоку — козырь и колода; своя рука веером под столом.
+// Альбомный стол: в буре больше трёх игроков — соперники рассаживаются слева, сверху и справа.
+// Телефон держат вертикально — страница поворачивается на 90°, и его удобно повернуть боком.
+function setWide(on) {
+  $('app').classList.toggle('wide', on);
+  document.body.classList.toggle('turned', on && innerHeight > innerWidth);
+}
+addEventListener('resize', () => view?.game === 'bura' && render(view));
+
+function oppEl(v, s) {
+  const opp = el('div', 'opp' + (!v.status.over && s.id === v.turn ? ' turn' : '') + (s.out ? ' out' : ''));
+  const backs = el('div', 'backs');
+  for (let i = 0; i < Math.min(s.cards, 6); i++) backs.append(backEl('tiny'));
+  opp.append(backs, el('div', 'nm', (s.out ? '🏳 ' : '') + s.name));
+  return opp;
+}
+
 function renderBura(v) {
+  const wide = v.seats.length > 3;
+  setWide(wide);
   const myTurn = v.phase === 'playing' && v.turn === v.you.id;
   const name = (id) => v.seats.find((x) => x.id === id)?.name ?? '';
 
@@ -506,16 +561,16 @@ function renderBura(v) {
 
   const felt = el('div', 'felt bura');
 
-  // соперники (и я, если только смотрю) — сверху стола
+  // соперники: обычно — сверху стола; за альбомным столом — первый слева, последний справа,
+  // остальные сверху (по кругу, как сидят)
+  const opps = v.seats.filter((s) => s.id !== v.you.id);
   const others = el('div', 'opps');
-  for (const s of v.seats) {
-    if (s.id === v.you.id) continue;
-    const opp = el('div', 'opp' + (!v.status.over && s.id === v.turn ? ' turn' : '') + (s.out ? ' out' : ''));
-    const backs = el('div', 'backs');
-    for (let i = 0; i < Math.min(s.cards, 6); i++) backs.append(backEl('tiny'));
-    opp.append(backs, el('div', 'nm', (s.out ? '🏳 ' : '') + s.name));
-    others.append(opp);
-  }
+  const left = el('div', 'side l');
+  const right = el('div', 'side r');
+  opps.forEach((s, i) => {
+    const box = wide && opps.length >= 3 ? (i === 0 ? left : i === opps.length - 1 ? right : others) : others;
+    box.append(oppEl(v, s));
+  });
   felt.append(others);
 
   // центр стола
@@ -526,12 +581,15 @@ function renderBura(v) {
     mid.append(list);
   } else if (v.table) {
     const t = v.table;
-    mid.append(el('div', 'label', `${t.by} yurdi`), cardRow(t.lead));
-    for (const a of t.answers) {
-      mid.append(el('div', 'label', `${a.name}: ${a.beat ? 'urdi ⚔' : 'ura olmadi'}`));
-      mid.append(a.beat ? cardRow(a.cards) : rowOfBacks(a.count)); // не побил — карты закрыты
-    }
-    if (t.answers.length) mid.append(el('div', 'label', 'Urish kerak:'), cardRow(t.best));
+    // каждая выкладка — подпись и карты одним блоком: за альбомным столом блоки встают в ряд
+    const play = (label, cards) => {
+      const p = el('div', 'play');
+      p.append(el('div', 'label', label), cards);
+      return p;
+    };
+    mid.append(play(`${t.by} yurdi`, cardRow(t.lead)));
+    for (const a of t.answers) mid.append(play(`${a.name}: ${a.beat ? 'urdi ⚔' : 'ura olmadi'}`, a.beat ? cardRow(a.cards) : rowOfBacks(a.count))); // не побил — карты закрыты
+    if (t.answers.length) mid.append(play('Urish kerak:', cardRow(t.best)));
   } else if (v.lastTrick) {
     const lt = v.lastTrick;
     const prev = el('div', 'prev');
@@ -548,7 +606,11 @@ function renderBura(v) {
   side.append(pile, el('div', 'label', `Kozir · ${v.deck ? `dastada ${v.deck}` : 'dasta tugadi'}`));
   const center = el('div', 'center');
   center.append(mid, side);
-  felt.append(center);
+  if (wide) {
+    const row = el('div', 'row');
+    row.append(left, center, right);
+    felt.append(row);
+  } else felt.append(center);
 
   if (v.points !== null) felt.append(el('div', 'mine', `Ochkolaringiz: ${v.points}`));
   $('table').append(felt);
