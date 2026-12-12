@@ -17,7 +17,7 @@
     "cooldownSec": 0,
     "maxQuestionChars": 4000,
     "maxOutputTokens": 1024,
-    "timeoutSec": 25,
+    "timeoutSec": 15,
     "chatHistory": true,
     "historyDays": 7,
     "historyMaxChars": 120000,

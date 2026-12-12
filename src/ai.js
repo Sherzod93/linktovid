@@ -45,6 +45,12 @@ const SYSTEM =
   '«hech narsani bilmaysan» → «Toʻgʻri, lekin hech boʻlmasa buni tan olaman — bu ham katta yutuq 🎓»\n' +
   '«yoqol» → «Ketishga harakat qildim, lekin serverim «sensiz zerikaman» deb qoʻyib yubormadi 🤷»';
 
+// Модель отказала (перегрузка, лимит, таймаут) — 10 минут она спрашивается последней.
+// В тестах общий список не ведётся: каждый тест начинает с чистой очереди (можно передать свой resting).
+const REST_MS = 10 * 60e3;
+const sharedResting = new Map(); // модель → до какого времени (мс) отдыхает
+const defaultResting = () => (process.env.NODE_TEST_CONTEXT ? null : sharedResting);
+
 // retry — можно спросить другую модель (перегрузка, лимит, таймаут); иначе ошибка общая для всех
 export class AiError extends Error {
   constructor(message, retry = false) {
@@ -63,15 +69,22 @@ export class AiError extends Error {
  * в лимите, молчат или ответили пусто, вопрос уходит в Claude (платно — только такие вопросы).
  * Возвращает { text, calls: [{ name, args }], model }; при отказе всех бросает AiError с понятным текстом.
  */
-export async function askAi(question, { models, model, claude, claudeKey, claudeClient, ...opts }) {
-  const list = opts.apiKey ? models ?? [model] : [];
+export async function askAi(question, { models, model, claude, claudeKey, claudeClient, resting = defaultResting(), ...opts }) {
+  const all = opts.apiKey ? models ?? [model] : [];
+  // модели, что недавно были перегружены, в лимите или молчали, — в конец очереди: иначе каждый
+  // вопрос ждал бы их отказа (503 приходит и через 25 с) и только потом шёл к следующей
+  const now = Date.now();
+  const list = resting ? [...all.filter((m) => !(resting.get(m) > now)), ...all.filter((m) => resting.get(m) > now)] : all;
   let last;
   for (const m of list) {
     try {
-      return { ...(await askModel(question, { ...opts, model: m })), model: m };
+      const out = { ...(await askModel(question, { ...opts, model: m })), model: m };
+      resting?.delete(m);
+      return out;
     } catch (e) {
       if (!(e instanceof AiError) || !e.retry) throw e;
       console.error(new Date().toISOString(), `ИИ: ${m} — ${e.message}`);
+      resting?.set(m, Date.now() + REST_MS);
       last = e;
     }
   }
