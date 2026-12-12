@@ -325,3 +325,36 @@ body.turned #app .card.big .cr { font-size: 13px; }
 body.turned #app .card.big .cr i { font-size: 11px; }
 body.turned #app .hand { padding: 4px 0 0; }
 body.turned #app .felt.bura { padding: 6px 12px; }
+
+/* ---------- бура: карты крупнее ---------- */
+.felt.bura .mid .card { width: 62px; height: 89px; border-radius: 8px; }
+.felt.bura .mid .card .s { font-size: 32px; }
+.felt.bura .mid .card .cr { font-size: 14px; }
+.felt.bura .mid .card .cr i { font-size: 12px; }
+.card.big { width: 104px; height: 150px; border-radius: 12px; margin: 0 -10px; }
+.card.big .s { font-size: 56px; }
+.card.big .cr { font-size: 21px; }
+.card.big .cr i { font-size: 18px; }
+#app.wide .mid .card { width: 52px; height: 75px; }
+#app.wide .mid .card .s { font-size: 26px; }
+#app.wide .mid .card .cr { font-size: 12px; }
+#app.wide .card.big { width: 84px; height: 121px; margin: 0 -8px; }
+#app.wide .card.big .s { font-size: 42px; }
+#app.wide .card.big .cr { font-size: 17px; }
+#app.wide .card.big .cr i { font-size: 15px; }
+/* за альбомным столом кнопки — справа от руки, а не под ней: карты могут быть выше */
+#app.wide { position: relative; }
+#app.wide footer { position: absolute; right: 14px; bottom: 10px; margin: 0; flex-direction: column; align-items: stretch; }
+body.turned #app .card.big { width: 70px; height: 101px; }
+body.turned #app .card.big .s { font-size: 34px; }
+body.turned #app .card.big .cr { font-size: 15px; }
+body.turned #app .card.big .cr i { font-size: 13px; }
+body.turned #app .mid .card { width: 46px; height: 66px; }
+body.turned #app .mid .card .s { font-size: 23px; }
+/* за альбомным столом выкладки — в один ряд (иначе стол растёт в высоту и рука уходит за край) */
+#app.wide .mid { flex-wrap: nowrap; overflow-x: auto; justify-content: safe center; }
+#app.wide .mid .play { flex: none; }
+body.turned #app .mid .card { width: 42px; height: 60px; }
+body.turned #app .mid .card .s { font-size: 21px; }
+body.turned #app .mid .card .cr { font-size: 11px; }
+#app.wide .mid { scrollbar-width: none; }
