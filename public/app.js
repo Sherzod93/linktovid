@@ -34,9 +34,8 @@ function apply3d() {
   $('checkers3d').hidden = !(real && view.game === 'checkers');
 }
 
-// ---------- шахматы в настоящем 3D: chessboard3.js (three.js, WebGL), public/vendor/chessboard3 ----------
-// Фигуры — 3D-модели, доску можно вращать пальцем по пустому месту; ход — перетащить фигуру.
-// Нет WebGL — остаётся наклонная доска на CSS. Скрипты (~1 МБ) грузятся, только когда нужны.
+// ---------- 3D: шахматы — public/chess3d.js (three r187), шашки — public/checkers3d.js (three r80) ----------
+// Доску можно вращать пальцем, ход — нажатиями. Нет WebGL — остаётся доска на CSS.
 let hasWebgl = null;
 function webgl() {
   if (hasWebgl === null) {
@@ -64,8 +63,8 @@ const loadScript = (src) =>
 let libLoading = null;
 const loadLib = () =>
   (libLoading ??= (async () => {
-    // ?v= — сменить при правке файлов в vendor/: браузер держит их неделю
-    for (const f of ['three.min.js', 'OrbitControls.js', 'chessboard3.js']) await loadScript(`vendor/chessboard3/${f}?v=4`);
+    // старый three r80 — только для шашек; ?v= — сменить при правке файлов в vendor/
+    for (const f of ['three.min.js', 'OrbitControls.js']) await loadScript(`vendor/chessboard3/${f}?v=4`);
   })());
 
 // фон 3D-сцены: не цвет страницы, а мягкий серо-голубой — на нём видны и белые, и чёрные фигуры;
@@ -76,41 +75,22 @@ function sceneColor() {
   return dark ? 0x34414f : 0xd5dee8;
 }
 
-let b3 = null; // { widget, fen, orient }
+// Живые шахматы (public/chess3d.js, three.js r187): персонажи ходят, бьют, падают.
+let b3 = null; // { board, sel }
 let b3Creating = null;
 async function drawChess3d(v) {
-  const fen = v.fen.split(' ')[0];
-  const orient = v.you.color === 'b' ? 'black' : 'white';
   if (!b3) {
     if (!b3Creating) {
       $('board3d').textContent = '3D taxta yuklanmoqda…';
-      b3Creating = loadLib()
-        .then(() => {
-          $('board3d').textContent = '';
-          const widget = new window.ChessBoard3('board3d', { // по ID: DOM-узел библиотека отвергает (ждёт jQuery)
-            position: fen,
-            orientation: orient,
-            moveSpeed: 450, // плавный ход (дуга и разгон — правка в chessboard3.js)
-            trashSpeed: 320,
-            appearSpeed: 320,
-            draggable: false, // ход нажатиями (фигура → клетка), как в шашках; палец по доске её поворачивает
-            pieceSet: 'vendor/chessboard3/pieces/{piece}.json',
-            fontData: 'vendor/chessboard3/helvetiker.json',
-            backgroundColor: sceneColor(),
-            // тёмные клетки светлее обычного ореха, чёрные фигуры — с бликом: не сливаются с доской
-            lightSquareColor: 0xf0d9b0,
-            darkSquareColor: 0xb07d52,
-            whitePieceColor: 0xf4e9d2,
-            blackPieceColor: 0x3b2f2a,
-            blackPieceSpecular: 0x9a9a9a,
-            notationColor: sceneColor() === 0x34414f ? 0xdde3ea : 0x3a3a3a,
-          });
-          b3 = { widget, fen, orient, sel: null };
-          listenTaps($('board3d'), (x, y) => tap3d(widget, widget.squareAt(x, y)));
+      b3Creating = import('./chess3d.js?v=3' /* ?v= — поднять при правке модуля */)
+        .then(async (mod) => {
+          const board = mod.createChess3d($('board3d'), { background: sceneColor(), onTap: tap3d });
+          await board.ready; // модели фигур (~4 МБ, затем из кеша)
+          b3 = { board, sel: null };
         })
-        .catch(() => {
-          // не загрузилось — играем на обычной доске
-          hasWebgl = false;
+        .catch((e) => {
+          console.error(e);
+          hasWebgl = false; // не загрузилось — играем на обычной доске
           toast('3D taxta yuklanmadi — oddiy taxta.');
         })
         .finally(() => (b3Creating = null));
@@ -118,16 +98,10 @@ async function drawChess3d(v) {
     await b3Creating;
     if (!b3) return render(view);
   }
-  if (b3.orient !== orient) {
-    b3.widget.orientation(orient);
-    b3.orient = orient;
-  }
-  const now = view.fen.split(' ')[0]; // пока грузилось, мог прийти новый ход
-  if (b3.fen !== now) {
-    b3.widget.position(now, true);
-    b3.fen = now;
-  }
+  if (b3.sel && !view.legal.some((m) => m.from === b3.sel)) b3.sel = null; // ход ушёл — выбор снят
+  b3.board.update(view, selMarks());
 }
+const selMarks = () => ({ sel: b3.sel, targets: b3.sel ? view.legal.filter((m) => m.from === b3.sel).map((m) => m.to) : [] });
 
 // ---------- шашки в 3D: свой модуль на том же three.js (public/checkers3d.js) ----------
 let c3 = null;
@@ -170,47 +144,24 @@ function listenTaps(box, onTap) {
   }, true);
 }
 
-/** Шахматы 3D: нажали свою фигуру — выбрана, куда можно — тёмные клетки; нажали клетку — ход. */
-function tap3d(widget, sq) {
-  if (!view || view.phase !== 'playing' || !view.you.color || view.turn !== view.you.color) return;
+/** Шахматы 3D: нажали свою фигуру — выбрана, куда можно — точки и кольца; нажали клетку — ход. */
+function tap3d(sq) {
+  if (!b3 || !view || view.game !== 'chess' || view.phase !== 'playing' || !view.you.color || view.turn !== view.you.color) return;
   const sel = b3.sel;
-  widget.removeGreySquares();
   b3.sel = null;
   if (sel && view.legal.some((m) => m.from === sel && m.to === sq)) {
-    b3.fen = null; // позицию после хода (рокировка, взятие на проходе, ферзь) пришлёт сервер
-    run('move', { from: sel, to: sq }).then((ok) => {
-      if (ok) tg?.HapticFeedback?.impactOccurred('light');
-      else drawChess3d(view);
-    });
+    b3.board.mark(null, []);
+    run('move', { from: sel, to: sq }).then((ok) => ok && tg?.HapticFeedback?.impactOccurred('light'));
     return;
   }
-  const to = view.legal.filter((m) => m.from === sq).map((m) => m.to);
-  if (!to.length || sq === sel) return; // повторное нажатие на выбранную — снять выбор
-  b3.sel = sq;
-  widget.greySquare(sq);
-  to.forEach((t) => widget.greySquare(t));
-  tg?.HapticFeedback?.selectionChanged?.();
+  if (sq !== sel && view.legal.some((m) => m.from === sq)) {
+    b3.sel = sq; // повторное нажатие на выбранную — снять выбор
+    tg?.HapticFeedback?.selectionChanged?.();
+  }
+  const m = selMarks();
+  b3.board.mark(m.sel, m.targets);
 }
 
-function dragStart3d(widget, src, piece) {
-  if (!view || view.phase !== 'playing' || !view.you.color || view.turn !== view.you.color) return false;
-  if (piece[0] !== view.you.color) return false;
-  const to = view.legal.filter((m) => m.from === src).map((m) => m.to);
-  if (!to.length) return false;
-  to.forEach((sq) => widget.greySquare(sq)); // куда можно — тёмные клетки
-  tg?.HapticFeedback?.selectionChanged?.();
-  return true;
-}
-
-function drop3d(widget, src, to) {
-  widget.removeGreySquares();
-  if (src === to || !view.legal.some((m) => m.from === src && m.to === to)) return 'snapback';
-  b3.fen = null; // позицию после хода (рокировка, взятие на проходе, ферзь) пришлёт сервер
-  run('move', { from: src, to }).then((ok) => {
-    if (ok) tg?.HapticFeedback?.impactOccurred('light');
-    else drawChess3d(view);
-  });
-}
 const toggle3dBtn = () =>
   button(board3d ? '⬛ 2D' : '🧊 3D', () => {
     board3d = !board3d;
