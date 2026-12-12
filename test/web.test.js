@@ -386,3 +386,46 @@ test('мафия: ночью охотники и выбывшие видят, к
   assert.ok(lv.seats.filter((x) => s.alive.has(x.id)).every((x) => x.role === null), 'живой мирный ролей живых не видит');
   for (const id of [4, 5, 6, 7]) members.delete(id);
 });
+
+test('отмена хода в игре с ботом: шахматы — мой ход и ответ бота отменяются вместе', async () => {
+  const room = createRoom({ game: 'chess', chatId: -5 });
+  await call(room.id, 'join', 1);
+  const r = await call(room.id, 'bot', 1, { level: 0 });
+  assert.equal(r.body.canUndo, false, 'в начале отменять нечего');
+  const mine = () => room.colors[room.state.c.turn()] === 1 && !room.botBusy && !room.botPending;
+  assert.ok(await waitFor(mine), 'ход человека');
+  const start = room.state.c.fen();
+  const plies = room.state.c.history().length; // бот играет белыми — его первый ход уже сделан
+  const [m] = room.state.c.moves({ verbose: true });
+  await call(room.id, 'move', 1, { from: m.from, to: m.to });
+  assert.ok(await waitFor(() => mine() && room.state.c.history().length === plies + 2), 'бот ответил');
+  const u = await call(room.id, 'undo', 1);
+  assert.equal(u.status, 200);
+  assert.equal(room.state.c.fen(), start, 'позиция до моего хода');
+  assert.equal(room.state.c.history().length, plies, 'история ходов тоже вернулась');
+  assert.equal((await call(room.id, 'undo', 2)).status, 409, 'не игрок — не может');
+  if (plies === 0) assert.equal((await call(room.id, 'undo', 1)).status, 409, 'дальше начала некуда');
+});
+
+test('отмена хода: шашки с ботом; в партии двух людей отмены нет', async () => {
+  const room = createRoom({ game: 'checkers', chatId: -5 });
+  await call(room.id, 'join', 1);
+  await call(room.id, 'bot', 1, { level: 0 });
+  const mine = () => room.colors[room.state.turn] === 1 && !room.botPending;
+  assert.ok(await waitFor(mine));
+  const before = JSON.stringify(room.state.b);
+  const from = room.colors.w === 1 ? 42 : 21;
+  const to = room.colors.w === 1 ? 35 : 28;
+  await call(room.id, 'move', 1, { cell: from });
+  await call(room.id, 'move', 1, { cell: to });
+  assert.ok(await waitFor(() => mine() && JSON.stringify(room.state.b) !== before));
+  const v = await call(room.id, 'undo', 1);
+  assert.equal(v.status, 200);
+  assert.equal(JSON.stringify(room.state.b), before);
+
+  const duo = createRoom({ game: 'checkers', chatId: -5 });
+  await call(duo.id, 'join', 1);
+  const j = await call(duo.id, 'join', 2);
+  assert.equal(j.body.canUndo, false);
+  assert.equal((await call(duo.id, 'undo', 1)).status, 409);
+});

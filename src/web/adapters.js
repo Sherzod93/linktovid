@@ -11,6 +11,7 @@
 //   Необязательные: soloBots [от, до] — сколько ботов предложить в чате с ботом;
 //   simultaneous — ходят все сразу, а не по очереди (мафия); deadline(room) → время (мс),
 //   когда фаза кончится сама, и timeout(room) — что тогда сделать.
+import { Chess } from 'chess.js';
 import { chess } from '../games/chess.js';
 import { checkers, captures, quietMoves, mustCapture } from '../games/checkers.js';
 import { bura, points, MIN_PLAYERS, MAX_PLAYERS } from '../games/bura.js';
@@ -88,6 +89,15 @@ const chessRoom = {
     s.lastMove = { from, to, san: done.san };
     return null;
   },
+  // отмена хода в игре с ботом (rooms.undo): снимок позиции с историей ходов
+  posKey: (room) => room.state.c.fen(),
+  snapshot: (room) => ({ pgn: room.state.c.pgn(), lastMove: room.state.lastMove ?? null }),
+  restore(room, snap) {
+    const c = new Chess();
+    c.loadPgn(snap.pgn);
+    room.state.c = c;
+    room.state.lastMove = snap.lastMove;
+  },
   async botAct(room) {
     const s = room.state;
     const before = s.c.history().length;
@@ -133,6 +143,12 @@ const checkersRoom = {
   botAct(room) {
     checkers.botMove(room.state);
     return true;
+  },
+  // отмена хода: снимок — копия всего состояния (Set копируется как есть)
+  posKey: (room) => JSON.stringify([room.state.b, room.state.turn, room.state.chain]),
+  snapshot: (room) => structuredClone(room.state),
+  restore(room, snap) {
+    room.state = structuredClone(snap);
   },
 };
 

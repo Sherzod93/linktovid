@@ -27,7 +27,8 @@ export function createRoom({ game, chatId }) {
   if (!ADAPTERS[game]) throw new Error(`нет игры ${game}`);
   const room = {
     id: rid() + rid(), game, chatId, msgId: null, creator: null, bots: 0,
-    players: [], names: new Map(), colors: null, state: null, over: null, botPending: false, timer: null, timerAt: 0,
+    players: [], names: new Map(), colors: null, state: null, over: null, botPending: false, botBusy: false, timer: null, timerAt: 0,
+    undo: [], // игра с ботом: позиции в начале моих ходов — для «Qaytarish»
     subs: new Set(), members: new Map(), bosses: new Set(), touched: Date.now(), onChange: null,
   };
   rooms.set(room.id, room);
@@ -47,6 +48,7 @@ export function view(room, uid) {
     you: { id: uid, color: a.colorOf?.(room, uid) ?? null, player: room.players.includes(uid), creator: uid === room.creator || room.bosses.has(uid) },
     waiting: room.players.map((id) => room.names.get(id)),
     vsBot: room.players.some(isBot),
+    canUndo: canUndo(room, uid),
     levels: a.levels,
     min: a.min,
     max: a.max,
@@ -61,6 +63,7 @@ export const summary = (room) => rules(room).summary(room);
 
 function changed(room, event) {
   room.touched = Date.now();
+  noteTurn(room);
   for (const sub of room.subs) sub.send(view(room, sub.uid));
   room.onChange?.(room, event);
   const a = rules(room);
@@ -90,8 +93,48 @@ async function botStep(room) {
   room.botPending = false;
   const a = rules(room);
   if (room.over || a.status(room).over || !isBot(a.turnId(room))) return;
-  if ((await a.botAct(room)) === false) return;
+  room.botBusy = true; // пока бот думает, отменять ход нельзя: он допишет ход в восстановленную позицию
+  try {
+    if ((await a.botAct(room)) === false) return;
+  } finally {
+    room.botBusy = false;
+  }
   settle(room, 'move');
+}
+
+// ---------- отмена хода в игре с ботом (шахматы, шашки) ----------
+// В начале каждого моего хода запоминается позиция. «Qaytarish» возвращает последнюю запомненную,
+// отличную от текущей: мой ход и ответ бота отменяются вместе; нажать ещё — на ход раньше.
+const undoable = (room) => Boolean(rules(room).snapshot) && room.players.some(isBot) && room.state;
+const humanTurn = (room) => !isBot(rules(room).turnId(room));
+
+function noteTurn(room) {
+  if (!undoable(room) || room.over || !humanTurn(room)) return;
+  const a = rules(room);
+  const key = a.posKey(room);
+  if (room.undo.at(-1)?.key === key) return;
+  room.undo.push({ key, snap: a.snapshot(room) });
+  if (room.undo.length > 300) room.undo.shift();
+}
+
+function canUndo(room, uid) {
+  if (!undoable(room) || !room.players.includes(uid) || isBot(uid)) return false;
+  const key = rules(room).posKey(room);
+  return room.undo.some((u) => u.key !== key);
+}
+
+export function undo(room, uid) {
+  if (!undoable(room) || !room.players.includes(uid)) return 'Yurishni faqat bot bilan oʻyinda qaytarish mumkin.';
+  if (room.botBusy) return 'Bot oʻylayapti — biroz kuting.';
+  const a = rules(room);
+  const key = a.posKey(room);
+  while (room.undo.length && room.undo.at(-1).key === key) room.undo.pop();
+  const to = room.undo.at(-1);
+  if (!to) return 'Qaytaradigan yurish yoʻq.';
+  a.restore(room, to.snap);
+  room.over = null; // мат или сдача — тоже отменяются
+  settle(room, 'move');
+  return null;
 }
 
 /** После хода: партия кончилась — запомнить итог; разослать обновление. */
@@ -104,6 +147,7 @@ function settle(room, event) {
 function begin(room, level) {
   rules(room).begin(room, level);
   room.over = null;
+  room.undo = [];
   changed(room, 'start');
 }
 

@@ -304,6 +304,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
   // ---------- ход: разбор разницы позиций ----------
   let board = new Map(); // клетка → фигура
   let shownFen = null;
+  let shownPlies = 0;
   let queue = Promise.resolve();
   let pending = 0;
 
@@ -398,6 +399,33 @@ export function createChess3d(container, { onTap, background, onReady }) {
     // всё прочее (сдача, новая партия, рассинхрон) — без хореографии
     for (const [sq, p] of gone) if (p !== victim) vanish(p);
     await Promise.all(steps);
+    reconcile(next);
+  }
+
+  /** Отмена хода: фигуры возвращаются пешком на прежние клетки, побитые встают из земли. */
+  async function animateBack(next) {
+    const removed = [...board].filter(([sq, p]) => next.get(sq) !== p.code);
+    const added = [...next].filter(([sq, code]) => board.get(sq)?.code !== code);
+    const walks = [];
+    for (const [sq, p] of removed) {
+      const from = sqPos(sq);
+      let best = -1;
+      added.forEach(([to, code], i) => {
+        if (code !== p.code) return;
+        const d = Math.hypot(sqPos(to).x - from.x, sqPos(to).z - from.z);
+        if (best < 0 || d < best.d) best = { i, d };
+      });
+      if (best === -1) continue;
+      const [to] = added.splice(best.i, 1)[0];
+      board.delete(sq);
+      walks.push([p, to]);
+    }
+    for (const [p, to] of walks) board.set(to, p);
+    await Promise.all(walks.map(async ([p, to]) => {
+      const e = sqPos(to);
+      await walk(p, e.x, e.z);
+      await settle(p);
+    }));
     reconcile(next);
   }
 
@@ -499,6 +527,9 @@ export function createChess3d(container, { onTap, background, onReady }) {
         return;
       }
       const first = shownFen === null;
+      const plies = view.history?.length ?? 0;
+      const back = plies < shownPlies; // «Qaytarish»: ходы отменены
+      shownPlies = plies;
       shownFen = fen;
       const next = parseFen(fen);
       const last = view.last;
@@ -510,6 +541,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
         .then(() => ready)
         .then(async () => {
           if (first) reconcile(next, true);
+          else if (back) await animateBack(next);
           else await animateMove(next, last);
           drawMarks(lastMarks);
           const king = checkSq && board.get(checkSq);

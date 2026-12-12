@@ -82,7 +82,7 @@ async function drawChess3d(v) {
   if (!b3) {
     if (!b3Creating) {
       $('board3d').textContent = '3D taxta yuklanmoqda…';
-      b3Creating = import('./chess3d.js?v=3' /* ?v= — поднять при правке модуля */)
+      b3Creating = import('./chess3d.js?v=4' /* ?v= — поднять при правке модуля */)
         .then(async (mod) => {
           const board = mod.createChess3d($('board3d'), { background: sceneColor(), onTap: tap3d });
           await board.ready; // модели фигур (~4 МБ, затем из кеша)
@@ -405,7 +405,15 @@ function renderDuel(v) {
     else drawCheckers(v);
     if (v.last) $('moves').textContent = `Oxirgi yurish: ${v.last}`;
   }
-  actions(toggle3dBtn(), me && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' ? againBtn() : null);
+  // игра с ботом: отменить свой ход (вместе с ответом бота); после мата — тоже
+  const undoBtn = v.canUndo ? button('↩ Qaytarish', undoMove, 'ghost') : null;
+  actions(undoBtn, toggle3dBtn(), me && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' ? againBtn() : null);
+}
+
+function undoMove() {
+  selected = null;
+  if (b3) b3.sel = null;
+  run('undo').then((ok) => ok && tg?.HapticFeedback?.impactOccurred('light'));
 }
 
 function boardFromFen(fen) {
