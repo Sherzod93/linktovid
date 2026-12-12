@@ -68,3 +68,13 @@ test('API /api/admin: без подписи — 401, не владелец — 4
   assert.deepEqual((await ok.json()).chats.map((c) => c.id), [-1]);
   assert.equal((await call(99, { action: 'x', kind: 'chat', id: -1 })).status, 409);
 });
+
+test('отказ: новый — true (владельцу уведомление), повтор — false', async () => {
+  const a = new Access({ dir: null });
+  assert.equal(await a.reject('user', 7, { title: 'Ali' }), true);
+  assert.equal(await a.reject('user', 7, { title: 'Ali' }), false, 'в ту же минуту');
+  a.rejected.get('user:7').at -= 120e3;
+  assert.equal(await a.reject('user', 7, { title: 'Ali' }), false, 'уже был в списке');
+  await a.forget('user', 7);
+  assert.equal(await a.reject('user', 7, { title: 'Ali' }), true, 'после «✕» — снова новый');
+});

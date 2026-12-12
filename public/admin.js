@@ -5,8 +5,37 @@ tg?.ready();
 tg?.expand();
 // в Telegram цвета берутся из его темы; запасная тёмная тема — только вне Telegram
 if (tg?.initData) document.documentElement.dataset.tg = '';
-tg?.setHeaderColor?.('secondary_bg_color');
-tg?.setBackgroundColor?.('secondary_bg_color');
+// тема страницы: auto — как в Telegram (или в системе), light / dark — выбор владельца, помнится
+const THEME_KEY = 'admin-theme';
+function applyTheme(mode) {
+  const root = document.documentElement;
+  if (mode === 'auto') delete root.dataset.theme;
+  else root.dataset.theme = mode;
+  for (const b of document.querySelectorAll('#theme button')) b.setAttribute('aria-pressed', String(b.dataset.theme === mode));
+  // шапка и фон окна Telegram — в цвет страницы
+  const page = getComputedStyle(root).getPropertyValue('--page').trim();
+  if (mode === 'auto') {
+    tg?.setHeaderColor?.('secondary_bg_color');
+    tg?.setBackgroundColor?.('secondary_bg_color');
+  } else if (/^#[0-9a-f]{6}$/i.test(page)) {
+    tg?.setHeaderColor?.(page);
+    tg?.setBackgroundColor?.(page);
+  }
+}
+let theme = 'auto';
+try {
+  theme = localStorage.getItem(THEME_KEY) ?? 'auto';
+} catch {}
+applyTheme(theme);
+document.getElementById('theme').onclick = (e) => {
+  const mode = e.target.closest('button')?.dataset.theme;
+  if (!mode) return;
+  try {
+    localStorage.setItem(THEME_KEY, mode);
+  } catch {}
+  tg?.HapticFeedback?.selectionChanged?.();
+  applyTheme(mode);
+};
 const initData = tg?.initData ?? '';
 const $ = (id) => document.getElementById(id);
 
@@ -53,7 +82,7 @@ function avatar(title, id) {
 }
 
 // строка списка: значок, заголовок, подпись, метка и кнопки [{ text, cls, onClick }]
-function row({ title, sub, tag, id, buttons = [] }) {
+function row({ title, sub, sub2, tag, id, buttons = [] }) {
   const li = document.createElement('li');
   li.append(avatar(title, id));
   const who = document.createElement('div');
@@ -63,6 +92,11 @@ function row({ title, sub, tag, id, buttons = [] }) {
   const small = document.createElement('small');
   small.textContent = sub;
   who.append(b, small);
+  if (sub2) {
+    const more = document.createElement('small');
+    more.textContent = sub2;
+    who.append(more);
+  }
   li.append(who);
   if (tag) {
     const t = document.createElement('span');
@@ -161,7 +195,8 @@ function render({ chats, users, rejected }) {
       row({
         title: r.title ?? String(r.id),
         id: r.id,
-        sub: `${r.kind === 'chat' ? 'guruh' : 'odam'} · ${when(r.at)}${r.by ? ` · qoʻshgan: ${r.by}` : ''}`,
+        sub: `ID ${r.id}`,
+        sub2: `${r.kind === 'chat' ? 'guruh' : 'odam'} · ${when(r.at)}${r.by ? ` · qoʻshgan: ${r.by}` : ''}`,
         buttons: [
           { text: 'Ruxsat', cls: 'pill', onClick: () => run({ action: 'allow', kind: r.kind, id: r.id, name: r.title }, 'Ruxsat berildi') },
           { text: '✕', cls: 'icon', onClick: () => run({ action: 'forget', kind: r.kind, id: r.id }) },

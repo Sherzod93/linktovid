@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { Bot, InputFile, GrammyError } from 'grammy';
+import { Bot, InputFile, GrammyError, InlineKeyboard } from 'grammy';
 import fs from 'node:fs/promises';
 import { startMiniApp } from './web/miniapp.js';
 import { Access } from './access.js';
@@ -36,6 +36,12 @@ const openMode = owners.size === 0; // владелец не задан — бо
 const access = new Access({ dir: new URL('../data/', import.meta.url), configChats: config.allowedChatIds, owners: config.ownerIds });
 await access.load();
 const chatAllowed = (id) => access.chatAllowed(id);
+// кто-то без доступа добавил бота в группу или написал ему — владельцу в личку, с ID и кнопкой
+// страницы управления (один раз на группу или человека, пока владелец не решит)
+const notifyOwners = async (text) => {
+  const kb = config.web?.url ? new InlineKeyboard().webApp('⚙️ Boshqaruv', `${config.web.url}/admin.html`) : undefined;
+  for (const id of owners) await bot.api.sendMessage(id, text, { reply_markup: kb }).catch(() => {});
+};
 const userName = (u) => [u?.first_name, u?.last_name].filter(Boolean).join(' ') + (u?.username ? ` (@${u.username})` : '');
 if (openMode) console.warn('ownerIds в config.json пуст — бот открыт всем. Узнать свой ID: /id');
 
@@ -62,8 +68,9 @@ bot.on('my_chat_member', async (ctx) => {
       await ctx.reply('Tayyor: YouTube yoki Instagram havolasini yuboring — videoni qaytaraman.').catch(() => {});
     } else if (!chatAllowed(chatId)) {
       console.log(`${new Date().toISOString()} чужая группа ${chatId} «${ctx.chat.title}», добавил ${ctx.from.id} — выхожу`);
-      await access.reject('chat', chatId, { title: ctx.chat.title, by: userName(ctx.from) });
-      await ctx.reply('Bu shaxsiy bot, bu guruhda ishlamaydi.').catch(() => {});
+      if (await access.reject('chat', chatId, { title: ctx.chat.title, by: userName(ctx.from) }))
+        await notifyOwners(`🚪 Botni guruhga qoʻshishdi, ruxsat yoʻq — bot chiqib ketdi.\nGuruh: ${ctx.chat.title}\nGuruh ID: ${chatId}\nQoʻshgan: ${userName(ctx.from)} (ID ${ctx.from.id})\n\nRuxsat berish — «Boshqaruv» sahifasida.`);
+      await ctx.reply(`Bu shaxsiy bot, bu guruhda ishlamaydi.\nGuruh ID: ${chatId} — ruxsat uchun bot egasiga yuboring.`).catch(() => {});
       await ctx.leaveChat().catch(() => {});
     } else {
       await access.allowChat(chatId, ctx.chat.title); // название группы — для страницы управления
@@ -80,13 +87,15 @@ bot.use(async (ctx, next) => {
     if (chatAllowed(ctx.chat.id)) return next();
     // попали в группу мимо my_chat_member (например, добавили до этой проверки) — уходим
     console.log(`${new Date().toISOString()} сообщение из чужой группы ${ctx.chat.id} — выхожу`);
-    await access.reject('chat', ctx.chat.id, { title: ctx.chat.title, by: userName(ctx.from) });
+    if (await access.reject('chat', ctx.chat.id, { title: ctx.chat.title, by: userName(ctx.from) }))
+      await notifyOwners(`🚪 Ruxsatsiz guruhdan xabar keldi — bot chiqib ketdi.\nGuruh: ${ctx.chat.title}\nGuruh ID: ${ctx.chat.id}\n\nRuxsat berish — «Boshqaruv» sahifasida.`);
     return ctx.leaveChat().catch(() => {});
   }
   if (ctx.chat.type === 'private' && access.userAllowed(ctx.from?.id)) return next();
   if (ctx.chat.type === 'private') {
-    await access.reject('user', ctx.from.id, { title: userName(ctx.from) });
-    return ctx.reply('Bu shaxsiy bot.');
+    if (await access.reject('user', ctx.from.id, { title: userName(ctx.from) }))
+      await notifyOwners(`👤 Botga yozishdi, ruxsat yoʻq.\nKim: ${userName(ctx.from)}\nID: ${ctx.from.id}\n\nRuxsat berish — «Boshqaruv» sahifasida.`);
+    return ctx.reply(`Bu shaxsiy bot.\nSizning ID: ${ctx.from.id} — ruxsat uchun bot egasiga yuboring.`);
   }
 });
 

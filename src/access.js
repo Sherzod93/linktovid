@@ -81,16 +81,17 @@ export class Access {
     return true;
   }
 
-  /** Запомнить отказ (последние 50): kind 'chat' | 'user'. */
+  /** Запомнить отказ (последние 50): kind 'chat' | 'user'. true — новый (раньше его в списке не было). */
   async reject(kind, id, { title = null, by = null } = {}) {
     const key = `${kind}:${id}`;
     const prev = this.rejected.get(key);
     // один и тот же человек пишет много раз — файл не переписываем чаще раза в минуту
-    if (prev && Date.now() - prev.at < 60e3) return;
+    if (prev && Date.now() - prev.at < 60e3) return false;
     this.rejected.delete(key);
     this.rejected.set(key, { kind, id, title: title ?? prev?.title ?? null, by, at: Date.now() });
     while (this.rejected.size > MAX_REJECTED) this.rejected.delete(this.rejected.keys().next().value);
     await this.save();
+    return !prev;
   }
 
   async forget(kind, id) {
