@@ -454,7 +454,7 @@ bot.on('message:text', async (ctx) => {
 
 bot.catch((err) => console.error('Ошибка бота:', err.error));
 
-await bot.api.setMyCommands([
+const privateCommands = [
   { command: 'ai', description: 'Sunʼiy intellektga savol berish' },
   { command: 'chess', description: 'Shaxmat bot bilan (Mini App)' },
   { command: 'checkers', description: 'Shashka bot bilan (Mini App)' },
@@ -463,7 +463,14 @@ await bot.api.setMyCommands([
   { command: 'play', description: 'Oʻyinlar Telegram oynasida (Mini App)' },
   { command: 'limit', description: 'Gemini limiti: bugun qancha ishlatildi' },
   { command: 'help', description: 'Bot nima qila oladi' },
-]);
+];
+await bot.api.setMyCommands(privateCommands);
+// владельцу в личке — то же меню плюс /admin (страница управления); другим её не видно
+for (const id of owners) {
+  await bot.api
+    .setMyCommands([{ command: 'admin', description: 'Boshqaruv: guruhlar va kimlar foydalana oladi' }, ...privateCommands], { scope: { type: 'chat', chat_id: id } })
+    .catch((e) => console.error('меню владельца', id, e.description ?? e.message)); // владелец ещё не писал боту
+}
 await bot.api.setMyCommands(
   [
     { command: 'ai', description: 'Sunʼiy intellektga savol: /ai savolingiz' },
