@@ -65,7 +65,7 @@ let libLoading = null;
 const loadLib = () =>
   (libLoading ??= (async () => {
     // ?v= — сменить при правке файлов в vendor/: браузер держит их неделю
-    for (const f of ['three.min.js', 'OrbitControls.js', 'chessboard3.js']) await loadScript(`vendor/chessboard3/${f}?v=2`);
+    for (const f of ['three.min.js', 'OrbitControls.js', 'chessboard3.js']) await loadScript(`vendor/chessboard3/${f}?v=3`);
   })());
 
 // фон 3D-сцены: не цвет страницы, а мягкий серо-голубой — на нём видны и белые, и чёрные фигуры;
@@ -90,7 +90,7 @@ async function drawChess3d(v) {
           const widget = new window.ChessBoard3('board3d', { // по ID: DOM-узел библиотека отвергает (ждёт jQuery)
             position: fen,
             orientation: orient,
-            draggable: true,
+            draggable: false, // ход нажатиями (фигура → клетка), как в шашках; палец по доске её поворачивает
             pieceSet: 'vendor/chessboard3/pieces/{piece}.json',
             fontData: 'vendor/chessboard3/helvetiker.json',
             backgroundColor: sceneColor(),
@@ -101,10 +101,9 @@ async function drawChess3d(v) {
             blackPieceColor: 0x3b2f2a,
             blackPieceSpecular: 0x9a9a9a,
             notationColor: sceneColor() === 0x34414f ? 0xdde3ea : 0x3a3a3a,
-            onDragStart: (src, piece) => dragStart3d(widget, src, piece),
-            onDrop: (src, to) => drop3d(widget, src, to),
           });
-          b3 = { widget, fen, orient };
+          b3 = { widget, fen, orient, sel: null };
+          listenTaps($('board3d'), (x, y) => tap3d(widget, widget.squareAt(x, y)));
         })
         .catch(() => {
           // не загрузилось — играем на обычной доске
@@ -152,6 +151,42 @@ async function drawCheckers3d(v) {
     if (!c3) return render(view);
   }
   c3.update(view);
+}
+
+/** Нажатие (не поворот доски): палец сдвинулся меньше 8 px — onTap(x, y) в CSS-пикселях холста. */
+function listenTaps(box, onTap) {
+  let down = null;
+  box.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY }), true);
+  box.addEventListener('pointerup', (e) => {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return (down = null);
+    down = null;
+    const canvas = box.querySelector('canvas');
+    if (!canvas) return;
+    const r = canvas.getBoundingClientRect();
+    onTap(e.clientX - r.left, e.clientY - r.top);
+  }, true);
+}
+
+/** Шахматы 3D: нажали свою фигуру — выбрана, куда можно — тёмные клетки; нажали клетку — ход. */
+function tap3d(widget, sq) {
+  if (!view || view.phase !== 'playing' || !view.you.color || view.turn !== view.you.color) return;
+  const sel = b3.sel;
+  widget.removeGreySquares();
+  b3.sel = null;
+  if (sel && view.legal.some((m) => m.from === sel && m.to === sq)) {
+    b3.fen = null; // позицию после хода (рокировка, взятие на проходе, ферзь) пришлёт сервер
+    run('move', { from: sel, to: sq }).then((ok) => {
+      if (ok) tg?.HapticFeedback?.impactOccurred('light');
+      else drawChess3d(view);
+    });
+    return;
+  }
+  const to = view.legal.filter((m) => m.from === sq).map((m) => m.to);
+  if (!to.length || sq === sel) return; // повторное нажатие на выбранную — снять выбор
+  b3.sel = sq;
+  widget.greySquare(sq);
+  to.forEach((t) => widget.greySquare(t));
+  tg?.HapticFeedback?.selectionChanged?.();
 }
 
 function dragStart3d(widget, src, piece) {
@@ -398,7 +433,7 @@ function renderDuel(v) {
     const who = v.status.winner ? ` Gʻolib: ${v.players[v.status.winner].name}.` : '';
     setStatus(`${v.status.text}${who}`, 'alert');
   } else if (me && v.turn === me) {
-    setStatus((check ? 'Shoh! ' : '') + (v.chain ? 'Urishda davom eting!' : chess3d() ? 'Sizning navbatingiz — figurani surib yuring.' : 'Sizning navbatingiz.'), 'turn');
+    setStatus((check ? 'Shoh! ' : '') + (v.chain ? 'Urishda davom eting!' : chess3d() ? 'Sizning navbatingiz — figurani, keyin katakni bosing.' : 'Sizning navbatingiz.'), 'turn');
   } else {
     setStatus(`${check ? 'Shoh! ' : ''}${v.players[v.turn].name} yuradi.` + (me ? '' : ' Siz oʻyinni tomosha qilyapsiz.'), check ? 'alert' : '');
   }

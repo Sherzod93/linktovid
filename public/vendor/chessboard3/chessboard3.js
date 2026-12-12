@@ -1603,6 +1603,16 @@
             };
 
             // highlight a square from client code
+            // linktovid: клетка под точкой (CSS-пиксели от угла холста) — для хода нажатиями
+            widget.squareAt = function(x, y) {
+                var hit = raycast(x, y);
+                if (hit && hit.piece) {
+                    return hit.source;
+                }
+                var p = projectOntoPlane(x, y, 0);
+                return p ? isXZOnSquare(p.x, p.z) : 'offboard';
+            };
+
             widget.greySquare = function(sq) {
                 USER_HIGHLIGHT_MESHES.push(addSquareHighlight(sq, 0x404040));
                 RENDER_FLAG = true;

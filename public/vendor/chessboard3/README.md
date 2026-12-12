@@ -8,3 +8,6 @@ three.js r80 и OrbitControls — оттуда же. Фигуры — набор
 Вторая правка, следствие первой: в расчёте луча под пальцем (`pickingRayCaster`, им же пользуется `projectOntoPlane`)
 `domElement.width/height` заменены на `clientWidth/clientHeight` — иначе при pixelRatio 2 нажатие
 попадает не в ту клетку.
+Третья правка: метод `widget.squareAt(x, y)` (рядом с `greySquare`, помечен linktovid) — клетка под
+точкой холста: сначала фигура (raycast), иначе плоскость доски. Им сделан ход нажатиями (фигура → клетка),
+перетаскивание выключено (`draggable: false`). Меняя файлы здесь, поднимите `?v=` в `loadLib()` (public/app.js).
