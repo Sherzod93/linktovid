@@ -5,36 +5,44 @@ tg?.ready();
 tg?.expand();
 // в Telegram цвета берутся из его темы; запасная тёмная тема — только вне Telegram
 if (tg?.initData) document.documentElement.dataset.tg = '';
-// тема страницы: auto — как в Telegram (или в системе), light / dark — выбор владельца, помнится
+// тема страницы: одна кнопка — светлая ⇄ тёмная. Пока её не нажимали — тема Telegram (или системы);
+// выбор помнится в браузере
 const THEME_KEY = 'admin-theme';
+const SUN = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+const systemDark = () => (tg?.colorScheme ? tg.colorScheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
 function applyTheme(mode) {
   const root = document.documentElement;
-  if (mode === 'auto') delete root.dataset.theme;
-  else root.dataset.theme = mode;
-  for (const b of document.querySelectorAll('#theme button')) b.setAttribute('aria-pressed', String(b.dataset.theme === mode));
+  if (mode) root.dataset.theme = mode;
+  else delete root.dataset.theme;
+  const dark = mode ? mode === 'dark' : systemDark();
+  // на кнопке — то, во что переключит
+  const btn = document.getElementById('theme');
+  btn.innerHTML = dark ? SUN : MOON;
+  btn.title = dark ? 'Yorugʻ mavzu' : 'Qorongʻi mavzu';
   // шапка и фон окна Telegram — в цвет страницы
   const page = getComputedStyle(root).getPropertyValue('--page').trim();
-  if (mode === 'auto') {
+  if (!mode) {
     tg?.setHeaderColor?.('secondary_bg_color');
     tg?.setBackgroundColor?.('secondary_bg_color');
   } else if (/^#[0-9a-f]{6}$/i.test(page)) {
     tg?.setHeaderColor?.(page);
     tg?.setBackgroundColor?.(page);
   }
+  return dark;
 }
-let theme = 'auto';
+let saved = null;
 try {
-  theme = localStorage.getItem(THEME_KEY) ?? 'auto';
+  saved = localStorage.getItem(THEME_KEY);
 } catch {}
-applyTheme(theme);
-document.getElementById('theme').onclick = (e) => {
-  const mode = e.target.closest('button')?.dataset.theme;
-  if (!mode) return;
+let isDark = applyTheme(saved === 'light' || saved === 'dark' ? saved : null);
+document.getElementById('theme').onclick = () => {
+  const mode = isDark ? 'light' : 'dark';
   try {
     localStorage.setItem(THEME_KEY, mode);
   } catch {}
   tg?.HapticFeedback?.selectionChanged?.();
-  applyTheme(mode);
+  isDark = applyTheme(mode);
 };
 const initData = tg?.initData ?? '';
 const $ = (id) => document.getElementById(id);
@@ -78,7 +86,30 @@ function avatar(title, id) {
   const letter = [...String(title ?? '').replace(/[^\p{L}\p{N}]/gu, '')][0];
   el.textContent = (letter ?? '#').toUpperCase();
   el.style.background = `linear-gradient(160deg, ${COLORS[Math.abs(Number(id)) % COLORS.length]}, ${COLORS[(Math.abs(Number(id)) + 1) % COLORS.length]})`;
+  setPhoto(el, id);
   return el;
+}
+
+// фото из Telegram поверх буквы: запрос с подписью (картинке в <img> заголовок не передать),
+// поэтому — blob; один запрос на ID за время работы страницы, «нет фото» тоже помнится
+const photoCache = new Map(); // id → Promise<string | null>
+function setPhoto(el, id) {
+  if (!initData || !id) return;
+  if (!photoCache.has(id))
+    photoCache.set(
+      id,
+      fetch(`/api/admin/photo?id=${encodeURIComponent(id)}`, { headers: { Authorization: `tma ${initData}` } })
+        .then((r) => (r.ok ? r.blob() : null))
+        .then((b) => (b ? URL.createObjectURL(b) : null))
+        .catch(() => null),
+    );
+  photoCache.get(id).then((url) => {
+    if (!url) return;
+    const img = new Image();
+    img.alt = '';
+    img.onload = () => el.replaceChildren(img);
+    img.src = url;
+  });
 }
 
 // значки кнопок (SF Symbols по духу): линии цвета текста кнопки

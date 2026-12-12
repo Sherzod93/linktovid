@@ -97,7 +97,31 @@ function adminApi(bot, access) {
     if (!titles.has(id)) titles.set(id, (await bot.api.getChat(id).catch(() => null))?.title ?? null);
     return titles.get(id);
   };
+  // фото группы или человека (самое маленькое, 160 px) — через бота: ссылка на файл содержит токен,
+  // поэтому страница получает только байты. Кэш на 6 часов, «нет фото» — тоже.
+  const photos = new Map(); // id → { at, data: Buffer | null }
+  const PHOTO_TTL = 6 * 3600e3;
+  async function photo(id) {
+    const hit = photos.get(id);
+    if (hit && Date.now() - hit.at < PHOTO_TTL) return hit.data;
+    let fileId = null;
+    if (id < 0) fileId = (await bot.api.getChat(id).catch(() => null))?.photo?.small_file_id ?? null;
+    else fileId = (await bot.api.getUserProfilePhotos(id, { limit: 1 }).catch(() => null))?.photos?.[0]?.[0]?.file_id ?? null;
+    let data = null;
+    if (fileId) {
+      const file = await bot.api.getFile(fileId).catch(() => null);
+      if (file?.file_path) {
+        const res = await fetch(`https://api.telegram.org/file/bot${bot.token}/${file.file_path}`, { signal: AbortSignal.timeout(15000) }).catch(() => null);
+        if (res?.ok) data = Buffer.from(await res.arrayBuffer());
+      }
+    }
+    photos.set(id, { at: Date.now(), data });
+    if (photos.size > 300) photos.delete(photos.keys().next().value);
+    return data;
+  }
+
   return {
+    photo,
     async list() {
       const data = access.list();
       for (const c of data.chats) c.title ??= await title(c.id);

@@ -97,6 +97,18 @@ export function createWebServer({ botToken, checkMember, isOwner, admin = null }
       }
 
       // страница управления доступом: группы и люди, которым можно пользоваться ботом
+      // фото группы или человека для страницы управления — только владельцу
+      if (url.pathname === '/api/admin/photo') {
+        const who = verifyInitData(/^tma (.+)$/.exec(req.headers.authorization ?? '')?.[1], botToken);
+        if (!who || !isOwner(who.user.id) || !admin?.photo) return send(res, 403, { error: 'Ruxsat yoʻq.' });
+        const id = Number(url.searchParams.get('id'));
+        if (!Number.isSafeInteger(id) || id === 0) return send(res, 400, { error: 'ID notoʻgʻri.' });
+        const data = await admin.photo(id);
+        if (!data) return send(res, 404, { error: 'Rasm yoʻq.' });
+        res.writeHead(200, { ...SECURITY, 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=21600' });
+        return res.end(data);
+      }
+
       if (url.pathname === '/api/admin') {
         const who = verifyInitData(/^tma (.+)$/.exec(req.headers.authorization ?? '')?.[1], botToken);
         if (!who) return send(res, 401, { error: 'Sahifani Telegram orqali oching.' });

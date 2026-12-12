@@ -78,3 +78,21 @@ test('отказ: новый — true (владельцу уведомление
   await a.forget('user', 7);
   assert.equal(await a.reject('user', 7, { title: 'Ali' }), true, 'после «✕» — снова новый');
 });
+
+test('API /api/admin/photo: только владелец; нет фото — 404; есть — картинка', async () => {
+  const TOKEN = '42:test-token';
+  const admin = { list: async () => ({}), act: async () => null, photo: async (id) => (id === -5 ? Buffer.from('jpg') : null) };
+  const server = createWebServer({ botToken: TOKEN, isOwner: (id) => id === 99, checkMember: async () => false, admin });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}/api/admin/photo`;
+  const get = (uid, id) => fetch(`${base}?id=${id}`, { headers: uid ? { Authorization: `tma ${signInitData({ auth_date: Math.floor(Date.now() / 1000), user: { id: uid, first_name: 'U' } }, TOKEN)}` } : {} });
+  assert.equal((await get(null, -5)).status, 403);
+  assert.equal((await get(5, -5)).status, 403);
+  assert.equal((await get(99, -6)).status, 404);
+  assert.equal((await get(99, 'x')).status, 400);
+  const ok = await get(99, -5);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('content-type'), 'image/jpeg');
+  assert.equal(await ok.text(), 'jpg');
+});
