@@ -7,7 +7,7 @@ import { rid, userName } from '../games/util.js';
 
 const IDLE_MS = 24 * 3600 * 1000;
 const BOT_DELAY_MS = 400;
-const BURA_BOT_DELAY_MS = 900; // в буре ботов несколько — каждый ход должно быть видно
+const BURA_BOT_DELAY_MS = 1600; // в буре ботов несколько — каждый ход должно быть видно (владелец: 0,9 с — слишком быстро)
 const MAFIA_BOT_DELAY_MS = 2500; // в мафии бот «думает», ночь не кончается мгновенно
 const botDelay = (game) => ({ bura: BURA_BOT_DELAY_MS, mafia: MAFIA_BOT_DELAY_MS })[game] ?? BOT_DELAY_MS;
 const rooms = new Map(); // id → комната

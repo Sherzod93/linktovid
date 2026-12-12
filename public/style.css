@@ -358,3 +358,24 @@ body.turned #app .mid .card { width: 42px; height: 60px; }
 body.turned #app .mid .card .s { font-size: 21px; }
 body.turned #app .mid .card .cr { font-size: 11px; }
 #app.wide .mid { scrollbar-width: none; }
+button.soft { background: var(--card); color: var(--text, inherit); }
+
+/* ---------- бура: круглый стол, карты в центре по размеру места (--cw ставит fitMid) ---------- */
+.felt.bura { border-radius: 50%; padding: 26px 34px 30px; }
+#app.wide .felt.bura, body.turned #app .felt.bura { border-radius: 50%; padding: 12px 44px; }
+.felt.bura .mine { align-self: center; }
+body #app .felt.bura .mid { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 4px 10px; overflow: visible; }
+body #app .felt.bura .mid .scores, body #app .felt.bura .mid .prev { flex-basis: 100%; }
+body #app .felt.bura .mid .play { flex: none; }
+body #app .felt.bura .mid .card { width: var(--cw, 62px); height: calc(var(--cw, 62px) * 1.43); border-radius: calc(var(--cw, 62px) * .13); }
+body #app .felt.bura .mid .card .s { font-size: calc(var(--cw, 62px) * .5); }
+body #app .felt.bura .mid .card .cr { font-size: calc(var(--cw, 62px) * .22); }
+body #app .felt.bura .mid .card .cr i { font-size: calc(var(--cw, 62px) * .19); }
+body #app .felt.bura .mid .label { font-size: 12px; }
+body #app .felt.bura .mid .play .label { max-width: calc(var(--cw, 62px) + 26px); white-space: normal; line-height: 1.15; font-size: 11px; text-align: center; }
+#app.wide footer button { padding: 6px 12px; font-size: 13px; }
+#app.wide footer { gap: 6px; }
+body #app .felt.bura .mid .play .label { max-width: calc(var(--cw, 62px) + 30px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.felt.bura .mid .play.best .cards { border-radius: 10px; box-shadow: 0 0 0 3px #f5c542, 0 0 14px #f5c54299; }
+body.turned #app .card.big { width: 62px; height: 89px; }
+body.turned #app .card.big .s { font-size: 30px; }

@@ -561,6 +561,45 @@ function oppEl(v, s) {
   return opp;
 }
 
+// Бура: те же правила «бьёт», что на сервере (src/games/bura.js) — только для подсказок и кнопок;
+// решает всё равно сервер.
+const BURA_RANKS = ['6', '7', '8', '9', 'V', 'D', 'K', '10', 'T'];
+const BURA_POINTS = { T: 11, 10: 10, K: 4, D: 3, V: 2 };
+const buraPower = (c) => BURA_RANKS.indexOf(c.r);
+const buraBeats = (a, b, trump) => (a.s === b.s && buraPower(a) > buraPower(b)) || (a.s === trump && b.s !== trump);
+function buraBeatsAll(answer, target, trump) {
+  const perm = (arr) => (arr.length <= 1 ? [arr] : arr.flatMap((x, i) => perm([...arr.slice(0, i), ...arr.slice(i + 1)]).map((p) => [x, ...p])));
+  return perm(answer).some((p) => p.every((a, i) => buraBeats(a, target[i], trump)));
+}
+/** Все наборы по n индексов из руки (на руке не больше трёх карт). */
+function combos(len, n, from = 0) {
+  if (!n) return [[]];
+  const out = [];
+  for (let i = from; i < len; i++) for (const rest of combos(len, n - 1, i + 1)) out.push([i, ...rest]);
+  return out;
+}
+/** n самых ненужных карт для сброса: сначала некозырные, без очков, младшие. */
+function weakest(hand, n, trump) {
+  const cost = (c) => (c.s === trump ? 100 : 0) + (BURA_POINTS[c.r] ?? 0) * 2 + buraPower(c) / 10;
+  return hand.map((c, i) => [cost(c), i]).sort((a, b) => a[0] - b[0]).slice(0, n).map((x) => x[1]);
+}
+
+/** Карты в центре стола уменьшаются, пока всё не влезет: стол не прокручивается и не растёт за экран. */
+function fitMid(mid) {
+  const app = $('app');
+  const turned = document.body.classList.contains('turned');
+  const wide = app.classList.contains('wide');
+  const tooBig = () =>
+    mid.scrollWidth > mid.clientWidth + 1 ||
+    (turned ? app.scrollHeight > app.clientHeight + 1 : mid.offsetHeight > Math.max(180, innerHeight * (wide ? 0.32 : 0.36)));
+  let cw = turned ? 46 : wide ? 52 : 62;
+  mid.style.setProperty('--cw', `${cw}px`);
+  while (tooBig() && cw > 24) {
+    cw -= 3;
+    mid.style.setProperty('--cw', `${cw}px`);
+  }
+}
+
 function renderBura(v) {
   const wide = v.seats.length > 3;
   setWide(wide);
@@ -570,7 +609,14 @@ function renderBura(v) {
   if (v.status.over) {
     setStatus(`🏁 ${v.status.text} Gʻolib: ${v.status.winners.join(', ')}.`, 'alert');
   } else if (myTurn) {
-    setStatus(v.table ? `Javob bering: ${v.table.need} ta karta.` : `Sizning yurishingiz: bir xil mastdan 1–${v.maxLead} ta karta.`, 'turn');
+    const n = v.table?.need;
+    const canBeat = v.table && combos(v.hand.length, n).some((ix) => buraBeatsAll(ix.map((i) => v.hand[i]), v.table.best, v.trump.s));
+    setStatus(
+      !v.table ? `Sizning yurishingiz: bir xil mastdan 1–${v.maxLead} ta karta.`
+        : canBeat ? `Javob bering: ${n} ta karta bilan uring yoki «🂠 Tashlash» bilan yopiq tashlang.`
+        : `Ura olmaysiz — ${n} ta kartani yopiq tashlang: «🂠 Tashlash».`,
+      'turn',
+    );
   } else {
     setStatus(`${name(v.turn)} ${v.table ? 'javob beryapti' : 'yuryapti'}…` + (v.you.player ? '' : ' Siz tomosha qilyapsiz.'));
   }
@@ -598,14 +644,16 @@ function renderBura(v) {
   } else if (v.table) {
     const t = v.table;
     // каждая выкладка — подпись и карты одним блоком: за альбомным столом блоки встают в ряд
-    const play = (label, cards) => {
-      const p = el('div', 'play');
+    const play = (label, cards, best) => {
+      const p = el('div', 'play' + (best ? ' best' : ''));
       p.append(el('div', 'label', label), cards);
       return p;
     };
-    mid.append(play(`${t.by} yurdi`, cardRow(t.lead)));
-    for (const a of t.answers) mid.append(play(`${a.name}: ${a.beat ? 'urdi ⚔' : 'ura olmadi'}`, a.beat ? cardRow(a.cards) : rowOfBacks(a.count))); // не побил — карты закрыты
-    if (t.answers.length) mid.append(play('Urish kerak:', cardRow(t.best)));
+    // подписи короткие (▶ ходил, ⚔ побил, ✗ не побил) — длинные переносились и раздували стол
+    // сильнейшая выкладка (её и надо бить) — в золотой рамке, отдельным блоком не повторяется
+    const lastBeat = t.answers.findLastIndex((a) => a.beat);
+    mid.append(play(`▶ ${t.by}`, cardRow(t.lead), lastBeat < 0));
+    t.answers.forEach((a, i) => mid.append(play(`${a.name} ${a.beat ? '⚔' : '✗'}`, a.beat ? cardRow(a.cards) : rowOfBacks(a.count), i === lastBeat))); // не побил — карты закрыты
   } else if (v.lastTrick) {
     const lt = v.lastTrick;
     const prev = el('div', 'prev');
@@ -653,14 +701,33 @@ function renderBura(v) {
     $('table').append(hand);
   }
 
-  const play = myTurn
-    ? button(`${v.table ? '⚔ Javob berish' : '▶ Yurish'}${picked.length ? ` (${picked.length})` : ''}`, async () => {
-        if (!picked.length) return toast('Avval kartani tanlang.');
-        if (await run('move', { cards: picked })) tg?.HapticFeedback?.impactOccurred('light');
-      }, picked.length ? 'go' : 'go idle')
-    : null;
+  const send = async (cards) => {
+    if (await run('move', { cards })) tg?.HapticFeedback?.impactOccurred('light');
+  };
+  let play = null;
+  let drop = null;
+  if (myTurn && !v.table) {
+    play = button(`▶ Yurish${picked.length ? ` (${picked.length})` : ''}`, () => (picked.length ? send(picked) : toast('Avval kartani tanlang.')), picked.length ? 'go' : 'go idle');
+  } else if (myTurn) {
+    // ответ: «Урish» — выбранными картами; «Ташлаш» — сбросить рубашкой вверх: выбранные, если их
+    // ровно сколько нужно и они не бьют, иначе — самые ненужные
+    const n = v.table.need;
+    const sel = picked.map((i) => v.hand[i]);
+    const selBeats = picked.length === n && buraBeatsAll(sel, v.table.best, v.trump.s);
+    const canBeat = combos(v.hand.length, n).some((ix) => buraBeatsAll(ix.map((i) => v.hand[i]), v.table.best, v.trump.s));
+    if (canBeat) {
+      play = button(`⚔ Urish${picked.length ? ` (${picked.length})` : ''}`, () => {
+        if (picked.length !== n) return toast(`${n} ta karta tanlang.`);
+        if (!selBeats) return toast('Bu kartalar ura olmaydi. Boshqasini tanlang yoki «🂠 Tashlash».');
+        send(picked);
+      }, selBeats ? 'go' : 'go idle');
+    }
+    const dropIx = picked.length === n && !selBeats ? picked : weakest(v.hand, n, v.trump.s);
+    drop = button(`🂠 Tashlash (${n})`, () => send(dropIx), canBeat ? 'soft' : 'go');
+  }
   const mine = v.seats.find((x) => x.id === v.you.id);
-  actions(play, mine && !mine.out && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' ? againBtn() : null);
+  actions(play, drop, mine && !mine.out && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' ? againBtn() : null);
+  fitMid(mid); // после руки и кнопок — иначе их высота не учтена
 }
 
 // ---------- мафия ----------
