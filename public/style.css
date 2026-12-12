@@ -423,3 +423,4 @@ body.mafia-night .counts span, body.mafia-night .seat, body.mafia-night .rules, 
 .moves.feed { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; white-space: normal; }
 .moves.feed .ev { padding: 6px 10px; border-radius: 8px; background: #0000000d; font-size: 13px; }
 .moves.feed .ev:first-child { font-weight: 700; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+#checkers3d { aspect-ratio: 1 / 1; } /* шашки: окно квадратное — доска крупнее */

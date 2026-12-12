@@ -65,7 +65,7 @@ let libLoading = null;
 const loadLib = () =>
   (libLoading ??= (async () => {
     // ?v= — сменить при правке файлов в vendor/: браузер держит их неделю
-    for (const f of ['three.min.js', 'OrbitControls.js', 'chessboard3.js']) await loadScript(`vendor/chessboard3/${f}?v=3`);
+    for (const f of ['three.min.js', 'OrbitControls.js', 'chessboard3.js']) await loadScript(`vendor/chessboard3/${f}?v=4`);
   })());
 
 // фон 3D-сцены: не цвет страницы, а мягкий серо-голубой — на нём видны и белые, и чёрные фигуры;
@@ -90,6 +90,9 @@ async function drawChess3d(v) {
           const widget = new window.ChessBoard3('board3d', { // по ID: DOM-узел библиотека отвергает (ждёт jQuery)
             position: fen,
             orientation: orient,
+            moveSpeed: 450, // плавный ход (дуга и разгон — правка в chessboard3.js)
+            trashSpeed: 320,
+            appearSpeed: 320,
             draggable: false, // ход нажатиями (фигура → клетка), как в шашках; палец по доске её поворачивает
             pieceSet: 'vendor/chessboard3/pieces/{piece}.json',
             fontData: 'vendor/chessboard3/helvetiker.json',
@@ -133,7 +136,7 @@ async function drawCheckers3d(v) {
   if (!c3) {
     if (!c3Creating) {
       $('checkers3d').textContent = '3D taxta yuklanmoqda…';
-      c3Creating = Promise.all([loadLib(), import('./checkers3d.js?v=2') /* ?v= — поднять при правке модуля: Telegram держит кеш */])
+      c3Creating = Promise.all([loadLib(), import('./checkers3d.js?v=3') /* ?v= — поднять при правке модуля: Telegram держит кеш */])
         .then(([, mod]) => {
           c3 = mod.createCheckers3d($('checkers3d'), {
             background: sceneColor(),

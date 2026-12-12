@@ -32,7 +32,7 @@ export function createCheckers3d(container, { onTap, background }) {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(42, width() / height(), 0.1, 100);
-  camera.position.set(0, 9.2, 7);
+  camera.position.set(0, 11.2, 7.4); // окно квадратное — доска крупнее, целиком с рамкой
 
   scene.add(new THREE.AmbientLight(0x5e5e5e));
   const sun = new THREE.DirectionalLight(0xffffff, 0.75);
@@ -120,9 +120,11 @@ export function createCheckers3d(container, { onTap, background }) {
 
   const at = (i, y = 0) => new THREE.Vector3((i % 8) - 3.5, y, Math.floor(i / 8) - 3.5);
 
-  // поворот камеры пальцем; приближение и сдвиг выключены — доска всегда целиком
+  // поворот камеры пальцем, приближение двумя пальцами (в пределах); сдвиг выключен
   const controls = new THREE.OrbitControls(camera, renderer.domElement);
-  controls.enableZoom = false;
+  controls.enableZoom = true;
+  controls.minDistance = 6;
+  controls.maxDistance = 16;
   controls.enablePan = false;
   controls.minPolarAngle = 0.25;
   controls.maxPolarAngle = Math.PI / 2 * 0.82;

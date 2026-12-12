@@ -880,10 +880,20 @@
                 if (destSquareMesh && pieceMesh) {
                     var tx_src = pieceMesh.position.x, tz_src = pieceMesh.position.z;
                     var tx_dest = destSquareMesh.position.x, tz_dest = destSquareMesh.position.z;
+                    // linktovid: плавный разгон и торможение, фигура приподнимается над доской (конь — прыжком)
+                    var y0 = pieceMesh.position.y;
+                    var dist = Math.sqrt(Math.pow(tx_dest - tx_src, 2) + Math.pow(tz_dest - tz_src, 2)) / SQUARE_SIZE;
+                    var dxs = Math.round(Math.abs(tx_dest - tx_src) / SQUARE_SIZE), dzs = Math.round(Math.abs(tz_dest - tz_src) / SQUARE_SIZE);
+                    var knight = dxs * dzs === 2; // ходом «буквой Г» ходит только конь
+                    var lift = SQUARE_SIZE * (knight ? 1.1 : Math.min(0.25 + dist * 0.06, 0.6));
                     startTween(function(t) {
-                        pieceMesh.position.x = tx_src + t * (tx_dest - tx_src);
-                        pieceMesh.position.z = tz_src + t * (tz_dest - tz_src);
+                        var e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+                        pieceMesh.position.x = tx_src + e * (tx_dest - tx_src);
+                        pieceMesh.position.z = tz_src + e * (tz_dest - tz_src);
+                        pieceMesh.position.y = y0 + Math.sin(Math.PI * e) * lift;
+                        RENDER_FLAG = true;
                     }, function() {
+                        pieceMesh.position.y = y0;
                         PIECE_MESH_IDS[dest] = pieceMesh.id;
                         if (validOrdinarySquare(src)) {
                             if (pieceMesh.id === PIECE_MESH_IDS[src]) {
@@ -899,8 +909,11 @@
                 if (PIECE_MESH_IDS.hasOwnProperty(square)) {
                     if (validOrdinarySquare(square) && PIECE_MESH_IDS.hasOwnProperty(square)) {
                         var mesh = SCENE.getObjectById(PIECE_MESH_IDS[square]);
+                        var y0 = mesh.position.y; // linktovid: побитая уменьшается и уходит в доску
                         startTween(function(t) {
-                            mesh.opacity = 1 - t;
+                            mesh.scale.setScalar(Math.max(0.01, 1 - t));
+                            mesh.position.y = y0 - t * SQUARE_SIZE * 0.3;
+                            RENDER_FLAG = true;
                         }, function() {
                             SCENE.remove(mesh);
                             delete PIECE_MESH_IDS[square];
@@ -915,7 +928,8 @@
                 mesh.opacity = 0;
                 SCENE.add(mesh);
                 startTween(function(t) {
-                    mesh.opacity = t;
+                    mesh.scale.setScalar(Math.max(0.01, t)); // linktovid: новая фигура вырастает
+                    RENDER_FLAG = true;
                 }, function() {
                     PIECE_MESH_IDS[square] = mesh.id;
                     completeFn();
