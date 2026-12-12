@@ -542,6 +542,13 @@ function setWide(on) {
     root.setProperty('--turn-w', `${tg?.viewportStableHeight || innerHeight}px`);
     root.setProperty('--turn-h', `${innerWidth}px`);
   }
+  // Повёрнутый стол «листают» вертикальным для экрана жестом — Telegram от него сворачивает
+  // окно до половины экрана. За альбомным столом сворачивание свайпом выключено, а свёрнутое
+  // окно разворачивается обратно.
+  if (turned) {
+    tg?.disableVerticalSwipes?.();
+    if (tg && tg.isExpanded === false) tg.expand();
+  } else tg?.enableVerticalSwipes?.();
 }
 addEventListener('resize', () => view?.game === 'bura' && render(view));
 tg?.onEvent?.('viewportChanged', () => view?.game === 'bura' && render(view));
