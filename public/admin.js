@@ -81,49 +81,94 @@ function avatar(title, id) {
   return el;
 }
 
-// строка списка: значок, заголовок, подпись, метка и кнопки [{ text, cls, onClick }]
-function row({ title, sub, sub2, tag, id, buttons = [] }) {
+// значки кнопок (SF Symbols по духу): линии цвета текста кнопки
+const ICONS = {
+  trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7M10 11v5.5M14 11v5.5"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  close: '<path d="M7 7l10 10M17 7L7 17"/>',
+  plus: '<path d="M12 6v12M6 12h12"/>',
+  lock: '<rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/>',
+};
+const icon = (name) =>
+  `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+
+// короткая дата для колонки таблицы: 12.12
+const day = (ms) => (ms ? `${String(new Date(ms).getDate()).padStart(2, '0')}.${String(new Date(ms).getMonth() + 1).padStart(2, '0')}` : '—');
+
+const cell = (cls, text, title) => {
+  const el = document.createElement('span');
+  el.className = cls;
+  el.textContent = text;
+  if (title) el.title = title;
+  return el;
+};
+
+// строка таблицы: значок | имя (и подпись) | ID | дата | кнопки-значки [{ icon, label, cls, onClick }]
+function row({ title, sub, tag, id, date, buttons = [], withDate = true }) {
   const li = document.createElement('li');
   li.append(avatar(title, id));
   const who = document.createElement('div');
   who.className = 'who';
   const b = document.createElement('b');
-  b.textContent = title;
-  const small = document.createElement('small');
-  small.textContent = sub;
-  who.append(b, small);
-  if (sub2) {
-    const more = document.createElement('small');
-    more.textContent = sub2;
-    who.append(more);
-  }
-  li.append(who);
+  b.append(cell('name', title));
+  who.append(b);
+  if (sub) who.append(cell('sub', sub));
+  li.append(who, cell('id', String(id), 'Bosib nusxa oling'));
+  if (withDate) li.append(cell('date', date));
+  const acts = document.createElement('div');
+  acts.className = 'acts';
+  // нельзя убрать (config.json, владелец) — замок вместо кнопки, подсказка по нажатию
   if (tag) {
-    const t = document.createElement('span');
-    t.className = 'badge';
-    t.textContent = tag;
-    li.append(t);
+    const lock = document.createElement('span');
+    lock.className = 'ic lock';
+    lock.innerHTML = icon('lock');
+    lock.title = tag;
+    lock.onclick = () => toast(tag);
+    acts.append(lock);
   }
   for (const btn of buttons) {
     const el = document.createElement('button');
-    el.textContent = btn.text;
-    if (btn.cls) el.className = btn.cls;
+    el.className = `ic ${btn.cls ?? ''}`;
+    el.innerHTML = icon(btn.icon);
+    el.setAttribute('aria-label', btn.label);
+    el.title = btn.label;
     el.onclick = async () => {
       el.disabled = true;
+      tg?.HapticFeedback?.impactOccurred?.('light');
       try {
         await btn.onClick();
       } finally {
         el.disabled = false;
       }
     };
-    li.append(el);
+    acts.append(el);
   }
+  li.append(acts);
   return li;
 }
 
-function fill(id, items, empty) {
+// ID по нажатию — в буфер: его пересылают и сверяют
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('.list .id');
+  if (!el) return;
+  try {
+    await navigator.clipboard.writeText(el.textContent);
+    toast('ID nusxalandi');
+  } catch {}
+});
+
+function head(cols, withDate = true) {
+  const li = document.createElement('li');
+  li.className = 'head';
+  li.append(cell('', ''), cell('', cols[0]), cell('id', 'ID'));
+  if (withDate) li.append(cell('date', 'Sana'));
+  li.append(cell('acts', ''));
+  return li;
+}
+
+function fill(id, items, empty, header) {
   const ul = $(id);
-  ul.replaceChildren(...items);
+  ul.replaceChildren(...(items.length ? [header, ...items] : []));
   if (!items.length) {
     const li = document.createElement('li');
     li.className = 'empty';
@@ -151,12 +196,13 @@ function render({ chats, users, rejected }) {
       row({
         title: c.title ?? 'Nomi nomaʼlum',
         id: c.id,
-        sub: `${c.id}${c.at ? ` · ${when(c.at)} dan` : ''}`,
-        tag: c.fixed ? 'config.json' : '',
+        date: day(c.at),
+        tag: c.fixed ? 'config.json da yozilgan — faqat fayldan olib tashlanadi' : '',
         buttons: c.fixed
           ? []
           : [{
-              text: 'Olib tashlash',
+              icon: 'trash',
+              label: 'Olib tashlash',
               cls: 'danger',
               onClick: async () => {
                 if (await confirmAsk(`«${c.title ?? c.id}» dan ruxsat olinadi va bot guruhdan chiqadi. Davom etamizmi?`))
@@ -166,6 +212,7 @@ function render({ chats, users, rejected }) {
       }),
     ),
     'Hali guruh yoʻq.',
+    head(['Guruh']),
   );
   fill(
     'users',
@@ -173,12 +220,13 @@ function render({ chats, users, rejected }) {
       row({
         title: u.owner ? 'Bot egasi' : u.name ?? 'Ismi nomaʼlum',
         id: u.id,
-        sub: `${u.id}${u.at ? ` · ${when(u.at)} dan` : ''}`,
-        tag: u.owner ? 'egasi' : '',
+        date: day(u.at),
+        tag: u.owner ? 'Bot egasi — olib tashlab boʻlmaydi' : '',
         buttons: u.fixed
           ? []
           : [{
-              text: 'Olib tashlash',
+              icon: 'trash',
+              label: 'Olib tashlash',
               cls: 'danger',
               onClick: async () => {
                 if (await confirmAsk(`${u.name ?? u.id} endi bot bilan shaxsiy chatda foydalana olmaydi. Davom etamizmi?`))
@@ -188,6 +236,7 @@ function render({ chats, users, rejected }) {
       }),
     ),
     'Faqat bot egasi.',
+    head(['Ism']),
   );
   fill(
     'rejected',
@@ -195,15 +244,16 @@ function render({ chats, users, rejected }) {
       row({
         title: r.title ?? String(r.id),
         id: r.id,
-        sub: `ID ${r.id}`,
-        sub2: `${r.kind === 'chat' ? 'guruh' : 'odam'} · ${when(r.at)}${r.by ? ` · qoʻshgan: ${r.by}` : ''}`,
+        sub: `${r.kind === 'chat' ? 'guruh' : 'odam'} · ${when(r.at)}${r.by ? ` · ${r.by}` : ''}`,
+        withDate: false,
         buttons: [
-          { text: 'Ruxsat', cls: 'pill', onClick: () => run({ action: 'allow', kind: r.kind, id: r.id, name: r.title }, 'Ruxsat berildi') },
-          { text: '✕', cls: 'icon', onClick: () => run({ action: 'forget', kind: r.kind, id: r.id }) },
+          { icon: 'check', label: 'Ruxsat berish', cls: 'ok', onClick: () => run({ action: 'allow', kind: r.kind, id: r.id, name: r.title }, 'Ruxsat berildi') },
+          { icon: 'close', label: 'Yashirish', cls: 'muted', onClick: () => run({ action: 'forget', kind: r.kind, id: r.id }) },
         ],
       }),
     ),
     'Hech kim yoʻq.',
+    head(['Kim'], false),
   );
 }
 

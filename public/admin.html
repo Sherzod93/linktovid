@@ -25,7 +25,7 @@
       <ul id="chats" class="list"></ul>
       <form id="add-chat" class="add">
         <input name="id" inputmode="numeric" placeholder="Guruh ID si: -100…" autocomplete="off">
-        <button class="link">Qoʻshish</button>
+        <button class="ic add-btn" aria-label="Qoʻshish" title="Qoʻshish"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
       </form>
     </div>
     <p class="footnote">Bot faqat shu guruhlarda ishlaydi, boshqasidan chiqib ketadi. Guruh ID sini guruhda <b>/id</b> yozib bilasiz.</p>
@@ -36,14 +36,14 @@
       <form id="add-user" class="add">
         <input name="id" inputmode="numeric" placeholder="ID" autocomplete="off" class="short">
         <input name="name" placeholder="Ismi" autocomplete="off">
-        <button class="link">Qoʻshish</button>
+        <button class="ic add-btn" aria-label="Qoʻshish" title="Qoʻshish"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
       </form>
     </div>
     <p class="footnote">Video yuklash va savol-javob — bot bilan alohida chatda. Odam botga yozsa, pastda paydo boʻladi.</p>
 
     <h2 class="caption">Kirmoqchi boʻlganlar</h2>
     <div class="group">
-      <ul id="rejected" class="list"></ul>
+      <ul id="rejected" class="list no-date"></ul>
     </div>
     <p class="footnote">Botni oʻz guruhiga qoʻshgan yoki botga yozgan, lekin ruxsati yoʻq guruh va odamlar (oxirgi 50 ta). ID ni koʻrib, «Ruxsat» bilan qoʻshing.</p>
   </main>
