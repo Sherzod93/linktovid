@@ -3,6 +3,7 @@ import { Bot, InputFile, GrammyError, InlineKeyboard } from 'grammy';
 import fs from 'node:fs/promises';
 import { startMiniApp } from './web/miniapp.js';
 import { Access } from './access.js';
+import { Replies, deliverParts } from './replies.js';
 import { parseMessageLink, parseChatId } from './tg-link.js';
 import { isRussian, translate } from './translate.js';
 import { askAi, AiError, splitMessage } from './ai.js';
@@ -218,8 +219,16 @@ const aiAnswers = new Map(); // `${chat}:${message}` → { question, answer } �
 const aiLastAsk = new Map(); // id пользователя → время прошлого вопроса, для cooldownSec
 const aiBusy = new Set();
 
-async function answerAi(ctx, question, context = []) {
-  const replyTo = { reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true } };
+// Ответы бота на сообщения людей — чтобы, когда человек правит своё сообщение, бот поправил свой ответ
+// (src/replies.js). Только в памяти: после перезапуска старые правки бот не отслеживает.
+const botReplies = new Replies();
+const remember = (chatId, msgId, rec) => botReplies.set(chatId, msgId, rec);
+const deliver = (ctx, parts, old, extra) => deliverParts(ctx.api, ctx.chat.id, parts, old, extra);
+
+// ask(текст) — как из (исправленного) текста человека снова получить вопрос; edit — прежний ответ бота
+async function answerAi(ctx, question, context = [], { ask = (t) => ({ question: t }), edit = null } = {}) {
+  const msg = ctx.message ?? ctx.editedMessage;
+  const replyTo = { reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true } };
   if (!config.ai) return;
   if (!aiKey && !(claudeKey && config.ai.claude)) return ctx.reply('Savol-javob hali sozlanmagan (GEMINI_API_KEY yoʻq).', replyTo);
   const uid = ctx.from.id;
@@ -239,13 +248,15 @@ async function answerAi(ctx, question, context = []) {
     const tools = config.ai.actions ? [...AI_TOOLS, ...(config.news ? [NEWS_TOOL] : [])] : [];
     const { text: answer, calls, model } = await askAi(question.slice(0, config.ai.maxQuestionChars), { apiKey: aiKey, claudeKey, ...config.ai, context, chatLog, tools });
     console.log(`${new Date().toISOString()} ИИ ${ctx.chat.id} от ${uid} (${model}): вопрос ${question.length} зн., переписка ${chatLog.length} зн., ответ ${answer?.length ?? 0} зн.${calls.length ? `, действия: ${calls.map((c) => c.name).join(', ')}` : ''}`);
-    let sent;
-    if (answer) for (const part of splitMessage(answer)) sent = await ctx.reply(part, replyTo);
-    if (sent) {
-      aiAnswers.set(`${ctx.chat.id}:${sent.message_id}`, { question, answer });
+    // правка без текста в ответе (только действие) — прежний ответ остаётся
+    const ids = answer || !edit ? await deliver(ctx, answer ? splitMessage(answer) : [], edit?.ids, replyTo) : edit.ids;
+    if (ids.length) {
+      remember(ctx.chat.id, msg.message_id, { kind: 'ai', ids, ask });
+      aiAnswers.set(`${ctx.chat.id}:${ids.at(-1)}`, { question, answer });
       if (aiAnswers.size > 1000) aiAnswers.delete(aiAnswers.keys().next().value);
     }
-    for (const call of calls.slice(0, 3)) {
+    // действия (опрос, место, новости) при правке не повторяем — иначе пришли бы второй раз
+    for (const call of edit ? [] : calls.slice(0, 3)) {
       try {
         if (call.name === 'send_news') {
           await sendNewsRequest(ctx, { topics: call.args?.topics ?? [], wish: call.args?.wish ?? '' });
@@ -264,7 +275,9 @@ async function answerAi(ctx, question, context = []) {
     }
   } catch (e) {
     console.error(new Date().toISOString(), 'ИИ:', e.message);
-    await ctx.reply(`❌ ${e instanceof AiError ? e.message : 'Javob olib boʻlmadi.'}`, replyTo).catch(() => {});
+    const ids = await deliver(ctx, [`❌ ${e instanceof AiError ? e.message : 'Javob olib boʻlmadi.'}`], edit?.ids, replyTo).catch(() => []);
+    // ошибку тоже помним: человек исправит вопрос — ошибка сменится ответом
+    if (ids.length) remember(ctx.chat.id, msg.message_id, { kind: 'ai', ids, ask });
   } finally {
     aiBusy.delete(uid);
   }
@@ -280,9 +293,11 @@ bot.command('ai', (ctx) => {
   const replied = ctx.message.reply_to_message;
   const about = replied?.text ?? replied?.caption ?? '';
   const ask = ctx.match.trim();
-  const question = ask && about ? `${about}\n\n${ask}` : ask || about;
+  const build = (a) => ({ question: a && about ? `${about}\n\n${a}` : a || about });
+  const { question } = build(ask);
   if (!question) return askAiQuestion(ctx);
-  return answerAi(ctx, question);
+  // при правке «/ai …» вопрос — снова текст после команды
+  return answerAi(ctx, question, [], { ask: (t) => build(t.replace(/^\/ai(@\w+)?/i, '').trim()) });
 });
 
 // Утреннее пожелание (config.morning): текст пишет ИИ, без переписки группы и без действий.
@@ -328,15 +343,17 @@ bot.on('message:text', (ctx, next) => {
   }
   const prev = aiAnswers.get(key);
   if (prev) {
-    return answerAi(ctx, text, [
+    const context = [
       { role: 'user', text: prev.question },
       { role: 'model', text: prev.answer },
-    ]);
+    ];
+    return answerAi(ctx, text, context, { ask: (t) => ({ question: t, context }) });
   }
   const about = (replied.text ?? replied.caption ?? '').slice(0, 3000);
   const what = replied.video ? 'video' : replied.photo ? 'rasm' : replied.poll ? `soʻrovnoma «${replied.poll.question}»` : replied.venue ? `joy «${replied.venue.title}»` : '';
   const quote = about ? `Botning xabari${what ? ` (${what})` : ''}:\n«${about}»` : what ? `Bot yuborgan ${what}.` : '';
-  return answerAi(ctx, quote ? `${quote}\n\nFoydalanuvchi shu xabarga javob yozdi: ${text}` : text);
+  const build = (t) => ({ question: quote ? `${quote}\n\nFoydalanuvchi shu xabarga javob yozdi: ${t}` : t });
+  return answerAi(ctx, build(text).question, [], { ask: build });
 });
 
 // Утренние новости (config.news, src/news.js) шлёт cron: npm run news. По просьбе — любой в чате:
@@ -374,30 +391,55 @@ startMiniApp(bot, { config, isOwner, access });
 
 // Перевод русских сообщений в группах — настройка translate в config.json, null выключает.
 // Переводится и текст, и подпись к фото или видео: посты из каналов часто пересылают с картинкой.
-const translateReply = async (ctx) => {
-  const text = ctx.message.text ?? ctx.message.caption ?? '';
+// edit — прежний перевод: человек поправил сообщение
+const translateReply = async (ctx, edit = null) => {
+  const msg = ctx.message ?? ctx.editedMessage;
+  const text = msg.text ?? msg.caption ?? '';
   // в лог — решение по каждому сообщению с кириллицей (без самого текста), чтобы было видно,
   // почему перевод не пришёл
   const log = (what) =>
     /[А-Яа-яЁё]/.test(text) &&
-    console.log(`${new Date().toISOString()} перевод ${ctx.chat.id}/${ctx.message.message_id} (${text.length} зн.${ctx.message.forward_origin ? ', переслано' : ''}${ctx.message.caption ? ', подпись' : ''}): ${what}`);
+    console.log(`${new Date().toISOString()} перевод ${ctx.chat.id}/${msg.message_id}${edit ? ' (правка)' : ''} (${text.length} зн.${msg.forward_origin ? ', переслано' : ''}${msg.caption ? ', подпись' : ''}): ${what}`);
   if (!config.translate) return log('выключен в config.json');
   if (ctx.from?.is_bot) return log('пишет бот');
   if (text.startsWith('/')) return log('команда');
-  if (!isRussian(text)) return log('не русский по буквам и словам');
+  // исправили так, что переводить больше нечего — прежний перевод убираем
+  const drop = async (why) => {
+    if (edit) {
+      for (const id of edit.ids) await ctx.api.deleteMessage(ctx.chat.id, id).catch(() => {});
+      botReplies.delete(ctx.chat.id, msg.message_id);
+    }
+    return log(why);
+  };
+  if (!isRussian(text)) return drop('не русский по буквам и словам');
   try {
     const out = await translate(text, config.translate);
-    if (out.lang !== config.translate.from) return log(`Google видит язык ${out.lang} — не переводим`);
-    await ctx.reply(`🇺🇿 ${out.text}`.slice(0, 4096), {
-      reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true },
+    if (out.lang !== config.translate.from) return drop(`Google видит язык ${out.lang} — не переводим`);
+    const ids = await deliver(ctx, [`🇺🇿 ${out.text}`.slice(0, 4096)], edit?.ids, {
+      reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
     });
-    log('отправлен');
+    remember(ctx.chat.id, msg.message_id, { kind: 'translate', ids });
+    log(edit ? 'исправлен' : 'отправлен');
   } catch (e) {
     console.error(new Date().toISOString(), 'перевод:', e.message);
   }
 };
 
 bot.on('message:caption', (ctx) => (isGroup(ctx) ? translateReply(ctx) : undefined));
+
+// Человек поправил сообщение, на которое бот уже ответил, — бот отвечает заново и правит свой ответ
+// (ответ ИИ или перевод). Опросы, места и новости заново не шлёт. Сообщения, на которые бот не
+// отвечал, правка не трогает.
+bot.on(['edited_message:text', 'edited_message:caption'], async (ctx) => {
+  const m = ctx.editedMessage;
+  const rec = botReplies.get(ctx.chat.id, m.message_id);
+  if (!rec) return;
+  const text = m.text ?? m.caption ?? '';
+  console.log(`${new Date().toISOString()} правка ${ctx.chat.id}/${m.message_id} — заново: ${rec.kind}`);
+  if (rec.kind === 'translate') return translateReply(ctx, rec);
+  const next = rec.ask?.(text);
+  if (next?.question) return answerAi(ctx, next.question, next.context ?? [], { ask: rec.ask, edit: rec });
+});
 
 bot.on('message:text', async (ctx) => {
   const link = findLink(ctx.message.text);
