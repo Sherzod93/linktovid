@@ -640,6 +640,93 @@ function fitMid(mid) {
   }
 }
 
+// ---------- бура: анимации ----------
+// Страница перерисовывается целиком на каждое обновление, поэтому движение — «из прошлого места»:
+// новая выкладка влетает от места игрока, взятка улетает к взявшему, добранные карты — из колоды,
+// выбранная карта плавно поднимается. Web Animations API, без библиотек.
+const buraAnim = { key: null, plays: 0, hand: [], ghost: null, toggled: null };
+const cardKey = (c) => c.r + c.s;
+
+function animateBura(v) {
+  const A = buraAnim;
+  const table = $('table');
+  const felt = table.querySelector('.felt.bura');
+  const mid = felt?.querySelector('.mid');
+  const handEl = table.querySelector('.hand');
+  const key = v.table ? `${v.table.by}|${v.table.lead.map(cardKey).join()}` : null;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches || !felt;
+
+  if (!calm) {
+    const turned = document.body.classList.contains('turned');
+    const center = (e) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    };
+    // сдвиг на экране → сдвиг в координатах элемента (страница может быть повёрнута на 90°)
+    const shift = (from, to) => {
+      const a = center(from), b = center(to);
+      const dx = a.x - b.x, dy = a.y - b.y;
+      return turned ? { x: dy, y: -dx } : { x: dx, y: dy };
+    };
+    const myName = v.seats.find((x) => x.id === v.you.id)?.name;
+    const seatOf = (name) => (name === myName ? handEl ?? felt.querySelector('.mine')
+      : [...felt.querySelectorAll('.opp')].find((o) => o.querySelector('.nm')?.textContent.replace('🏳 ', '') === name));
+
+    // новые выкладки — влетают от места игрока
+    const plays = mid ? [...mid.querySelectorAll('.play')] : [];
+    const start = key && key === A.key ? A.plays : 0;
+    plays.slice(start).forEach((p, i) => {
+      const from = seatOf(p.dataset.by);
+      if (!from) return;
+      const d = shift(from, p);
+      p.animate([{ transform: `translate(${d.x}px, ${d.y}px) scale(.55)`, opacity: 0.4 }, { transform: 'none', opacity: 1 }],
+        { duration: 480, delay: i * 110, easing: 'cubic-bezier(.2,.8,.25,1)', fill: 'backwards' });
+    });
+
+    // круг закончился — прошлые карты стола улетают к взявшему
+    if (A.key && !key && A.ghost && v.lastTrick) {
+      const g = A.ghost.node;
+      Object.assign(g.style, { position: 'absolute', left: `${A.ghost.left}px`, top: `${A.ghost.top}px`, width: `${A.ghost.width}px`, margin: 0, pointerEvents: 'none', zIndex: 5 });
+      felt.append(g);
+      const to = seatOf(v.lastTrick.winner);
+      const d = to ? shift(to, g) : { x: 0, y: 120 };
+      g.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${d.x}px, ${d.y}px) scale(.3)`, opacity: 0 }],
+        { duration: 650, delay: 250, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' }).finished.then(() => g.remove(), () => g.remove());
+      mid?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, delay: 700, fill: 'backwards' });
+    }
+
+    // добранные карты — из колоды
+    const deck = felt.querySelector('.pile');
+    if (handEl && deck && A.hand.length) {
+      const had = new Set(A.hand);
+      [...handEl.children].forEach((e, i) => {
+        if (had.has(cardKey(v.hand[i]))) return;
+        const d = shift(deck, e);
+        const end = getComputedStyle(e).transform;
+        e.animate([{ transform: `translate(${d.x}px, ${d.y}px) scale(.6) rotate(-90deg)`, opacity: 0.5 }, { transform: end, opacity: 1 }],
+          { duration: 520, delay: 200 + i * 120, easing: 'cubic-bezier(.2,.8,.25,1)', fill: 'backwards' });
+      });
+    }
+
+    // выбор карты — плавный подъём и опускание
+    if (A.toggled !== null && handEl?.children[A.toggled]) {
+      const e = handEl.children[A.toggled];
+      const end = getComputedStyle(e).transform;
+      e.classList.toggle('picked');
+      const begin = getComputedStyle(e).transform;
+      e.classList.toggle('picked');
+      e.animate([{ transform: begin }, { transform: end }], { duration: 170, easing: 'ease-out' });
+    }
+  }
+
+  // запомнить, что сейчас на столе: с этим сравнивается следующая отрисовка
+  A.key = key;
+  A.plays = mid ? mid.querySelectorAll('.play').length : 0;
+  A.hand = v.hand.map(cardKey);
+  A.toggled = null;
+  A.ghost = key && mid ? { node: mid.cloneNode(true), left: mid.offsetLeft, top: mid.offsetTop, width: mid.offsetWidth } : null;
+}
+
 function renderBura(v) {
   const wide = v.seats.length > 3;
   setWide(wide);
@@ -684,16 +771,17 @@ function renderBura(v) {
   } else if (v.table) {
     const t = v.table;
     // каждая выкладка — подпись и карты одним блоком: за альбомным столом блоки встают в ряд
-    const play = (label, cards, best) => {
+    const play = (label, cards, best, by) => {
       const p = el('div', 'play' + (best ? ' best' : ''));
+      p.dataset.by = by; // чья выкладка — анимация летит от его места
       p.append(el('div', 'label', label), cards);
       return p;
     };
     // подписи короткие (▶ ходил, ⚔ побил, ✗ не побил) — длинные переносились и раздували стол
     // сильнейшая выкладка (её и надо бить) — в золотой рамке, отдельным блоком не повторяется
     const lastBeat = t.answers.findLastIndex((a) => a.beat);
-    mid.append(play(`▶ ${t.by}`, cardRow(t.lead), lastBeat < 0));
-    t.answers.forEach((a, i) => mid.append(play(`${a.name} ${a.beat ? '⚔' : '✗'}`, a.beat ? cardRow(a.cards) : rowOfBacks(a.count), i === lastBeat))); // не побил — карты закрыты
+    mid.append(play(`▶ ${t.by}`, cardRow(t.lead), lastBeat < 0, t.by));
+    t.answers.forEach((a, i) => mid.append(play(`${a.name} ${a.beat ? '⚔' : '✗'}`, a.beat ? cardRow(a.cards) : rowOfBacks(a.count), i === lastBeat, a.name))); // не побил — карты закрыты
   } else if (v.lastTrick) {
     const lt = v.lastTrick;
     const prev = el('div', 'prev');
@@ -725,14 +813,20 @@ function renderBura(v) {
     handKey = key;
     picked = [];
   }
+  // отвечаю: карты, которыми можно побить, подсвечены зелёным, остальные приглушены —
+  // сразу видно, чем бить (раньше казалось, что «бить нечем»)
+  const beaters = myTurn && v.table
+    ? new Set(combos(v.hand.length, v.table.need).filter((ix) => buraBeatsAll(ix.map((i) => v.hand[i]), v.table.best, v.trump.s)).flat())
+    : null;
   if (v.hand.length) {
     const hand = el('div', 'hand' + (myTurn ? ' active' : ''));
     v.hand.forEach((c, i) => {
-      const e = cardEl(c, 'big' + (picked.includes(i) ? ' picked' : ''));
+      const e = cardEl(c, 'big' + (picked.includes(i) ? ' picked' : '') + (beaters ? (beaters.has(i) ? ' beat' : ' weak') : ''));
       e.style.setProperty('--fan', `${(i - (v.hand.length - 1) / 2) * 7}deg`);
       e.onclick = () => {
         if (!myTurn) return toast('Hozir sizning navbatingiz emas.');
         picked = picked.includes(i) ? picked.filter((x) => x !== i) : [...picked, i];
+        buraAnim.toggled = i;
         tg?.HapticFeedback?.selectionChanged?.();
         render(view);
       };
@@ -758,7 +852,7 @@ function renderBura(v) {
     if (canBeat) {
       play = button(`⚔ Urish${picked.length ? ` (${picked.length})` : ''}`, () => {
         if (picked.length !== n) return toast(`${n} ta karta tanlang.`);
-        if (!selBeats) return toast('Bu kartalar ura olmaydi. Boshqasini tanlang yoki «🂠 Tashlash».');
+        if (!selBeats) return toast('Bu kartalar ura olmaydi — yashil belgilangan kartalarni tanlang.');
         send(picked);
       }, selBeats ? 'go' : 'go idle');
     }
@@ -768,6 +862,7 @@ function renderBura(v) {
   const mine = v.seats.find((x) => x.id === v.you.id);
   actions(play, drop, mine && !mine.out && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' ? againBtn() : null);
   fitMid(mid); // после руки и кнопок — иначе их высота не учтена
+  animateBura(v);
 }
 
 // ---------- мафия ----------

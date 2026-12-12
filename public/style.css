@@ -424,3 +424,10 @@ body.mafia-night .counts span, body.mafia-night .seat, body.mafia-night .rules, 
 .moves.feed .ev { padding: 6px 10px; border-radius: 8px; background: #0000000d; font-size: 13px; }
 .moves.feed .ev:first-child { font-weight: 700; background: color-mix(in srgb, var(--accent) 14%, transparent); }
 #checkers3d { aspect-ratio: 1 / 1; } /* шашки: окно квадратное — доска крупнее */
+.felt.bura { position: relative; } /* для анимации улетающей взятки */
+/* бура: при ответе — чем можно побить (зелёный) и чем нет (приглушены) */
+.hand .card.big.beat { box-shadow: 0 0 0 3px #2fbf5f, 0 6px 14px #0004; }
+.hand .card.big.beat::after { content: '⚔'; position: absolute; top: -10px; left: 50%; transform: translateX(-50%); background: #2fbf5f; color: #fff;
+  border-radius: 999px; font-size: 12px; padding: 1px 7px; box-shadow: 0 2px 4px #0004; }
+.hand .card.big.weak { filter: brightness(.92) saturate(.75); opacity: .9; }
+.hand .card.big.picked.beat { box-shadow: 0 0 0 3px var(--accent), 0 0 0 6px #2fbf5f, 0 10px 18px #0005; }
