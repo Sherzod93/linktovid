@@ -11,6 +11,7 @@ import fs from 'node:fs/promises';
 import { Api } from 'grammy';
 import { askAi } from './ai.js';
 import { sendMorning } from './morning.js';
+import { addedChatIds } from './access.js';
 
 const root = new URL('../', import.meta.url);
 const config = JSON.parse(await fs.readFile(new URL('config.json', root), 'utf8'));
@@ -30,7 +31,7 @@ if (!process.env.BOT_TOKEN) {
 }
 
 // группы — те же, где работает бот: из config.json и куда его добавил владелец (data/chats.json)
-const added = await fs.readFile(new URL('data/chats.json', root), 'utf8').then(JSON.parse, () => []);
+const added = await addedChatIds(new URL('data/chats.json', root));
 const chats = opt('--chat') ? [Number(opt('--chat'))] : [...new Set([...(config.allowedChatIds ?? []), ...added])];
 
 const api = new Api(process.env.BOT_TOKEN);

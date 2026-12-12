@@ -51,8 +51,9 @@ async function serveStatic(req, res) {
 
 /**
  * checkMember(chatId, userId) → Promise<boolean>: состоит ли человек в группе комнаты.
+ * admin — управление доступом для страницы admin.html (только владелец): { list(), act(body) }.
  */
-export function createWebServer({ botToken, checkMember, isOwner }) {
+export function createWebServer({ botToken, checkMember, isOwner, admin = null }) {
   async function allowed(room, user) {
     if (isOwner(user.id)) {
       room.bosses.add(user.id); // владельцу видны кнопки создателя комнаты (боты, «Boshlash»)
@@ -93,6 +94,20 @@ export function createWebServer({ botToken, checkMember, isOwner }) {
         }
         if (error) return send(res, 409, { error });
         return send(res, 200, view(room, who.user.id));
+      }
+
+      // страница управления доступом: группы и люди, которым можно пользоваться ботом
+      if (url.pathname === '/api/admin') {
+        const who = verifyInitData(/^tma (.+)$/.exec(req.headers.authorization ?? '')?.[1], botToken);
+        if (!who) return send(res, 401, { error: 'Sahifani Telegram orqali oching.' });
+        if (!isOwner(who.user.id) || !admin) return send(res, 403, { error: 'Bu sahifa faqat bot egasi uchun.' });
+        if (req.method === 'GET') return send(res, 200, await admin.list());
+        if (req.method !== 'POST') return send(res, 405, { error: 'GET yoki POST kerak.' });
+        const body = await readJson(req).catch(() => null);
+        if (body === null) return send(res, 400, { error: 'Notoʻgʻri soʻrov.' });
+        const error = await admin.act(body, who.user);
+        if (error) return send(res, 409, { error });
+        return send(res, 200, await admin.list());
       }
 
       const m = /^\/api\/room\/([a-z0-9]+)\/(stream|join|move|resign|bot|start)$/.exec(url.pathname);

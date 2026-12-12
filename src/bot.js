@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { Bot, InputFile, GrammyError } from 'grammy';
 import fs from 'node:fs/promises';
 import { startMiniApp } from './web/miniapp.js';
+import { Access } from './access.js';
 import { parseMessageLink, parseChatId } from './tg-link.js';
 import { isRussian, translate } from './translate.js';
 import { askAi, AiError, splitMessage } from './ai.js';
@@ -28,17 +29,14 @@ const busy = new Set(); // одна загрузка на пользовател
 
 const isGroup = (ctx) => ctx.chat?.type === 'group' || ctx.chat?.type === 'supergroup';
 
-// --- Доступ: личка — только владельцы, группы — из config или куда бота добавил владелец ---
+// --- Доступ: группы — из config или разрешённые владельцем; личка — владельцы и разрешённые люди.
+// Всё, кроме config.json, владелец меняет на странице управления (/admin) или командами ниже.
 const owners = new Set(config.ownerIds);
 const openMode = owners.size === 0; // владелец не задан — бот открыт всем (как раньше)
-const CHATS_FILE = new URL('../data/chats.json', import.meta.url);
-const allowedChats = new Set(config.allowedChatIds);
-const addedChats = new Set(await fs.readFile(CHATS_FILE, 'utf8').then(JSON.parse, () => []));
-const chatAllowed = (id) => allowedChats.has(id) || addedChats.has(id);
-const saveChats = async () => {
-  await fs.mkdir(new URL('../data/', import.meta.url), { recursive: true });
-  await fs.writeFile(CHATS_FILE, JSON.stringify([...addedChats]));
-};
+const access = new Access({ dir: new URL('../data/', import.meta.url), configChats: config.allowedChatIds, owners: config.ownerIds });
+await access.load();
+const chatAllowed = (id) => access.chatAllowed(id);
+const userName = (u) => [u?.first_name, u?.last_name].filter(Boolean).join(' ') + (u?.username ? ` (@${u.username})` : '');
 if (openMode) console.warn('ownerIds в config.json пуст — бот открыт всем. Узнать свой ID: /id');
 
 // grammY без runner обрабатывает обновления строго по одному: пока бот 5–90 с отвечает на /ai,
@@ -59,19 +57,20 @@ bot.on('my_chat_member', async (ctx) => {
   const chatId = ctx.chat.id;
   if (status === 'member' || status === 'administrator') {
     if (owners.has(ctx.from.id)) {
-      if (!chatAllowed(chatId)) {
-        addedChats.add(chatId);
-        await saveChats();
-      }
+      await access.allowChat(chatId, ctx.chat.title);
       console.log(`${new Date().toISOString()} добавлен владельцем в ${chatId} «${ctx.chat.title}»`);
       await ctx.reply('Tayyor: YouTube yoki Instagram havolasini yuboring — videoni qaytaraman.').catch(() => {});
     } else if (!chatAllowed(chatId)) {
       console.log(`${new Date().toISOString()} чужая группа ${chatId} «${ctx.chat.title}», добавил ${ctx.from.id} — выхожу`);
+      await access.reject('chat', chatId, { title: ctx.chat.title, by: userName(ctx.from) });
       await ctx.reply('Bu shaxsiy bot, bu guruhda ishlamaydi.').catch(() => {});
       await ctx.leaveChat().catch(() => {});
+    } else {
+      await access.allowChat(chatId, ctx.chat.title); // название группы — для страницы управления
     }
-  } else if ((status === 'left' || status === 'kicked') && addedChats.delete(chatId)) {
-    await saveChats();
+  } else if (status === 'left' || status === 'kicked') {
+    // бота убрали из группы — разрешение снимается (кроме групп из config.json)
+    if (await access.denyChat(chatId)) console.log(`${new Date().toISOString()} бота убрали из ${chatId} «${ctx.chat.title}»`);
   }
 });
 
@@ -81,10 +80,14 @@ bot.use(async (ctx, next) => {
     if (chatAllowed(ctx.chat.id)) return next();
     // попали в группу мимо my_chat_member (например, добавили до этой проверки) — уходим
     console.log(`${new Date().toISOString()} сообщение из чужой группы ${ctx.chat.id} — выхожу`);
+    await access.reject('chat', ctx.chat.id, { title: ctx.chat.title, by: userName(ctx.from) });
     return ctx.leaveChat().catch(() => {});
   }
-  if (ctx.chat.type === 'private' && owners.has(ctx.from?.id)) return next();
-  if (ctx.chat.type === 'private') return ctx.reply('Bu shaxsiy bot.');
+  if (ctx.chat.type === 'private' && access.userAllowed(ctx.from?.id)) return next();
+  if (ctx.chat.type === 'private') {
+    await access.reject('user', ctx.from.id, { title: userName(ctx.from) });
+    return ctx.reply('Bu shaxsiy bot.');
+  }
 });
 
 // переписка группы за сегодня — для /ai (config.ai.chatHistory); пишется до всех обработчиков
@@ -130,8 +133,7 @@ bot.command('allow', async (ctx) => {
   const id = parseChatId(ctx.match);
   if (id === null) return ctx.reply('Guruh ID sini yozing. Masalan: /allow -1001234567890\nID ni guruhda /id buyrugʻi koʻrsatadi.');
   if (chatAllowed(id)) return ctx.reply(`${await chatName(id)} — allaqachon ruxsat berilgan.`);
-  addedChats.add(id);
-  await saveChats();
+  await access.allowChat(id, (await bot.api.getChat(id).catch(() => null))?.title ?? null);
   console.log(`${new Date().toISOString()} владелец разрешил группу ${id}`);
   await ctx.reply(`Ruxsat berildi: ${await chatName(id)}. Endi botni bu guruhga istalgan kishi qoʻsha oladi.`);
 });
@@ -140,11 +142,10 @@ bot.command('deny', async (ctx) => {
   if (!ownerPrivate(ctx)) return;
   const id = parseChatId(ctx.match);
   if (id === null) return ctx.reply('Guruh ID sini yozing. Masalan: /deny -1001234567890');
-  if (allowedChats.has(id)) return ctx.reply(`${id} config.json da yozilgan — uni faqat oʻsha fayldan olib tashlash mumkin.`);
-  if (!addedChats.has(id)) return ctx.reply(`${id} — ruxsat berilganlar roʻyxatida yoʻq.`);
+  if (access.configChats.has(id)) return ctx.reply(`${id} config.json da yozilgan — uni faqat oʻsha fayldan olib tashlash mumkin.`);
+  if (!access.chats.has(id)) return ctx.reply(`${id} — ruxsat berilganlar roʻyxatida yoʻq.`);
   const name = await chatName(id);
-  addedChats.delete(id);
-  await saveChats();
+  await access.denyChat(id);
   const left = await bot.api.leaveChat(id).then(() => true, () => false);
   console.log(`${new Date().toISOString()} владелец запретил группу ${id}${left ? ', бот вышел' : ''}`);
   await ctx.reply(`Ruxsat olib tashlandi: ${name}.${left ? ' Bot guruhdan chiqdi.' : ''}`);
@@ -152,9 +153,9 @@ bot.command('deny', async (ctx) => {
 
 bot.command('chats', async (ctx) => {
   if (!ownerPrivate(ctx)) return;
-  const ids = [...new Set([...allowedChats, ...addedChats])];
+  const ids = access.list().chats.map((c) => c.id);
   if (!ids.length) return ctx.reply('Ruxsat berilgan guruhlar yoʻq. Qoʻshish: /allow <guruh ID>');
-  const lines = await Promise.all(ids.map(async (id) => `• ${await chatName(id)}${allowedChats.has(id) ? ' (config.json)' : ''}`));
+  const lines = await Promise.all(ids.map(async (id) => `• ${await chatName(id)}${access.configChats.has(id) ? ' (config.json)' : ''}`));
   await ctx.reply(`Ruxsat berilgan guruhlar:\n${lines.join('\n')}`);
 });
 
@@ -360,7 +361,7 @@ bot.command('news', (ctx) => sendNewsRequest(ctx, { wish: ctx.match.trim() }));
 // игры — до обработчика ссылок, чтобы команды не ушли туда
 const isOwner = (id) => owners.has(id);
 // все игры — только в Mini App: их команды открывают её (miniapp.js)
-startMiniApp(bot, { config, isOwner });
+startMiniApp(bot, { config, isOwner, access });
 
 // Перевод русских сообщений в группах — настройка translate в config.json, null выключает.
 // Переводится и текст, и подпись к фото или видео: посты из каналов часто пересылают с картинкой.

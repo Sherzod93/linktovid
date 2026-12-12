@@ -14,6 +14,7 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Api } from 'grammy';
 import { NewsStore, collectNews, publishNews, skipReason, tashkentNow, newsAsk, buildDigest, editDigest } from './news.js';
+import { addedChatIds } from './access.js';
 
 const root = new URL('../', import.meta.url);
 const config = JSON.parse(await fs.readFile(new URL('config.json', root), 'utf8'));
@@ -70,7 +71,7 @@ if (!process.env.BOT_TOKEN || !process.env.GEMINI_API_KEY) {
 }
 
 // группы — те же, где работает бот: из config.json и куда его добавил владелец (data/chats.json)
-const added = await fs.readFile(new URL('data/chats.json', root), 'utf8').then(JSON.parse, () => []);
+const added = await addedChatIds(new URL('data/chats.json', root));
 const chatIds = opt('--chat') ? [Number(opt('--chat'))] : config.news.chatIds ?? [...new Set([...(config.allowedChatIds ?? []), ...added])];
 
 const { digest, sent, failed } = await publishNews(store, {

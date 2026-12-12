@@ -5,15 +5,32 @@
 import { createWebServer } from './server.js';
 import { createRoom, GAMES } from './rooms.js';
 import { signInitData } from './auth.js';
+import { Access } from '../access.js';
 
 const TOKEN = '123456:dev-token-not-real';
 const PORT = 3100;
 
-const server = createWebServer({ botToken: TOKEN, isOwner: (id) => id === 1001, checkMember: async () => true });
-const link = (user, startParam, tag) => {
+// страница управления — на выдуманных группах и людях, без файлов
+const access = new Access({ dir: null, configChats: [-1001000000001], owners: [1001] });
+await access.allowChat(-1001000000002, 'Futbol muxlislari');
+await access.allowUser(2002, 'Aziz Karimov');
+await access.reject('chat', -1001000000003, { title: 'Begona guruh', by: 'Sardor (@sardor)' });
+await access.reject('user', 2003, { title: 'Dilnoza' });
+const admin = {
+  list: async () => access.list(),
+  async act({ action, kind, id, name }) {
+    id = Number(id);
+    if (action === 'allow') return kind === 'chat' ? (await access.allowChat(id, null), null) : (await access.allowUser(id, name ?? null), null);
+    if (action === 'deny') return (kind === 'chat' ? await access.denyChat(id) : await access.denyUser(id)) ? null : 'Olib tashlab boʻlmaydi.';
+    if (action === 'forget') return (await access.forget(kind, id), null);
+    return 'Notoʻgʻri soʻrov.';
+  },
+};
+const server = createWebServer({ botToken: TOKEN, isOwner: (id) => id === 1001, checkMember: async () => true, admin });
+const link = (user, startParam, tag, page = '') => {
   const data = signInitData({ auth_date: Math.floor(Date.now() / 1000), user, ...(startParam ? { start_param: startParam } : {}) }, TOKEN);
   // ?tag — чтобы браузер перезагружал страницу при смене ссылки (меняется не только #)
-  return `http://127.0.0.1:${PORT}/?${tag}#tgWebAppData=${encodeURIComponent(data)}&tgWebAppVersion=8.0&tgWebAppPlatform=web`;
+  return `http://127.0.0.1:${PORT}/${page}?${tag}#tgWebAppData=${encodeURIComponent(data)}&tgWebAppVersion=8.0&tgWebAppPlatform=web`;
 };
 
 server.listen(PORT, '127.0.0.1', () => {
@@ -24,4 +41,5 @@ server.listen(PORT, '127.0.0.1', () => {
     }
   }
   console.log(`Bot bilan chatdan: ${link({ id: 1001, first_name: 'Egasi' }, null, 'solo')}`);
+  console.log(`Boshqaruv (/admin): ${link({ id: 1001, first_name: 'Egasi' }, null, 'admin', 'admin.html')}`);
 });

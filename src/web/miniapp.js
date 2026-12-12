@@ -8,11 +8,12 @@ import { esc, safe, isGroupChat } from '../games/util.js';
 
 const MEMBER = new Set(['creator', 'administrator', 'member', 'restricted']);
 
-export function startMiniApp(bot, { config, isOwner }) {
+export function startMiniApp(bot, { config, isOwner, access = null }) {
   const web = config.web;
   const server = createWebServer({
     botToken: bot.token,
     isOwner,
+    admin: access && adminApi(bot, access),
     checkMember: async (chatId, userId) => MEMBER.has((await bot.api.getChatMember(chatId, userId)).status),
   });
   server.listen(web.port, web.host, () => console.log(`Mini App: http://${web.host}:${web.port} → ${web.url}`));
@@ -33,6 +34,13 @@ export function startMiniApp(bot, { config, isOwner }) {
       { reply_markup: kb },
     );
   };
+
+  // /admin — владелец в личке: кнопка страницы управления доступом
+  bot.command('admin', (ctx) => {
+    if (isGroupChat(ctx) || !isOwner(ctx.from?.id)) return;
+    const kb = new InlineKeyboard().webApp('⚙️ Boshqaruv', `${web.url}/admin.html`);
+    return ctx.reply('Qaysi guruhlar va kimlar botdan foydalana olishini shu yerda boshqarasiz:', { reply_markup: kb });
+  });
 
   bot.command('play', async (ctx) => {
     if (!isGroupChat(ctx)) return soloButton(ctx);
@@ -79,4 +87,47 @@ export function startMiniApp(bot, { config, isOwner }) {
   }
 
   return server;
+}
+
+// Управление доступом для страницы admin.html. Названия групп без названия берутся у Telegram
+// (бот должен в них состоять) и запоминаются.
+function adminApi(bot, access) {
+  const titles = new Map();
+  const title = async (id) => {
+    if (!titles.has(id)) titles.set(id, (await bot.api.getChat(id).catch(() => null))?.title ?? null);
+    return titles.get(id);
+  };
+  return {
+    async list() {
+      const data = access.list();
+      for (const c of data.chats) c.title ??= await title(c.id);
+      return data;
+    },
+    // body: { action: 'allow' | 'deny' | 'forget', kind: 'chat' | 'user', id, name? } → null или текст ошибки
+    async act({ action, kind, id, name } = {}, by) {
+      id = Number(id);
+      if (!Number.isSafeInteger(id) || id === 0) return 'ID notoʻgʻri.';
+      if (kind === 'chat' && id > 0) return 'Guruh ID si manfiy boʻladi (masalan -1001234567890). Guruhda /id yozib bilib oling.';
+      if (kind !== 'chat' && kind !== 'user') return 'Notoʻgʻri soʻrov.';
+      const who = `${new Date().toISOString()} страница управления (${by.id}):`;
+      if (action === 'allow') {
+        if (kind === 'chat') await access.allowChat(id, await title(id));
+        else await access.allowUser(id, String(name ?? '').slice(0, 100) || access.rejected.get(`user:${id}`)?.title || null);
+        console.log(`${who} разрешено ${kind} ${id}`);
+        return null;
+      }
+      if (action === 'deny') {
+        const ok = kind === 'chat' ? await access.denyChat(id) : await access.denyUser(id);
+        if (!ok) return kind === 'chat' ? 'Bu guruh config.json da yozilgan — faqat oʻsha fayldan olib tashlanadi.' : 'Bot egasini olib tashlab boʻlmaydi.';
+        if (kind === 'chat') await bot.api.leaveChat(id).catch(() => {});
+        console.log(`${who} запрещено ${kind} ${id}`);
+        return null;
+      }
+      if (action === 'forget') {
+        await access.forget(kind, id);
+        return null;
+      }
+      return 'Notoʻgʻri soʻrov.';
+    },
+  };
 }

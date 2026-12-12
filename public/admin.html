@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Boshqaruv</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="admin.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <main id="admin">
+    <header>
+      <h1>⚙️ Boshqaruv</h1>
+      <p id="status" class="status">Yuklanmoqda…</p>
+    </header>
+
+    <section>
+      <h2>👥 Guruhlar</h2>
+      <p class="hint">Bot faqat shu guruhlarda ishlaydi. Boshqa guruhga qoʻshilsa — chiqib ketadi.</p>
+      <ul id="chats" class="list"></ul>
+      <form id="add-chat" class="add">
+        <input name="id" inputmode="numeric" placeholder="Guruh ID si, masalan -1001234567890" autocomplete="off">
+        <button>Qoʻshish</button>
+      </form>
+      <p class="hint">ID ni guruhda <b>/id</b> yozib bilasiz. Qoʻshilgan guruhga botni istalgan kishi qoʻsha oladi.</p>
+    </section>
+
+    <section>
+      <h2>👤 Shaxsiy chatda kimlar foydalana oladi</h2>
+      <p class="hint">Video yuklash va savol-javob — bot bilan alohida chatda.</p>
+      <ul id="users" class="list"></ul>
+      <form id="add-user" class="add">
+        <input name="id" inputmode="numeric" placeholder="Odamning ID si" autocomplete="off">
+        <input name="name" placeholder="Ismi (ixtiyoriy)" autocomplete="off">
+        <button>Qoʻshish</button>
+      </form>
+      <p class="hint">Odam botga yozsa, u pastdagi roʻyxatda paydo boʻladi — oʻsha yerdan bir bosishda qoʻshing.</p>
+    </section>
+
+    <section>
+      <h2>🚪 Kirmoqchi boʻlganlar</h2>
+      <p class="hint">Bot rad etgan guruhlar va odamlar (oxirgi 50 ta).</p>
+      <ul id="rejected" class="list"></ul>
+    </section>
+  </main>
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="admin.js"></script>
+</body>
+</html>
