@@ -195,6 +195,30 @@ export function createCheckers3d(container, { onTap, background }) {
   let prevSel = null;
   const ghosts = new THREE.Group(); // исчезающие побитые шашки
   world.add(ghosts);
+  // съеденные: рядом за доской, у той стороны, что их взяла (белые внизу, z > 0; для чёрных мир повёрнут)
+  const taken = new THREE.Group();
+  world.add(taken);
+  let takenKey = '';
+  function drawTaken(board, gone) {
+    const left = { w: 0, b: 0 };
+    board.forEach((p, i) => p && !gone.includes(i) && left[p.c]++);
+    const key = `${left.w}|${left.b}`;
+    if (key === takenKey) return;
+    takenKey = key;
+    world.remove(taken);
+    taken.children.length = 0;
+    world.add(taken);
+    for (const c of ['w', 'b']) {
+      const n = Math.max(0, 12 - left[c]);
+      const z = c === 'b' ? 4.85 : -4.85; // чёрные съедены — лежат у белых; вплотную к рамке, иначе край кадра режет
+      for (let k = 0; k < n; k++) {
+        const d = makeDisc({ c }, false, undefined);
+        d.scale.set(0.6, 0.6, 0.6);
+        d.position.set((k - (n - 1) / 2) * 0.5, -0.4, z);
+        taken.add(d);
+      }
+    }
+  }
   return {
     update(v) {
       const flip = v.you.color === 'b';
@@ -241,6 +265,7 @@ export function createCheckers3d(container, { onTap, background }) {
         } else d.position.copy(at(i, lift));
         pieces.add(d);
       });
+      drawTaken(v.board, v.captured ?? []);
       prev = v.board.map((p) => p && { ...p });
       prevSel = v.sel;
       const mark = (i, geo, mat, y) => {

@@ -107,10 +107,10 @@ export function createChess3d(container, { onTap, background, onReady }) {
     g.scale.setScalar(s);
     scene.add(g);
   };
-  [[-6.4, -3, 1.2], [6.3, -2.2, 1], [-6.6, 1.5, 0.9], [6.5, 2.4, 1.1], [-3, -6.6, 1], [3.4, -6.5, 1.3], [0, -6.9, 0.8]].forEach((t) => tree(...t));
+  [[-6.4, -3, 1.2], [6.3, -2.2, 1], [-6.6, 1.5, 0.9], [6.5, 2.4, 1.1], [-4.4, -6, 1], [4.5, -5.9, 1.3]].forEach((t) => tree(...t));
   const rockGeo = new T.DodecahedronGeometry(0.35);
   const rockMat = flat(0xa4a8ab);
-  [[-5.4, 4.8], [5.6, 5], [-7, -0.5], [7.1, 0.3], [5.2, -5.6]].forEach(([x, z], i) => {
+  [[-5.4, 4.8], [5.6, 5], [-7, -0.5], [7.1, 0.3], [-5.6, 5.2]].forEach(([x, z], i) => {
     const r = new T.Mesh(rockGeo, rockMat);
     r.position.set(x, -0.25, z);
     r.scale.set(1 + (i % 2) * 0.5, 0.7, 1);
@@ -299,6 +299,75 @@ export function createChess3d(container, { onTap, background, onReady }) {
     piece.root.scale.setScalar(0.001);
     if (delay) await wait(delay);
     await tween(420, (k) => piece.root.scale.setScalar(0.001 + ease(k) * 0.999));
+  }
+
+  // ---------- побитые: за доской у той стороны, что их взяла (ближний ряд — на траве, дальний — на скамье) ----------
+  // Белые взяли — ряд за белыми (z > 0), чёрные — за чёрными. Считается по позиции, поэтому верно и после отката.
+  const START = { q: 1, r: 2, b: 2, n: 2, p: 8 };
+  const graveyard = new T.Group();
+  scene.add(graveyard);
+  // скамья за дальним краем поднимает побитых над головами последней горизонтали
+  const benchMat = flat(0x9b6b3f);
+  const bench = new T.Mesh(new T.BoxGeometry(7, 0.8, 0.75), benchMat);
+  bench.position.set(0, 0.1, -6.1); // верх скамьи — y 0.5; переставляется по стороне камеры
+  scene.add(bench);
+  let graveKey = '';
+  function fallen(code, x, z) {
+    const p = proto[code];
+    const g = new T.Group();
+    const body = T.SkeletonUtils.clone(p.scene);
+    body.scale.setScalar(p.scale * 0.55);
+    body.rotation.y = forward(code[0]) + (Math.random() - 0.5) * 0.8;
+    g.add(body);
+    const clip = p.clips.find((c) => c.name === 'Death_A');
+    if (clip) {
+      // поза «упал» — конец анимации смерти, один раз; дальше фигура неподвижна
+      const mixer = new T.AnimationMixer(body);
+      const a = mixer.clipAction(clip);
+      a.setLoop(T.LoopOnce, 1);
+      a.clampWhenFinished = true;
+      a.play();
+      mixer.update(clip.duration);
+    }
+    const base = new T.Mesh(baseGeo, baseMat[code[0]]);
+    base.scale.setScalar(0.6);
+    base.position.y = 0.006;
+    g.add(base);
+    const b = badge(code);
+    b.scale.setScalar(0.22);
+    b.position.y = 0.42;
+    g.add(b);
+    g.position.set(x, -0.3, z); // верх травы
+    return g;
+  }
+  function drawGraveyard(pos) {
+    const have = {};
+    for (const code of pos.values()) have[code] = (have[code] ?? 0) + 1;
+    const lost = { w: [], b: [] };
+    for (const c of 'wb') for (const t of Object.keys(START)) for (let i = (have[c + t] ?? 0); i < START[t]; i++) lost[c].push(c + t);
+    const key = lost.w.join() + '|' + lost.b.join() + orient;
+    if (key === graveKey) return;
+    const before = new Set(graveyard.children.map((g) => g.userData.id));
+    graveKey = key;
+    graveyard.clear();
+    bench.position.z = orient === 'white' ? -6.1 : 6.1;
+    for (const c of 'wb') {
+      const row = lost[c];
+      const taker = c === 'b' ? 'w' : 'b'; // чёрные побитые — у белых
+      const near = (taker === 'w') === (orient === 'white');
+      // ближний ряд — у края кадра, дальний — подальше, чтобы его было видно поверх голов последней горизонтали
+      const z = (taker === 'w' ? 1 : -1) * (near ? 4.95 : 6.1);
+      row.forEach((code, i) => {
+        const g = fallen(code, (i - (row.length - 1) / 2) * (near ? 0.5 : 0.42), z);
+        if (!near) {
+          for (const ch of g.children) ch.scale.multiplyScalar(1.25), (ch.position.y *= 1.25); // дальние мельче на экране; appear() крутит масштаб группы
+          g.position.y = 0.5; // на скамье
+        }
+        g.userData.id = `${code}${i}`;
+        graveyard.add(g);
+        if (!before.has(g.userData.id)) appear({ root: g });
+      });
+    }
   }
 
   // ---------- ход: разбор разницы позиций ----------
@@ -544,6 +613,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
           else if (back) await animateBack(next);
           else await animateMove(next, last);
           drawMarks(lastMarks);
+          drawGraveyard(next);
           const king = checkSq && board.get(checkSq);
           if (king && check && !wasCheck) {
             if (over) {
