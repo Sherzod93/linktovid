@@ -274,6 +274,7 @@ test('шашки: уровень хранится в партии', () => {
 // ---------- шахматы, шашки, бура — только в Mini App ----------
 
 import { startMiniApp } from '../src/web/miniapp.js';
+import { getRoom, join } from '../src/web/rooms.js';
 
 const miniConfig = { web: { port: 0, host: '127.0.0.1', url: 'https://example.test', miniAppShortName: null } };
 
@@ -301,6 +302,25 @@ test('/bura в группе сразу открывает комнату Mini Ap
     const edit = f.calls.findLast((c) => c.method === 'editMessageText');
     assert.match(edit.payload.text, /Bura/);
     assert.match(edit.payload.reply_markup.inline_keyboard[0][0].url, /^https:\/\/t\.me\/test_bot\?startapp=\w+$/);
+    assert.equal(edit.payload.reply_markup.inline_keyboard[0][0].text, '▶️ Oʻynash');
+  } finally {
+    server.close();
+  }
+});
+
+test('комната в группе: игра началась — кнопка у всех «Tomosha qilish», та же ссылка', async () => {
+  const f = fakeBot();
+  const server = startMiniApp(f.bot, { config: miniConfig, isOwner: () => false });
+  try {
+    await f.cmd(1, '/chess');
+    const open = f.calls.findLast((c) => c.method === 'editMessageText');
+    const url = open.payload.reply_markup.inline_keyboard[0][0].url;
+    const room = getRoom(url.split('startapp=')[1]);
+    join(room, { id: 1, first_name: 'A' });
+    join(room, { id: 2, first_name: 'B' });
+    const started = f.calls.findLast((c) => c.method === 'editMessageText');
+    assert.match(started.payload.text, /tomosha/);
+    assert.deepEqual(started.payload.reply_markup.inline_keyboard[0][0], { text: '👀 Tomosha qilish', url });
   } finally {
     server.close();
   }

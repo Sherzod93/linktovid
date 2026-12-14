@@ -70,13 +70,16 @@ export function startMiniApp(bot, { config, isOwner, access = null }) {
     const room = createRoom({ game, chatId: ctx.chat.id });
     room.msgId = msgId;
     const kb = new InlineKeyboard().url('▶️ Oʻynash', link(room));
+    // игра началась — мест нет: кнопка у всех становится «Tomosha qilish» (кнопка одна на всех в группе;
+    // игроки уже в игре, а нажав её, всё равно попадают в свою партию игроками)
+    const watchKb = new InlineKeyboard().url('👀 Tomosha qilish', link(room));
     room.onChange = (r, event) => {
       if (event !== 'start' && event !== 'end') return;
       const sm = summary(r);
       let text = `<b>${GAMES[r.game]}</b>\n${esc(sm.players)}\n`;
       if (event === 'start') text += 'Oʻyin ketyapti — shu havola orqali tomosha qilish mumkin.';
       else text += `🏁 ${esc(sm.result)}`;
-      safe(ctx.api.editMessageText(r.chatId, r.msgId, text, { parse_mode: 'HTML', reply_markup: kb }));
+      safe(ctx.api.editMessageText(r.chatId, r.msgId, text, { parse_mode: 'HTML', reply_markup: watchKb }));
     };
     const how = game === 'bura'
       ? 'Xona ochiq: «Oʻynash»ni bosganlar (2–6 kishi) oʻyinga qoʻshiladi, xonani ochgan odam botlarni qoʻshib, oʻyinni boshlaydi.'
