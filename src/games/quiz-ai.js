@@ -17,11 +17,13 @@ const SYSTEM =
   'yozuvida yozasan (oʻ, gʻ va tutuq belgisi ʼ bilan), imlo xatosiz.\n' +
   'Qoidalar:\n' +
   `- Aniq ${COUNT} ta savol, qiyinlik 1-savoldan ${COUNT}-savolgacha bir tekis oshib boradi: 1–5 — hamma biladigan ` +
-  'oson savollar (koʻpincha hazilomuz), 6–10 — oʻrtacha bilim, 11–15 — bilimdonlar uchun qiyin.\n' +
+  'oson savollar (koʻpincha hazilomuz), 6–10 — oʻrtacha bilim, 11–15 — haqiqatan qiyin: koʻpchilik bilmaydigan, ' +
+  'bilimdonlar ham oʻylab qoladigan savollar (maktab darsligidagi oddiy faktlar emas).\n' +
   '- Har savolda 4 ta variant, faqat bittasi toʻgʻri; notoʻgʻrilari ham ishonarli boʻlsin. Variantlar qisqa ' +
   '(1–5 soʻz), «Hammasi toʻgʻri», «Hech biri» kabi variantlar yoʻq.\n' +
   '- Faqat aniq, tekshirsa boʻladigan, bahsli boʻlmagan faktlar. Ishonching komil boʻlmasa — boshqa savol ol. ' +
-  'Tez eskiradigan faktlar (hozirgi rekordlar, joriy amaldorlar, «eng yangi») — yoʻq.\n' +
+  'Tez eskiradigan faktlar (hozirgi rekordlar, joriy amaldorlar, «eng yangi») — yoʻq. «Eng katta», «eng baland», ' +
+  '«eng qadimiy» kabi savollar — faqat manbalar bir xil javob beradigan boʻlsa.\n' +
   '- Siyosat, din va millatlararo nozik mavzular — yoʻq.\n' +
   '- Savol matni qisqa: bir-ikki gap. note — toʻgʻri javob haqida 1 gaplik qiziqarli izoh.\n' +
   '- correct — toʻgʻri variantning tartib raqami (0 dan 3 gacha).';
