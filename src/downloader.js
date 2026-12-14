@@ -51,7 +51,7 @@ const URL_RE = /https?:\/\/[^\s<>"']+/gi;
 
 const SOURCES = [
   { name: 'youtube', re: /^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?|shorts\/|live\/|embed\/)|youtu\.be\/)/i },
-  { name: 'instagram', re: /^https?:\/\/(?:www\.)?instagram\.com\/(?:[\w.]+\/)?(?:p|reel|reels|tv|stories)\//i },
+  { name: 'instagram', re: /^https?:\/\/(?:www\.)?instagram\.com\/(?:[\w.]+\/)?(?:p|reel|reels|tv|stories|share)\//i },
 ];
 
 /** Находит в тексте первую поддерживаемую ссылку. */
@@ -61,6 +61,27 @@ export function findLink(text = '') {
     if (src) return { url, source: src.name };
   }
   return null;
+}
+
+/**
+ * Ссылка «Поделиться» Instagram (/share/<код>) — переадресация на настоящий пост;
+ * yt-dlp её не знает, поэтому раскрываем заранее. Не вышло — отдаём как есть.
+ */
+export async function resolveShare(url, fetchFn = fetch) {
+  if (!/instagram\.com\/share\//i.test(url)) return url;
+  try {
+    const res = await fetchFn(url, {
+      method: 'HEAD',
+      redirect: 'manual',
+      headers: { 'user-agent': 'Mozilla/5.0' },
+      signal: AbortSignal.timeout(10_000),
+    });
+    const loc = res.headers.get('location');
+    if (loc && /instagram\.com\/(?:[\w.]+\/)?(?:p|reel|reels|tv|stories)\//i.test(loc)) return loc;
+  } catch (e) {
+    console.error(new Date().toISOString(), 'instagram share: не раскрылась —', e.message);
+  }
+  return url;
 }
 
 const VIDEO_EXT = new Set(['.mp4', '.mov', '.webm', '.mkv']);
@@ -73,6 +94,7 @@ const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp']);
  * Папку dir вызывающий удаляет сам через cleanup().
  */
 export async function download({ url, source }) {
+  if (source === 'instagram') url = await resolveShare(url);
   const dir = path.join(root, config.tempDir, crypto.randomUUID());
   await fs.mkdir(dir, { recursive: true });
 
