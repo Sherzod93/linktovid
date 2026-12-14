@@ -119,7 +119,7 @@ const HELP =
   'Sunʼiy intellektga savol: /ai savolingiz — yoki xabarga javob qilib /ai. ' +
   'Bot javobiga javob yozsangiz, suhbat davom etadi.\n\n' +
   'Oʻyinlar Telegram oynasida (Mini App) — guruhda odamlar bilan, shaxsiy chatda bot bilan:\n' +
-  '/mafia — mafiya: ovchilar tinch aholiga qarshi, 4–20 kishi\n' +
+  '/mafia — mafiya: ovchilar oddiy oʻyinchilarga qarshi, 4–20 kishi\n' +
   '/chess — shaxmat\n' +
   '/checkers — shashka\n' +
   '/bura — bura, 2–6 oʻyinchi, botlar ham qoʻshsa boʻladi\n' +
@@ -525,7 +525,7 @@ for (const id of owners) {
 await bot.api.setMyCommands(
   [
     { command: 'ai', description: 'Sunʼiy intellektga savol: /ai savolingiz' },
-    { command: 'mafia', description: 'Mafiya: ovchilar tinch aholiga qarshi (Mini App)' },
+    { command: 'mafia', description: 'Mafiya: ovchilar oddiy oʻyinchilarga qarshi (Mini App)' },
     { command: 'chess', description: 'Shaxmat: ikki kishi yoki bot bilan (Mini App)' },
     { command: 'checkers', description: 'Shashka: ikki kishi yoki bot bilan (Mini App)' },
     { command: 'bura', description: 'Bura: 2–6 oʻyinchi, botlar bilan ham (Mini App)' },

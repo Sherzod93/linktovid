@@ -953,7 +953,7 @@ function renderMafia(v) {
     };
     draw();
     if (v.left !== null) tick = setInterval(draw, 1000);
-  } else setStatus(v.status.winner === 'hunter' ? '🔫 Ovchilar yutdi' : '🙂 Tinch aholi yutdi', 'alert');
+  } else setStatus(v.status.winner === 'hunter' ? '🔫 Ovchilar yutdi' : '🙂 Oddiy oʻyinchilar yutdi', 'alert');
 
   // своя роль — видна только себе
   if (me) {
@@ -961,9 +961,9 @@ function renderMafia(v) {
     const role = el('div', 'role ' + me.role);
     role.append(el('div', 'ic', hunter ? '🔫' : '🙂'));
     const txt = el('div', 'tx');
-    txt.append(el('div', 'big', `Siz — ${hunter ? 'OVCHI' : 'TINCH AHOLI'}`));
+    txt.append(el('div', 'big', `Siz — ${hunter ? 'OVCHI' : 'ODDIY OʻYINCHI'}`));
     txt.append(el('div', 'hint', !me.alive ? 'Siz oʻyindan chiqdingiz.'
-      : hunter ? 'Maqsad: tinch aholini kamaytirish. Kechasi qurbon tanlaysiz, kunduzi oʻzingizni oshkor qilmang.'
+      : hunter ? 'Maqsad: oddiy oʻyinchilarni kamaytirish. Kechasi qurbon tanlaysiz, kunduzi oʻzingizni oshkor qilmang.'
       : 'Maqsad: ovchilarni topib haydash. Kunduzi shubhali oʻyinchiga ovoz bering.'));
     if (hunter && me.alive) txt.append(el('div', 'hint mates', me.mates.length ? `🤝 Sheriklaringiz: ${me.mates.join(', ')}` : '🤝 Siz yagona ovchisiz.'));
     role.append(txt);
@@ -1011,8 +1011,8 @@ function renderMafia(v) {
   for (const line of [
     '🔫 Ovchilar yashirin. Har kecha ular bitta oʻyinchini «ovlaydi» — u oʻyindan chiqadi.',
     '☀️ Kunduzi hamma muhokama qiladi va ovoz beradi: eng koʻp ovoz olgan haydaladi. Teng boʻlsa — hech kim.',
-    '🙂 Tinch aholi yutadi — barcha ovchilar haydalsa.',
-    '🔫 Ovchilar yutadi — ular tinch aholidan kam boʻlmasa.',
+    '🙂 Oddiy oʻyinchilar yutadi — barcha ovchilar haydalsa.',
+    '🔫 Ovchilar yutadi — ular oddiy oʻyinchilardan kam boʻlmasa.',
     '⏳ Vaqt yetmasa — «+30 soniya» tugmasi.',
   ]) rules.append(el('div', '', line));
   table.append(rules);

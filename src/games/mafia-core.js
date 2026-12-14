@@ -8,7 +8,7 @@ export const MAX_PLAYERS = 20;
 export const NIGHT_SEC = 30;
 export const DAY_SEC = 30;
 export const EXTEND_SEC = 30; // кнопка «+30 s»: любой в комнате, и зритель, без ограничений
-export const ROLE = { hunter: '🔫 ovchi', citizen: '🙂 tinch aholi' };
+export const ROLE = { hunter: '🔫 ovchi', citizen: '🙂 oddiy oʻyinchi' };
 export const huntersCount = (n) => Math.max(1, Math.floor(n / 4)); // 4–7 → 1, 8–11 → 2, …
 
 /** Победитель голосования: при равенстве — случайный из лидеров (allowTie) или никто. 0 — «никого». */
@@ -29,7 +29,7 @@ export function winnerOf(aliveRoles) {
   if (h >= aliveRoles.length - h) return 'hunter';
   return null;
 }
-export const WIN_TEXT = { citizen: '🙂 Tinch aholi gʻalaba qildi!', hunter: '🔫 Ovchilar gʻalaba qildi!' };
+export const WIN_TEXT = { citizen: '🙂 Oddiy oʻyinchilar gʻalaba qildi!', hunter: '🔫 Ovchilar gʻalaba qildi!' };
 
 /** Раздать роли: { id → 'hunter' | 'citizen' }. */
 export function dealRoles(ids) {

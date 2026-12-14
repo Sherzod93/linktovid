@@ -269,7 +269,7 @@ test('мафия: набор, роль видит только сам, ночь�
   const day = (await call(room.id, 'move', hunter, { target: citizens[0] })).body;
   assert.equal(day.stage, 'day');
   assert.ok(day.log.some((l) => l.includes('Ovchilar oʻldirdi: U' + citizens[0])));
-  assert.equal(day.seats.find((x) => x.id === citizens[0]).role, '🙂 tinch aholi', 'роль убитого открыта');
+  assert.equal(day.seats.find((x) => x.id === citizens[0]).role, '🙂 oddiy oʻyinchi', 'роль убитого открыта');
   assert.equal((await call(room.id, 'move', citizens[0], { target: hunter })).status, 409, 'мёртвый не голосует');
 
   // день: живые голосуют против охотника — мирные победили
