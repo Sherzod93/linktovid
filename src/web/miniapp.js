@@ -3,12 +3,13 @@
 // в личке кнопкой web_app (партия с ботами), в группе — комнатой со ссылкой «Oʻynash».
 import { InlineKeyboard } from 'grammy';
 import { createWebServer } from './server.js';
-import { createRoom, GAMES, summary } from './rooms.js';
+import { createRoom, GAMES, summary, persistRooms } from './rooms.js';
 import { esc, safe, isGroupChat } from '../games/util.js';
 
 const MEMBER = new Set(['creator', 'administrator', 'member', 'restricted']);
 
-export function startMiniApp(bot, { config, isOwner, access = null }) {
+/** roomsFile — файл, где комнаты переживают перезапуск бота (null — только в памяти, как в тестах). */
+export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = null }) {
   const web = config.web;
   const server = createWebServer({
     botToken: bot.token,
@@ -70,16 +71,7 @@ export function startMiniApp(bot, { config, isOwner, access = null }) {
     const room = createRoom({ game, chatId: ctx.chat.id });
     room.msgId = msgId;
     const kb = new InlineKeyboard().url('▶️ Oʻynash', link(room));
-    // игра началась — мест нет: кнопка у всех становится «Tomosha qilish» (кнопка одна на всех в группе;
-    // игроки уже в игре, а нажав её, всё равно попадают в свою партию игроками)
-    const watchKb = new InlineKeyboard().url('👀 Tomosha qilish', link(room));
-    room.onChange = (r, event) => {
-      if (event !== 'start' && event !== 'end') return;
-      const head = event === 'start' ? `<b>${GAMES[r.game]}</b> — oʻyin boshlandi` : `🏁 <b>${GAMES[r.game]}</b> — oʻyin tugadi`;
-      const foot = event === 'start' ? ['', '👀 Kuzatish uchun pastdagi tugmani bosing.'] : [];
-      const text = [head, '', ...summary(r), ...foot].join('\n');
-      safe(ctx.api.editMessageText(r.chatId, r.msgId, text, { parse_mode: 'HTML', reply_markup: watchKb }));
-    };
+    attachCard(room);
     const how = game === 'bura'
       ? 'Xona ochiq: «Oʻynash»ni bosganlar (2–6 kishi) oʻyinga qoʻshiladi, xonani ochgan odam botlarni qoʻshib, oʻyinni boshlaydi.'
       : game === 'mafia'
@@ -88,6 +80,22 @@ export function startMiniApp(bot, { config, isOwner, access = null }) {
     await safe(ctx.api.editMessageText(room.chatId, room.msgId, `<b>${GAMES[game]}</b>\n${how}`, { parse_mode: 'HTML', reply_markup: kb }));
   }
 
+  // карточка комнаты в группе меняется на начале и конце игры.
+  // Игра началась — мест нет: кнопка у всех становится «Tomosha qilish» (кнопка одна на всех в группе;
+  // игроки уже в игре, а нажав её, всё равно попадают в свою партию игроками)
+  function attachCard(room) {
+    if (room.chatId === null || !room.msgId) return;
+    const watchKb = new InlineKeyboard().url('👀 Tomosha qilish', link(room));
+    room.onChange = (r, event) => {
+      if (event !== 'start' && event !== 'end') return;
+      const head = event === 'start' ? `<b>${GAMES[r.game]}</b> — oʻyin boshlandi` : `🏁 <b>${GAMES[r.game]}</b> — oʻyin tugadi`;
+      const foot = event === 'start' ? ['', '👀 Kuzatish uchun pastdagi tugmani bosing.'] : [];
+      const text = [head, '', ...summary(r), ...foot].join('\n');
+      safe(bot.api.editMessageText(r.chatId, r.msgId, text, { parse_mode: 'HTML', reply_markup: watchKb }));
+    };
+  }
+
+  if (roomsFile) persistRooms(roomsFile, attachCard);
   return server;
 }
 

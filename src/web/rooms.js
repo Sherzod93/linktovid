@@ -1,7 +1,10 @@
 // Комнаты Mini App: шахматы, шашки, бура, мафия. Правила каждой игры — в adapters.js,
 // здесь общее: кто в комнате, начало, ходы, сдача, боты и рассылка обновлений.
 // Боты ходят с небольшой задержкой, чтобы ход человека (и каждого бота) успел отрисоваться.
-// Комната живёт в памяти: перезапуск бота её обрывает.
+// Комнаты живут в памяти и, если вызван persistRooms, сохраняются в файл: перезапуск бота
+// (выкатка) партии не обрывает — после старта они продолжаются с той же позиции.
+import fs from 'node:fs';
+import { Chess } from 'chess.js';
 import { ADAPTERS, BOT_ID, isBot } from './adapters.js';
 import { rid, userName } from '../games/util.js';
 
@@ -62,6 +65,7 @@ export function view(room, uid) {
     // запрос отката в партии двух людей: кто просит и мой ли это запрос; отказ — только просившему
     undoAsk: room.undoAsk ? { by: room.names.get(room.undoAsk.by), mine: room.undoAsk.by === uid } : null,
     undoNo: room.undoNo?.by === uid,
+    rematch: rematchView(room, uid),
     auto: canAuto(room, uid) ? autoUsers.has(uid) : null, // null — кнопки автопилота нет
     levels: a.levels,
     min: a.min,
@@ -77,6 +81,7 @@ export const summary = (room) => rules(room).summary(room);
 
 function changed(room, event) {
   room.touched = Date.now();
+  saveSoon();
   noteTurn(room);
   for (const sub of room.subs) sub.send(view(room, sub.uid));
   room.onChange?.(room, event);
@@ -115,6 +120,107 @@ async function botStep(room) {
     room.botBusy = false;
   }
   settle(room, 'move');
+}
+
+// ---------- сохранение комнат в файл ----------
+// Map, Set и партия chess.js в JSON не ложатся — кодируются метками. Подписки на поток, таймеры и
+// флаги «бот думает» не сохраняются: после загрузки всё это заводится заново (changed).
+const RUNTIME = new Set(['subs', 'onChange', 'timer', 'timerAt', 'botPending', 'botBusy', 'autoFor']);
+const SAVE_DELAY_MS = 1000;
+let saveFile = null;
+let saveTimer = null;
+
+function encode(room) {
+  return JSON.stringify(room, function (k, v) {
+    if (this === room && RUNTIME.has(k)) return undefined;
+    if (v instanceof Map) return { __map: [...v] };
+    if (v instanceof Set) return { __set: [...v] };
+    if (v instanceof Chess) return { __chess: v.pgn() };
+    return v;
+  });
+}
+
+function decode(json) {
+  return JSON.parse(json, (k, v) => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+    if (v.__map) return new Map(v.__map);
+    if (v.__set) return new Set(v.__set);
+    if (typeof v.__chess === 'string') {
+      const c = new Chess();
+      if (v.__chess) c.loadPgn(v.__chess);
+      return c;
+    }
+    return v;
+  });
+}
+
+function saveNow() {
+  if (!saveFile) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  const data = `{"auto":${JSON.stringify([...autoUsers])},"rooms":[${[...rooms.values()].map(encode).join(',')}]}`;
+  try {
+    fs.writeFileSync(saveFile + '.tmp', data);
+    fs.renameSync(saveFile + '.tmp', saveFile);
+  } catch (e) {
+    console.error('комнаты: не сохранились:', e.message);
+  }
+}
+
+function saveSoon() {
+  if (!saveFile || saveTimer) return;
+  saveTimer = setTimeout(saveNow, SAVE_DELAY_MS);
+  saveTimer.unref?.();
+}
+
+/**
+ * Хранить комнаты в файле file: загрузить сохранённые и дальше сохранять после каждого изменения
+ * (и при выходе процесса). attach(room) — вернуть комнате обработчик onChange (карточка в группе).
+ */
+export function persistRooms(file, attach = () => {}) {
+  saveFile = file;
+  let saved = null;
+  try {
+    saved = decode(fs.readFileSync(file, 'utf8'));
+  } catch (e) {
+    if (e.code !== 'ENOENT') console.error('комнаты: файл не прочитан, начинаю с пустого:', e.message);
+  }
+  for (const id of saved?.auto ?? []) autoUsers.add(id);
+  for (const r of saved?.rooms ?? []) {
+    if (Date.now() - r.touched > IDLE_MS || !ADAPTERS[r.game]) continue;
+    const room = { ...r, subs: new Set(), onChange: null, timer: null, timerAt: 0, botPending: false, botBusy: false, autoFor: null };
+    rooms.set(room.id, room);
+    attach(room);
+    changed(room, 'restore'); // боты, таймер фазы и автопилот — заново
+  }
+  if (saved?.rooms?.length) console.log(`комнаты: восстановлено ${rooms.size} из ${saved.rooms.length}`);
+  process.on('exit', saveNow);
+  // процесс с открытым веб-сервером сам может не выйти — pm2 тогда добивает его, и 'exit' не наступит
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, saveNow);
+}
+
+// ---------- реванш: шахматы, шашки ----------
+// После конца партии «Revansh»: с ботом — сразу, с человеком — когда нажмут оба.
+// Новая партия в той же комнате, цвета меняются местами, уровень бота тот же.
+function rematchView(room, uid) {
+  if (!room.colors || !room.over || !room.players.includes(uid)) return null;
+  const asked = room.rematch ?? [];
+  const other = asked.find((id) => id !== uid);
+  return { mine: asked.includes(uid), by: other === undefined ? null : room.names.get(other) };
+}
+
+export function rematch(room, uid) {
+  if (!room.colors || !room.over) return 'Oʻyin hali tugamagan.';
+  if (!room.players.includes(uid) || isBot(uid)) return 'Revansh faqat oʻyinchilar uchun.';
+  room.rematch ??= [];
+  if (!room.rematch.includes(uid)) room.rematch.push(uid);
+  if (!humans(room).every((id) => room.rematch.includes(id))) {
+    changed(room, 'rematch');
+    return null;
+  }
+  const { w, b } = room.colors;
+  begin(room, room.state.level, { w: b, b: w });
+  return null;
 }
 
 // ---------- автопилот владельца ----------
@@ -248,9 +354,10 @@ function settle(room, event) {
   changed(room, st.over ? 'end' : event);
 }
 
-function begin(room, level) {
-  rules(room).begin(room, level);
+function begin(room, level, colors) {
+  rules(room).begin(room, level, colors);
   room.over = null;
+  room.rematch = [];
   room.undo = [];
   room.undoAsk = null;
   room.undoNo = null;

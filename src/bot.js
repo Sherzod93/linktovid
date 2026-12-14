@@ -387,7 +387,7 @@ bot.command('news', (ctx) => sendNewsRequest(ctx, { wish: ctx.match.trim() }));
 // игры — до обработчика ссылок, чтобы команды не ушли туда
 const isOwner = (id) => owners.has(id);
 // все игры — только в Mini App: их команды открывают её (miniapp.js)
-startMiniApp(bot, { config, isOwner, access });
+startMiniApp(bot, { config, isOwner, access, roomsFile: fileURLToPath(new URL('../data/rooms.json', import.meta.url)) });
 
 // Перевод русских сообщений в группах — настройка translate в config.json, null выключает.
 // Переводится и текст, и подпись к фото или видео: посты из каналов часто пересылают с картинкой.
