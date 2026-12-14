@@ -270,9 +270,10 @@ function setStatus(text, kind = '') {
   $('status').textContent = text;
 }
 
-function playerRow(color, name, isMe, active, note) {
+function playerRow(color, name, isMe, active, note, extra) {
   const row = el('div', 'player' + (active ? ' active' : ''));
   row.append(el('span', 'dot ' + (color ?? '')), el('span', '', name));
+  if (extra) row.append(extra);
   if (note) row.append(el('span', 'note', note));
   if (isMe) row.append(el('span', 'you', 'siz'));
   return row;
@@ -296,6 +297,7 @@ function render(v) {
   view = v;
   $('title').textContent = v.title;
   $('players').replaceChildren();
+  $('players-bottom').replaceChildren();
   $('board').replaceChildren();
   $('board').className = 'board ' + (v.game ?? '');
   apply3d();
@@ -378,11 +380,43 @@ function renderWaiting(v) {
 
 // ---------- шахматы и шашки ----------
 
+// Съеденное у каждого цвета: шахматы — по FEN против начального набора, шашки — 12 минус оставшиеся.
+const CH_START = { q: 1, r: 2, b: 2, n: 2, p: 8 };
+const CH_VALUE = { q: 9, r: 5, b: 3, n: 3, p: 1 };
+const CH_GLYPH = { w: { q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' }, b: { q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' } };
+function capturedBy(v, c) {
+  const foe = c === 'w' ? 'b' : 'w';
+  const box = el('span', 'cap');
+  if (v.game === 'chess') {
+    const count = { w: {}, b: {} };
+    let mat = { w: 0, b: 0 };
+    for (const ch of v.fen.split(' ')[0]) {
+      if (!/[a-z]/i.test(ch)) continue;
+      const col = ch === ch.toUpperCase() ? 'w' : 'b';
+      const t = ch.toLowerCase();
+      count[col][t] = (count[col][t] ?? 0) + 1;
+      mat[col] += CH_VALUE[t] ?? 0;
+    }
+    for (const t of Object.keys(CH_START)) {
+      const lost = Math.max(0, CH_START[t] - (count[foe][t] ?? 0));
+      for (let i = 0; i < lost; i++) box.append(el('span', '', CH_GLYPH[foe][t] + '\uFE0E')); // FE0E — значком, не цветным эмодзи (♟)
+    }
+    const adv = mat[c] - mat[foe];
+    if (adv > 0) box.append(el('span', 'adv', `+${adv}`));
+  } else {
+    const left = v.board.filter((p, i) => p && p.c === foe && !v.captured?.includes(i)).length;
+    for (let i = 0; i < 12 - left; i++) box.append(el('span', 'mini ' + foe));
+  }
+  return box.childElementCount ? box : null;
+}
+
 function renderDuel(v) {
   const me = v.you.color;
-  for (const c of me === 'b' ? ['w', 'b'] : ['b', 'w']) {
+  // сверху соперник, снизу — я (зритель: чёрные сверху); у каждого — что он съел
+  const [top, bottom] = me === 'b' ? ['w', 'b'] : ['b', 'w'];
+  for (const [c, where] of [[top, 'players'], [bottom, 'players-bottom']]) {
     const p = v.players[c];
-    $('players').append(playerRow(c, p.name, p.id === v.you.id, v.phase === 'playing' && v.turn === c));
+    $(where).append(playerRow(c, p.name, p.id === v.you.id, v.phase === 'playing' && v.turn === c, null, capturedBy(v, c)));
   }
   const check = v.game === 'chess' && v.check;
   if (v.status.over) {
