@@ -118,8 +118,8 @@ const undoable = (room) => Boolean(rules(room).snapshot) && room.state && (soloV
 function noteTurn(room) {
   if (!undoable(room) || room.over) return;
   const a = rules(room);
-  const who = a.turnId(room);
-  if (isBot(who)) return;
+  const who = a.undoWho ? a.undoWho(room) : a.turnId(room); // мафия: кто из людей голосует в этой фазе
+  if (who === null || isBot(who)) return;
   const key = a.posKey(room);
   if (room.undo.at(-1)?.key === key) return;
   room.undo.push({ key, who, snap: a.snapshot(room) });

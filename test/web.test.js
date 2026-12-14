@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createWebServer } from '../src/web/server.js';
 import { createRoom, getRoom } from '../src/web/rooms.js';
 import { bura } from '../src/games/bura.js';
+import { mafia as mafiaCore } from '../src/games/mafia-core.js';
 import { signInitData, verifyInitData } from '../src/web/auth.js';
 
 const TOKEN = '42:test-token';
@@ -478,4 +479,39 @@ test('отмена хода с человеком: запрос соперник
   await call(room.id, 'undo', w);
   assert.equal((await call(room.id, 'undo', b, { answer: true })).status, 200);
   assert.equal(room.state.c.history().length, 0);
+});
+
+test('мафия: свой голос снимается; с ботами «Qaytarish» — к началу прошлой фазы, где я голосовал', async () => {
+  const res = await fetch(`${base}/api/solo`, {
+    method: 'POST',
+    headers: { Authorization: `tma ${init(99)}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ game: 'mafia', bots: 3 }),
+  });
+  const room = getRoom((await res.json()).id);
+  const s = () => room.state;
+  // дождаться дня, где я жив (роли случайные: ночью охотник — я сам голосую, могут и убить)
+  for (let i = 0; i < 40 && !room.over && s().phase !== 'day'; i++) {
+    if (s().phase === 'night' && mafiaCore.voters(s()).includes(99) && !s().votes.has(99)) {
+      await call(room.id, 'move', 99, { target: mafiaCore.targets(s(), 99)[0] });
+    }
+    await new Promise((ok) => setTimeout(ok, 200));
+  }
+  if (room.over || !s().alive.has(99)) return; // партия кончилась или меня убили — проверять нечего
+  const day = `${s().phase}|${s().round}`;
+  const t = (await call(room.id, 'join', 99)).body.targets[0];
+  assert.equal((await call(room.id, 'move', 99, { unvote: true })).status, 409, 'голоса ещё нет');
+  assert.equal((await call(room.id, 'move', 99, { target: t })).status, 200);
+  if (`${s().phase}|${s().round}` === day) {
+    assert.equal((await call(room.id, 'move', 99, { unvote: true })).status, 200);
+    assert.equal(s().votes.has(99), false, 'голос снят');
+    await call(room.id, 'move', 99, { target: t });
+  }
+  // день кончился (все проголосовали) — откат возвращает его начало
+  assert.ok(await waitFor(() => `${s().phase}|${s().round}` !== day || room.over, 8000));
+  const u = await call(room.id, 'undo', 99);
+  assert.equal(u.status, 200, u.body.error);
+  assert.equal(`${s().phase}|${s().round}`, day);
+  assert.equal(s().votes.has(99), false, 'в начале фазы голосов нет');
+  assert.equal(room.over, null);
+  assert.ok(s().deadline > Date.now(), 'таймер фазы заново');
 });

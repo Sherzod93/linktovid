@@ -1025,7 +1025,11 @@ function renderMafia(v) {
 
   const more = v.canExtend ? button(`⏳ +${v.extendSec} soniya`, () => run('move', { extend: true })) : null;
   const leave = me?.alive && !v.status.over ? button('🚪 Oʻyindan chiqish', confirmLeave, 'danger') : null;
-  actions(more, leave, v.phase === 'over' ? againBtn() : null);
+  // свой голос можно снять, пока фаза идёт; с ботами — ещё и вернуть игру к началу прошлой фазы
+  const unvote = me?.vote !== null && me?.vote !== undefined && v.phase === 'playing'
+    ? button('✖ Ovozimni bekor qilish', () => run('move', { unvote: true }), 'ghost') : null;
+  const back = v.canUndo ? button('↩ Qaytarish', undoMove, 'ghost') : null;
+  actions(unvote, back, more, leave, v.phase === 'over' ? againBtn() : null);
   animateMafia(v);
 }
 

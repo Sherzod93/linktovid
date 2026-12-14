@@ -15,7 +15,7 @@ import { Chess } from 'chess.js';
 import { chess } from '../games/chess.js';
 import { checkers, captures, quietMoves, mustCapture } from '../games/checkers.js';
 import { bura, points, MIN_PLAYERS, MAX_PLAYERS } from '../games/bura.js';
-import { mafia, top, ROLE, EXTEND_SEC, huntersCount, MIN_PLAYERS as MAFIA_MIN, MAX_PLAYERS as MAFIA_MAX } from '../games/mafia-core.js';
+import { mafia, top, ROLE, EXTEND_SEC, NIGHT_SEC, DAY_SEC, huntersCount, MIN_PLAYERS as MAFIA_MIN, MAX_PLAYERS as MAFIA_MAX } from '../games/mafia-core.js';
 import { shuffle } from '../games/util.js';
 
 export const BOT_ID = 0; // бот в шахматах и шашках; боты буры и мафии — отрицательные id
@@ -256,6 +256,17 @@ const mafiaRoom = {
   },
   // чей «ход» — для ботов: первый бот, который ещё не проголосовал в этой фазе
   turnId: (room) => mafia.voters(room.state).find((id) => isBot(id) && !room.state.votes.has(id)) ?? null,
+  // «Qaytarish» с ботами (rooms.undo): снимок в начале каждой фазы, где человек голосует;
+  // откат — к началу прошлой такой фазы, с новым таймером
+  undoWho: (room) => mafia.voters(room.state).find((id) => !isBot(id)) ?? null,
+  posKey: (room) => `${room.state.phase}|${room.state.round}`,
+  snapshot: (room) => structuredClone(room.state),
+  restore(room, snap) {
+    const s = structuredClone(snap);
+    s.deadline = Date.now() + (s.phase === 'night' ? NIGHT_SEC : DAY_SEC) * 1000;
+    s.log.push('↩ Oʻyin oxirgi bosqich boshiga qaytarildi.');
+    room.state = s;
+  },
   status: (room) => mafia.status(room.state),
   deadline: (room) => room.state.deadline || null,
   timeout(room) {
@@ -309,8 +320,9 @@ const mafiaRoom = {
       status: { over: st.over, text: st.text ?? '', winner: st.winner ?? null },
     };
   },
-  act(room, uid, { target, extend }) {
+  act(room, uid, { target, extend, unvote }) {
     if (extend) return mafia.extend(room.state, uid, (id) => room.names.get(id));
+    if (unvote) return mafia.unvote(room.state, uid);
     if (!Number.isInteger(target)) return 'Oʻyinchini tanlang.';
     return mafia.vote(room.state, uid, target, (id) => room.names.get(id));
   },

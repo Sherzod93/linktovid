@@ -63,6 +63,14 @@ export const mafia = {
     return [...alive.filter((id) => id !== uid), 0];
   },
 
+  /** Снять свой голос, пока фаза идёт; null — снят, иначе текст отказа. */
+  unvote(s, uid) {
+    if (s.winner) return 'Oʻyin tugagan.';
+    if (!s.votes.has(uid)) return 'Siz hali ovoz bermagansiz.';
+    s.votes.delete(uid);
+    return null;
+  },
+
   /** Голос; null — принят, иначе текст отказа. Все проголосовали — фаза кончается сразу. */
   vote(s, uid, target, names, now = Date.now()) {
     if (s.winner) return 'Oʻyin tugagan.';
