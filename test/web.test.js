@@ -5,6 +5,7 @@ import { createWebServer } from '../src/web/server.js';
 import { createRoom, getRoom } from '../src/web/rooms.js';
 import { bura } from '../src/games/bura.js';
 import { mafia as mafiaCore } from '../src/games/mafia-core.js';
+import { quietMoves } from '../src/games/checkers.js';
 import { signInitData, verifyInitData } from '../src/web/auth.js';
 
 const TOKEN = '42:test-token';
@@ -228,7 +229,7 @@ test('бура в чате с ботом: 2 бота, человек ходит,
   assert.equal(r.body.seats.length, 3);
   const room = getRoom(r.body.id);
   for (let i = 0; i < 60 && !room.over; i++) {
-    assert.ok(await waitFor(() => room.over || bura.turn(room.state) === 99), 'очередь возвращается к человеку');
+    assert.ok(await waitFor(() => room.over || bura.turn(room.state) === 99, 20000), 'очередь возвращается к человеку'); // до 4 ходов ботов по 2,2 с
     if (room.over) break;
     const need = room.state.table ? room.state.table.lead.length : 1;
     const res = await call(room.id, 'move', 99, { cards: [...Array(need).keys()] });
@@ -479,6 +480,30 @@ test('отмена хода с человеком: запрос соперник
   await call(room.id, 'undo', w);
   assert.equal((await call(room.id, 'undo', b, { answer: true })).status, 200);
   assert.equal(room.state.c.history().length, 0);
+});
+
+test('автопилот: только у владельца, сопернику не виден, ходит за владельца не сразу', async () => {
+  const room = createRoom({ game: 'checkers', chatId: -5 });
+  await call(room.id, 'join', 99);
+  const other = await call(room.id, 'join', 1);
+  assert.equal(other.body.auto, null, 'у соперника кнопки нет');
+  assert.equal((await call(room.id, 'auto', 1, { on: true })).status, 409, 'не владельцу нельзя');
+  // если первыми ходят не мои — ход соперника руками
+  if (room.colors.w === 1) {
+    const from = room.state.b.findIndex((p, i) => p?.c === 'w' && quietMoves(room.state.b, i).length);
+    await call(room.id, 'move', 1, { cell: from });
+    await call(room.id, 'move', 1, { cell: quietMoves(room.state.b, from)[0].to ?? quietMoves(room.state.b, from)[0] });
+  }
+  assert.equal(room.colors[room.state.turn], 99);
+  const on = await call(room.id, 'auto', 99, { on: true });
+  assert.equal(on.status, 200, on.body.error);
+  assert.equal(on.body.auto, true);
+  assert.equal((await call(room.id, 'join', 1)).body.auto, null, 'соперник об автопилоте не знает');
+  const key = JSON.stringify(room.state.b);
+  await new Promise((ok) => setTimeout(ok, 1000));
+  assert.equal(JSON.stringify(room.state.b), key, 'не ходит мгновенно');
+  assert.ok(await waitFor(() => room.colors[room.state.turn] === 1, 6000), 'автопилот сходил');
+  assert.equal((await call(room.id, 'auto', 99, { on: false })).body.auto, false);
 });
 
 test('мафия: свой голос снимается; с ботами «Qaytarish» — к началу прошлой фазы, где я голосовал', async () => {

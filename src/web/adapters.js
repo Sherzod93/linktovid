@@ -10,6 +10,7 @@
 //   resign(room, uid) → текст отказа или null; summary(room) — строки HTML для карточки в группе
 //   (до конца — кто играет, после — итог).
 //   Необязательные: soloBots [от, до] — сколько ботов предложить в чате с ботом;
+//   autoAct(room), legalCount(room), opening(room) — автопилот владельца (шахматы, шашки);
 //   simultaneous — ходят все сразу, а не по очереди (мафия); deadline(room) → время (мс),
 //   когда фаза кончится сама, и timeout(room) — что тогда сделать.
 import { Chess } from 'chess.js';
@@ -116,6 +117,19 @@ const chessRoom = {
     s.lastMove = { from: m.from, to: m.to, san: m.san };
     return true;
   },
+  // автопилот владельца: ход сильнейшего уровня за того, чей ход
+  async autoAct(room) {
+    const s = room.state;
+    const level = s.level;
+    s.level = chess.levels.length - 1;
+    try {
+      return await this.botAct(room);
+    } finally {
+      s.level = level;
+    }
+  },
+  legalCount: (room) => room.state.c.moves().length,
+  opening: (room) => room.state.c.history().length < 10,
 };
 
 const checkersRoom = {
@@ -153,6 +167,25 @@ const checkersRoom = {
     checkers.botMove(room.state);
     return true;
   },
+  autoAct(room) {
+    const s = room.state;
+    const level = s.level;
+    s.level = checkers.levels.length - 1;
+    try {
+      checkers.botMove(s);
+    } finally {
+      s.level = level;
+    }
+    return true;
+  },
+  legalCount(room) {
+    const s = room.state;
+    if (s.chain !== null) return captures(s.b, s.chain, s.captured).length;
+    const own = s.b.map((p, i) => (p?.c === s.turn ? i : -1)).filter((i) => i >= 0);
+    const each = mustCapture(s.b, s.turn) ? (i) => captures(s.b, i, new Set()).length : (i) => quietMoves(s.b, i).length;
+    return own.reduce((n, i) => n + each(i), 0);
+  },
+  opening: (room) => room.state.b.filter(Boolean).length === 24, // пока никого не взяли
   // отмена хода: снимок — копия всего состояния (Set копируется как есть)
   posKey: (room) => JSON.stringify([room.state.b, room.state.turn, room.state.chain]),
   snapshot: (room) => structuredClone(room.state),

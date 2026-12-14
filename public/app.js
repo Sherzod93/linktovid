@@ -422,6 +422,8 @@ function renderDuel(v) {
   if (v.status.over) {
     const who = v.status.winner ? ` Gʻolib: ${v.players[v.status.winner].name}.` : '';
     setStatus(`${v.status.text}${who}`, 'alert');
+  } else if (me && v.turn === me && v.auto) {
+    setStatus('🤖 Avtopilot oʻylayapti…', 'wait');
   } else if (me && v.turn === me) {
     setStatus((check ? 'Shoh! ' : '') + (v.chain ? 'Urishda davom eting!' : chess3d() ? 'Sizning navbatingiz — figurani, keyin katakni bosing.' : 'Sizning navbatingiz.'), 'turn');
   } else {
@@ -456,7 +458,11 @@ function renderDuel(v) {
   undoAskSeen = false;
   if (v.undoNo && !undoNoSeen) toast('Raqibingiz yurishni qaytarishga rozi boʻlmadi.');
   undoNoSeen = Boolean(v.undoNo);
-  actions(undoBtn, toggle3dBtn(), me && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' ? againBtn() : null);
+  // автопилот — только у владельца (v.auto не null), сопернику не виден
+  const autoBtn = v.auto !== null && v.auto !== undefined && v.phase === 'playing'
+    ? button(v.auto ? '🤖 Avtopilot: yoqilgan' : '🤖 Avtopilot', () => run('auto', { on: !v.auto }), v.auto ? 'go' : 'ghost')
+    : null;
+  actions(autoBtn, undoBtn, toggle3dBtn(), me && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' ? againBtn() : null);
 }
 let undoAskSeen = false; // соперник: запрос показан — дрожь телефона один раз
 let undoNoSeen = false; // просивший: «отказал» — сообщение один раз

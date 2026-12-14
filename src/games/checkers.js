@@ -167,6 +167,11 @@ export const checkers = {
     if (!pieces.length) return { over: true, winner: other, text: 'Hamma donalar urib olindi.' };
     const canMove = mustCapture(s.b, s.turn) || pieces.some((i) => quietMoves(s.b, i).length);
     if (!canMove) return { over: true, winner: other, text: 'Yurish uchun joy yoʻq.' };
+    // дамка против дамки — ничья (владелец), если ходящий не может сразу бить
+    const theirs = own(s.b, other);
+    if (pieces.length === 1 && theirs.length === 1 && s.b[pieces[0]].k && s.b[theirs[0]].k && !mustCapture(s.b, s.turn)) {
+      return { over: true, winner: null, text: 'Durang: ikki tomonda ham bittadan dama qoldi.' };
+    }
     return { over: false, text: s.chain !== null ? 'Urishda davom eting!' : '' };
   },
 };

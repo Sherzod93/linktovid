@@ -12,6 +12,16 @@ const MAFIA_BOT_DELAY_MS = 2500; // в мафии бот «думает», но�
 const botDelay = (game) => ({ bura: BURA_BOT_DELAY_MS, mafia: MAFIA_BOT_DELAY_MS })[game] ?? BOT_DELAY_MS;
 const rooms = new Map(); // id → комната
 
+// Автопилот владельца (шахматы, шашки): в его ход играет сильнейший уровень бота, с паузой «как человек».
+// Включённый автопилот помнится за человеком до перезапуска бота. Соперник об этом не узнаёт.
+const autoUsers = new Set();
+const AUTO_FORCED_MS = [1200, 2500]; // единственный ход — «думает» недолго
+const AUTO_OPENING_MS = [1500, 4000]; // начало партии — быстрее
+const AUTO_MS = [2500, 8000]; // обычный ход
+const AUTO_LONG_MS = [4000, 10000]; // иногда задумывается дольше — добавка
+const AUTO_LONG_CHANCE = 0.25;
+const between = ([lo, hi]) => lo + Math.random() * (hi - lo);
+
 setInterval(() => {
   for (const [id, r] of rooms) if (Date.now() - r.touched > IDLE_MS) rooms.delete(id);
 }, 3600 * 1000).unref();
@@ -52,6 +62,7 @@ export function view(room, uid) {
     // запрос отката в партии двух людей: кто просит и мой ли это запрос; отказ — только просившему
     undoAsk: room.undoAsk ? { by: room.names.get(room.undoAsk.by), mine: room.undoAsk.by === uid } : null,
     undoNo: room.undoNo?.by === uid,
+    auto: canAuto(room, uid) ? autoUsers.has(uid) : null, // null — кнопки автопилота нет
     levels: a.levels,
     min: a.min,
     max: a.max,
@@ -74,6 +85,7 @@ function changed(room, event) {
     room.botPending = true;
     setTimeout(() => botStep(room).catch(console.error), botDelay(room.game));
   }
+  scheduleAuto(room);
   // фаза по времени (мафия): кончилась — итог фазы и рассылка
   const at = !room.over && room.state && a.deadline ? a.deadline(room) : null;
   if (at !== room.timerAt) {
@@ -103,6 +115,54 @@ async function botStep(room) {
     room.botBusy = false;
   }
   settle(room, 'move');
+}
+
+// ---------- автопилот владельца ----------
+const canAuto = (room, uid) => Boolean(rules(room).autoAct && room.colors && room.bosses.has(uid) && room.players.includes(uid));
+
+/** Чей ход сейчас отдан автопилоту: id игрока или null. */
+function autoTurn(room) {
+  if (room.over || !room.state || room.undoAsk) return null; // соперник просит откат — отвечает сам человек
+  const uid = rules(room).turnId(room);
+  return autoUsers.has(uid) && canAuto(room, uid) ? uid : null;
+}
+
+function scheduleAuto(room) {
+  const uid = autoTurn(room);
+  if (uid === null) return;
+  const a = rules(room);
+  const key = a.posKey(room);
+  if (room.autoFor === key) return; // на эту позицию ход уже запланирован
+  room.autoFor = key;
+  const n = a.legalCount(room);
+  const ms = n === 1 ? between(AUTO_FORCED_MS)
+    : a.opening(room) ? between(AUTO_OPENING_MS)
+    : between(AUTO_MS) + (Math.random() < AUTO_LONG_CHANCE ? between(AUTO_LONG_MS) : 0);
+  setTimeout(() => autoStep(room, uid, key).catch(console.error), ms);
+}
+
+async function autoStep(room, uid, key) {
+  const a = rules(room);
+  if (room.autoFor === key) room.autoFor = null;
+  // пока «думал», могли сходить руками, отменить ход, выключить автопилот или закончить партию
+  if (autoTurn(room) !== uid || a.posKey(room) !== key || room.botBusy || a.status(room).over) return;
+  room.botBusy = true;
+  try {
+    if ((await a.autoAct(room)) === false) return;
+  } finally {
+    room.botBusy = false;
+  }
+  room.undoNo = null;
+  settle(room, 'move');
+}
+
+/** Включить или выключить автопилот. Что это владелец, проверяет server.js. */
+export function setAuto(room, uid, on) {
+  if (!canAuto(room, uid)) return 'Bu oʻyinda avtopilot yoʻq.';
+  if (on) autoUsers.add(uid);
+  else autoUsers.delete(uid);
+  changed(room, 'auto');
+  return null;
 }
 
 // ---------- отмена хода: шахматы, шашки, бура ----------

@@ -17,6 +17,18 @@ const tos = (moves) => moves.map((m) => m.to).sort((a, b) => a - b);
 
 // ---------- шашки ----------
 
+test('шашки: дамка против дамки — ничья, если ходящий не может бить', () => {
+  const b = Array(64).fill(null);
+  b[5 * 8 + 2] = { c: 'b', k: true }; // c3
+  b[6 * 8 + 7] = { c: 'w', k: true }; // h2
+  const st = checkers.status({ b, turn: 'w', chain: null, captured: new Set() });
+  assert.equal(st.over, true);
+  assert.equal(st.winner, null);
+  b[6 * 8 + 7] = null;
+  b[6 * 8 + 1] = { c: 'w', k: true }; // b2 — бьёт c3
+  assert.equal(checkers.status({ b, turn: 'w', chain: null, captured: new Set() }).over, false);
+});
+
 test('шашки: в начале у белых 7 ходов, бить нечего', () => {
   const s = checkers.create();
   assert.equal(mustCapture(s.b, 'w'), false);
