@@ -34,7 +34,7 @@ export { BOT_ID };
 
 /** Что показать в меню Mini App: игры, их уровни ботов и сколько игроков. */
 export const gameList = () =>
-  Object.entries(ADAPTERS).map(([key, a]) => ({ key, title: a.title, levels: a.levels, min: a.min, max: a.max, soloBots: a.soloBots ?? null }));
+  Object.entries(ADAPTERS).map(([key, a]) => ({ key, title: a.title, levels: a.levels, min: a.min, max: a.max, soloBots: a.soloBots ?? null, noBots: Boolean(a.noBots) }));
 
 export function createRoom({ game, chatId }) {
   if (!ADAPTERS[game]) throw new Error(`нет игры ${game}`);
@@ -70,6 +70,7 @@ export function view(room, uid) {
     levels: a.levels,
     min: a.min,
     max: a.max,
+    noBots: Boolean(a.noBots),
   };
   if (!room.state) return { ...base, phase: 'waiting' };
   const st = room.over ?? a.status(room);
@@ -203,6 +204,7 @@ export function persistRooms(file, attach = () => {}) {
   for (const id of saved?.auto ?? []) autoUsers.add(id);
   for (const r of saved?.rooms ?? []) {
     if (Date.now() - r.touched > IDLE_MS || !ADAPTERS[r.game]) continue;
+    if (r.state && ADAPTERS[r.game].stateOk?.(r.state) === false) continue; // сохранено прежней версией правил
     const room = { ...r, subs: new Set(), onChange: null, timer: null, timerAt: 0, botPending: false, botBusy: false, autoFor: null, preparing: false };
     rooms.set(room.id, room);
     attach(room);
@@ -231,7 +233,7 @@ export function rematch(room, uid) {
   if (!room.players.includes(uid) || isBot(uid)) return 'Revansh faqat oʻyinchilar uchun.';
   room.rematch ??= [];
   if (!room.rematch.includes(uid)) room.rematch.push(uid);
-  if (!humans(room).every((id) => room.rematch.includes(id))) {
+  if (!rules(room).againAny && !humans(room).every((id) => room.rematch.includes(id))) {
     changed(room, 'rematch');
     return null;
   }
@@ -401,6 +403,7 @@ export function addBot(room, uid, level, boss = false) {
   const a = rules(room);
   if (room.state) return 'Oʻyin allaqachon boshlangan.';
   if (!room.players.includes(uid)) return 'Avval xonaga kiring.';
+  if (a.noBots) return 'Bu oʻyinda bot yoʻq.';
   if (a.levels) {
     if (room.players.length !== 1) return 'Xonada ikkinchi oʻyinchi bor.';
     if (!Number.isInteger(level) || !a.levels[level]) return 'Bot kuchini tanlang.';

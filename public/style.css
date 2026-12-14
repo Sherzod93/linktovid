@@ -476,3 +476,5 @@ body.mafia-night .counts span, body.mafia-night .seat, body.mafia-night .rules, 
 .qz-step.safe { font-weight: 800; color: var(--text); }
 .qz-step.done { background: color-mix(in srgb, #2fbf5f 25%, var(--card)); color: var(--text); }
 .qz-step.now { outline: 2px solid #f0a020; color: var(--text); font-weight: 800; }
+.qz-timer { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.qz-timer.low { color: #d32f2f; animation: pulse 1s infinite; }

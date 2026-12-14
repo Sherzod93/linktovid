@@ -76,7 +76,7 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
     const kb = new InlineKeyboard().url('▶️ Oʻynash', link(room));
     attachCard(room);
     const how = game === 'millioner'
-      ? '«Oʻynash»ni birinchi bosgan odam 15 ta savolga javob beradi, qolganlar tomosha qiladi. Savollarni sunʼiy intellekt tuzadi.'
+      ? 'Xona ochiq: «Oʻynash»ni bosganlar (1–20 kishi) oʻyinga qoʻshiladi, xonani ochgan odam oʻyinni boshlaydi. Hamma bir xil 15 ta savolga bir vaqtda javob beradi, xato qilgan chiqib ketadi. Savollarni sunʼiy intellekt tuzadi.'
       : game === 'bura'
       ? 'Xona ochiq: «Oʻynash»ni bosganlar (2–6 kishi) oʻyinga qoʻshiladi, xonani ochgan odam botlarni qoʻshib, oʻyinni boshlaydi.'
       : game === 'mafia'

@@ -86,15 +86,15 @@ export function createWebServer({ botToken, checkMember, isOwner, admin = null }
         if (body === null) return send(res, 400, { error: 'Notoʻgʻri soʻrov.' });
         const game = body.game ?? 'chess';
         if (!GAMES[game]) return send(res, 400, { error: 'Bunday oʻyin yoʻq.' });
-        const range = gameList().find((g) => g.key === game).soloBots; // бура, мафия: сколько ботов за столом
+        const info = gameList().find((g) => g.key === game);
+        const range = info.soloBots; // бура, мафия: сколько ботов за столом
         const bots = range ? body.bots : null;
         if (bots !== null && !(Number.isInteger(bots) && bots >= range[0] && bots <= range[1])) return send(res, 409, { error: `Botlar sonini tanlang: ${range[0]}–${range[1]}.` });
         const room = createRoom({ game, chatId: null });
         join(room, who.user);
         let error = null;
-        if (room.state) {
-          // игра на одного (викторина) началась сама при входе
-        } else if (bots === null) error = addBot(room, who.user.id, body.level, true);
+        if (info.noBots) error = start(room, who.user.id, true); // викторина: играет один, без ботов
+        else if (bots === null) error = addBot(room, who.user.id, body.level, true);
         else {
           for (let i = 0; i < bots; i++) addBot(room, who.user.id, null, true);
           error = start(room, who.user.id, true);

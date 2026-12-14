@@ -123,7 +123,7 @@ const HELP =
   '/chess — shaxmat\n' +
   '/checkers — shashka\n' +
   '/bura — bura, 2–6 oʻyinchi, botlar ham qoʻshsa boʻladi\n' +
-  '/millioner — 15 savollik viktorina, savollarni sunʼiy intellekt tuzadi\n' +
+  '/millioner — 15 savollik viktorina (guruhda — bir necha kishi bilan), savollarni sunʼiy intellekt tuzadi\n' +
   '/play — oʻyinni tanlash';
 
 bot.command(['start', 'help'], (ctx) => ctx.reply(HELP));

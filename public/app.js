@@ -338,7 +338,7 @@ function renderMenu(v) {
   };
   const back = button('← Orqaga', () => ((menuGame = null), render(v)), 'danger');
   const box = el('div', 'choices');
-  if (g.max === 1) {
+  if (g.noBots) {
     // викторина: бот не нужен, сразу начинаем
     setStatus('15 ta savol — oddiydan qiyiniga. Savollarni sunʼiy intellekt tuzadi.');
     box.append(button('▶️ Boshlash', () => startSolo({})));
@@ -360,11 +360,13 @@ function renderWaiting(v) {
   for (const name of v.waiting) $('players').append(playerRow(null, name, false, false));
   if (!v.levels) {
     // бура, мафия: набор за стол, начинает создатель комнаты
-    const lead = v.you.creator ? `Kamida ${v.min} kishi kerak — kam boʻlsa botlarni qoʻshing va «Boshlash»ni bosing.` : 'Xonani ochgan odam boshlaydi.';
+    const lead = v.noBots
+      ? v.you.creator ? 'Hamma yigʻilgach «Boshlash»ni bosing — yolgʻiz ham oʻynasa boʻladi.' : 'Xonani ochgan odam boshlaydi.'
+      : v.you.creator ? `Kamida ${v.min} kishi kerak — kam boʻlsa botlarni qoʻshing va «Boshlash»ni bosing.` : 'Xonani ochgan odam boshlaydi.';
     setStatus(`Oʻyinchilar: ${v.waiting.length} / ${v.max}. Shu havolani ochganlar qoʻshiladi. ${lead}`);
     if (!v.you.creator) return actions();
     return actions(
-      v.waiting.length < v.max ? button('🤖 Bot qoʻshish', () => run('bot')) : null,
+      v.waiting.length < v.max && !v.noBots ? button('🤖 Bot qoʻshish', () => run('bot')) : null,
       button('▶️ Boshlash', () => run('start')),
     );
   }
@@ -1115,10 +1117,19 @@ function confirmWalk(v) {
   }
 }
 
+const QZ_OUT = { lose: '❌', time: '⏱', walk: '💼', win: '🏆' };
+
 function renderQuiz(v) {
-  const me = v.you.player;
+  const player = v.you.player;
+  const me = v.alive; // ещё в игре: может отвечать
   const table = $('table');
-  $('players').append(playerRow(null, v.player.name, me, v.phase === 'playing', `💰 ${money(v.won)}`));
+  for (const p of v.players) {
+    let note = `💰 ${money(p.prize)}`;
+    if (p.out) note = `${QZ_OUT[p.out]} ${note}`;
+    else if (p.answered) note = `✅ ${note}`;
+    if (p.chosen !== null && p.chosen !== undefined && v.question) note = `${LETTERS[p.chosen]} · ${note}`;
+    $('players').append(playerRow(null, p.name, p.id === v.you.id, !p.out && v.phase === 'playing', note));
+  }
   if (v.loading) {
     setStatus('🧠 Sunʼiy intellekt savollarni tuzyapti… (10–30 soniya)', 'wait');
     table.append(el('div', 'qz-wait', '⏳'));
@@ -1133,21 +1144,42 @@ function renderQuiz(v) {
   if (quizPick.key !== key) Object.assign(quizPick, { key, i: null });
   const asking = v.stage === 'ask' && !v.status.over;
   const revealed = q.correct !== null;
+  const waiting = me && asking && v.chosen !== null; // ответил, ждём остальных
+  const right = revealed && v.chosen === q.correct;
 
-  if (v.status.over) setStatus(v.status.kind === 'win' ? `🏆 ${v.status.text}` : v.status.text, v.status.kind === 'win' ? 'turn' : 'alert');
-  else if (!asking) setStatus(`✅ Toʻgʻri! ${money(v.prizes[v.idx])}`, 'turn');
-  else if (me) setStatus(quizPick.i === null ? 'Javobni tanlang.' : 'Javobingiz shumi? Pastdagi tugmani bosing.', 'turn');
-  else setStatus(`${v.player.name} oʻylayapti. Siz tomosha qilyapsiz.`);
+  const say = () => {
+    if (v.status.over) {
+      if (v.multi) return [v.status.text, v.status.text.startsWith('🏆') ? 'turn' : 'alert'];
+      return [v.status.kind === 'win' ? `🏆 ${v.status.text}` : v.status.text, v.status.kind === 'win' ? 'turn' : 'alert'];
+    }
+    if (player && !me) return [`${v.outcome} Endi tomosha qilyapsiz.`, 'alert'];
+    if (!player) return [asking ? 'Oʻyinchilar oʻylayapti. Siz tomosha qilyapsiz.' : `Toʻgʻri javob — ${LETTERS[q.correct]}.`, ''];
+    if (!asking) return [right ? `✅ Toʻgʻri! ${money(v.prizes[v.idx])}` : `Toʻgʻri javob — ${LETTERS[q.correct]}.`, 'turn'];
+    if (waiting) return ['Javobingiz qabul qilindi. Boshqalar kutilyapti…', 'wait'];
+    return [quizPick.i === null ? 'Javobni tanlang.' : 'Javobingiz shumi? Pastdagi tugmani bosing.', 'turn'];
+  };
+  setStatus(...say());
 
   // вибрация: верно — успех, неверно — ошибка (один раз на вопрос)
   if (revealed && quizFelt !== key) {
     quizFelt = key;
-    if (v.chosen !== null) tg?.HapticFeedback?.notificationOccurred?.(v.chosen === q.correct ? 'success' : 'error');
+    if (v.chosen !== null) tg?.HapticFeedback?.notificationOccurred?.(right ? 'success' : 'error');
   }
 
   const info = el('div', 'qz-info');
-  info.append(el('span', '', `${v.idx + 1} / ${v.count}-savol`), el('b', '', money(v.prizes[v.idx])));
+  const timer = el('span', 'qz-timer');
+  info.append(el('span', '', `${v.idx + 1} / ${v.count}-savol`), timer, el('b', '', money(v.prizes[v.idx])));
   table.append(info, el('div', 'qz-q', q.text));
+  if (v.left !== null && !v.status.over) {
+    const until = Date.now() + v.left * 1000;
+    const draw = () => {
+      const sec = Math.max(0, Math.round((until - Date.now()) / 1000));
+      timer.textContent = asking ? `⏱ ${sec}` : `➡️ ${sec}`;
+      timer.classList.toggle('low', asking && sec <= 10);
+    };
+    draw();
+    tick = setInterval(draw, 1000);
+  }
 
   const opts = el('div', 'qz-opts');
   q.options.forEach((text, i) => {
@@ -1161,8 +1193,8 @@ function renderQuiz(v) {
     if (v.hidden.includes(i)) b.classList.add('gone');
     if (revealed && i === q.correct) b.classList.add('right');
     if (revealed && i === v.chosen && i !== q.correct) b.classList.add('wrong');
-    if (!revealed && quizPick.i === i) b.classList.add('pick');
-    b.disabled = !me || !asking || v.hidden.includes(i);
+    if (!revealed && (waiting ? v.chosen : quizPick.i) === i) b.classList.add('pick');
+    b.disabled = !me || !asking || waiting || v.hidden.includes(i);
     b.onclick = () => {
       quizPick.i = i;
       render(view);
@@ -1173,16 +1205,16 @@ function renderQuiz(v) {
 
   if (v.friend && asking) {
     const f = v.friend;
-    const say = f.sure ? `Menimcha, javob — ${LETTERS[f.pick]}. Bunga aminman.` : `Aniq bilmayman… Balki ${LETTERS[f.pick]}?`;
-    table.append(el('div', 'qz-friend', `📞 Doʻstingiz: «${say}»`));
+    const said = f.sure ? `Menimcha, javob — ${LETTERS[f.pick]}. Bunga aminman.` : `Aniq bilmayman… Balki ${LETTERS[f.pick]}?`;
+    table.append(el('div', 'qz-friend', `📞 Doʻstingiz: «${said}»`));
   }
   if (revealed && q.note) table.append(el('div', 'qz-note', `💡 ${q.note}`));
 
-  if (!v.status.over) {
+  if (me && !v.status.over) {
     const helps = el('div', 'qz-helps');
     for (const [kind, label] of [['fifty', '50:50'], ['hall', '👥 Zal'], ['friend', '📞 Doʻst']]) {
       const b = button(label, () => run('move', { help: kind }), 'ghost');
-      b.disabled = !me || !asking || v.used[kind];
+      b.disabled = !asking || waiting || v.used[kind];
       if (v.used[kind]) b.classList.add('used');
       helps.append(b);
     }
@@ -1193,17 +1225,19 @@ function renderQuiz(v) {
   const ladder = el('div', 'qz-ladder');
   v.prizes.forEach((p, i) => {
     const c = el('span', 'qz-step', money(p).replace(' soʻm', ''));
-    if (i < v.idx || (i === v.idx && revealed && v.chosen === q.correct)) c.classList.add('done');
+    if (i < v.reached) c.classList.add('done');
     if (i === v.idx) c.classList.add('now');
     if (v.safe.includes(i)) c.classList.add('safe');
     ladder.append(c);
   });
   table.append(ladder);
 
-  if (!me) return actions();
+  if (!player) return actions();
   if (v.status.over) return actions(v.rematch ? button('🔄 Yana oʻynash', () => run('rematch'), 'go') : againBtn());
+  if (!me) return actions();
   const walk = button('💼 Pulni olish', () => confirmWalk(v), 'danger');
   if (asking) {
+    if (waiting) return actions();
     const go = quizPick.i === null ? null : button(`✅ Javobim — ${LETTERS[quizPick.i]}`, () => run('move', { answer: quizPick.i }), 'go');
     return actions(go, walk);
   }
