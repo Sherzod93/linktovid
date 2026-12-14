@@ -25,7 +25,7 @@ const pieceSvg = (color, type) =>
   `<svg viewBox="14 6 72 88" class="pc ${color}" aria-hidden="true"><g class="body">${PIECE[type]}</g><g class="gloss">${PIECE[type]}</g></svg>`;
 
 // 3D — доска под наклоном, фигуры стоят; выбор помнится в браузере
-let board3d = localStorage.getItem('board3d') !== '0';
+let board3d = localStorage.getItem('board3d') === '1'; // по умолчанию 2D (владелец); 3D — кнопкой «🧊 3D», выбор помнится
 function apply3d() {
   const real = real3d();
   $('stage').classList.toggle('d3', board3d && view?.game === 'checkers'); // без WebGL — наклон на CSS
