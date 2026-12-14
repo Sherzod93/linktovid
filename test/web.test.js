@@ -445,3 +445,37 @@ test('отмена хода: бура с ботами — мой ход и хо�
   assert.equal(JSON.stringify([room.state.hands[99], room.state.deck.length, room.state.table?.lead ?? null]), before);
   assert.equal(bura.turn(room.state), 99);
 });
+
+test('отмена хода с человеком: запрос сопернику, «Yoʻq» — отказ, «Ha» — откат; ход снимает запрос', async () => {
+  const room = createRoom({ game: 'chess', chatId: -5 });
+  await call(room.id, 'join', 1);
+  await call(room.id, 'join', 2);
+  const w = room.colors.w;
+  const b = room.colors.b;
+  const start = room.state.c.fen();
+  assert.equal((await call(room.id, 'undo', w)).status, 409, 'ходов ещё нет');
+  await call(room.id, 'move', w, { from: 'e2', to: 'e4' });
+  const asked = await call(room.id, 'undo', w);
+  assert.equal(asked.status, 200);
+  assert.deepEqual(asked.body.undoAsk, { by: `U${w}`, mine: true });
+  assert.equal(room.state.c.fen() !== start, true, 'без согласия ничего не откатилось');
+  assert.equal((await call(room.id, 'undo', w, { answer: true })).status, 409, 'сам себе не отвечает');
+  assert.equal((await call(room.id, 'undo', 3, { answer: true })).status, 409, 'зритель не отвечает');
+  const no = await call(room.id, 'undo', b, { answer: false });
+  assert.equal(no.status, 200);
+  assert.equal((await call(room.id, 'join', w)).body.undoNo, true, 'просивший видит отказ');
+  await call(room.id, 'undo', w);
+  const yes = await call(room.id, 'undo', b, { answer: true });
+  assert.equal(yes.status, 200);
+  assert.equal(room.state.c.fen(), start, 'ход отменён');
+  assert.equal(yes.body.undoAsk, null);
+
+  await call(room.id, 'move', w, { from: 'd2', to: 'd4' });
+  await call(room.id, 'undo', w);
+  await call(room.id, 'move', b, { from: 'd7', to: 'd5' });
+  assert.equal(room.undoAsk, null, 'ход соперника снял запрос');
+  // после хода соперника откат белых — это их ход и ответ чёрных
+  await call(room.id, 'undo', w);
+  assert.equal((await call(room.id, 'undo', b, { answer: true })).status, 200);
+  assert.equal(room.state.c.history().length, 0);
+});

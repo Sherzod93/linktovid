@@ -405,10 +405,27 @@ function renderDuel(v) {
     else drawCheckers(v);
     if (v.last) $('moves').textContent = `Oxirgi yurish: ${v.last}`;
   }
-  // игра с ботом: отменить свой ход (вместе с ответом бота); после мата — тоже
-  const undoBtn = v.canUndo ? button('↩ Qaytarish', undoMove, 'ghost') : null;
+  // отменить свой ход: с ботом — сразу (вместе с его ответом), с человеком — запрос сопернику
+  const undoBtn = v.canUndo ? button(v.vsBot ? '↩ Qaytarish' : '↩ Qaytarishni soʻrash', undoMove, 'ghost') : null;
+  const ask = v.undoAsk;
+  if (ask?.mine) setStatus('↩ Soʻrov yuborildi — raqibingiz rozi boʻlsa, yurishingiz qaytariladi.', 'wait');
+  if (ask && !ask.mine) {
+    setStatus(`↩ ${ask.by} oxirgi yurishini qaytarishni soʻrayapti. Rozimisiz?`, 'turn');
+    if (!undoAskSeen) tg?.HapticFeedback?.notificationOccurred?.('warning');
+    undoAskSeen = true;
+    actions(
+      button('✅ Ha', () => run('undo', { answer: true }), 'go'),
+      button('❌ Yoʻq', () => run('undo', { answer: false }), 'ghost'),
+    );
+    return;
+  }
+  undoAskSeen = false;
+  if (v.undoNo && !undoNoSeen) toast('Raqibingiz yurishni qaytarishga rozi boʻlmadi.');
+  undoNoSeen = Boolean(v.undoNo);
   actions(undoBtn, toggle3dBtn(), me && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' ? againBtn() : null);
 }
+let undoAskSeen = false; // соперник: запрос показан — дрожь телефона один раз
+let undoNoSeen = false; // просивший: «отказал» — сообщение один раз
 
 function undoMove() {
   selected = null;

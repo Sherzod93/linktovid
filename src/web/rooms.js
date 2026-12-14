@@ -28,7 +28,7 @@ export function createRoom({ game, chatId }) {
   const room = {
     id: rid() + rid(), game, chatId, msgId: null, creator: null, bots: 0,
     players: [], names: new Map(), colors: null, state: null, over: null, botPending: false, botBusy: false, timer: null, timerAt: 0,
-    undo: [], // игра с ботом: позиции в начале моих ходов — для «Qaytarish»
+    undo: [], undoAsk: null, undoNo: null, // «Qaytarish»: позиции в начале ходов людей, запрос сопернику
     subs: new Set(), members: new Map(), bosses: new Set(), touched: Date.now(), onChange: null,
   };
   rooms.set(room.id, room);
@@ -49,6 +49,9 @@ export function view(room, uid) {
     waiting: room.players.map((id) => room.names.get(id)),
     vsBot: room.players.some(isBot),
     canUndo: canUndo(room, uid),
+    // запрос отката в партии двух людей: кто просит и мой ли это запрос; отказ — только просившему
+    undoAsk: room.undoAsk ? { by: room.names.get(room.undoAsk.by), mine: room.undoAsk.by === uid } : null,
+    undoNo: room.undoNo?.by === uid,
     levels: a.levels,
     min: a.min,
     max: a.max,
@@ -102,39 +105,79 @@ async function botStep(room) {
   settle(room, 'move');
 }
 
-// ---------- отмена хода в игре с ботами (шахматы, шашки, бура) ----------
-// В начале каждого моего хода запоминается позиция. «Qaytarish» возвращает последнюю запомненную,
-// отличную от текущей: мой ход и ответ бота отменяются вместе; нажать ещё — на ход раньше.
-// только против ботов: человек за столом один, иначе откат отменил бы ходы другого человека
-const undoable = (room) => Boolean(rules(room).snapshot) && room.players.some(isBot) && room.players.filter((id) => !isBot(id)).length === 1 && room.state;
-const humanTurn = (room) => !isBot(rules(room).turnId(room));
+// ---------- отмена хода: шахматы, шашки, бура ----------
+// В начале каждого хода человека запоминается позиция и чей это ход. «Qaytarish» возвращает позицию
+// перед последним ходом того, кто нажал: его ход и ответы после него отменяются; нажать ещё — на ход раньше.
+// С ботами (человек за столом один) — сразу. В партии двух людей (шахматы, шашки) — запрос сопернику:
+// откат только после его «Ha»; любой ход снимает запрос.
+const humans = (room) => room.players.filter((id) => !isBot(id));
+const soloVsBots = (room) => room.players.some(isBot) && humans(room).length === 1;
+const duelOfTwo = (room) => Boolean(room.colors) && humans(room).length === 2;
+const undoable = (room) => Boolean(rules(room).snapshot) && room.state && (soloVsBots(room) || duelOfTwo(room));
 
 function noteTurn(room) {
-  if (!undoable(room) || room.over || !humanTurn(room)) return;
+  if (!undoable(room) || room.over) return;
   const a = rules(room);
+  const who = a.turnId(room);
+  if (isBot(who)) return;
   const key = a.posKey(room);
   if (room.undo.at(-1)?.key === key) return;
-  room.undo.push({ key, snap: a.snapshot(room) });
+  room.undo.push({ key, who, snap: a.snapshot(room) });
   if (room.undo.length > 300) room.undo.shift();
+}
+
+/** Куда откатить ход uid: номер запомненной позиции перед его последним ходом, или -1. */
+function undoTarget(room, uid) {
+  const key = rules(room).posKey(room);
+  for (let i = room.undo.length - 1; i >= 0; i--) {
+    const u = room.undo[i];
+    if (u.who === uid && u.key !== key) return i;
+  }
+  return -1;
 }
 
 function canUndo(room, uid) {
   if (!undoable(room) || !room.players.includes(uid) || isBot(uid)) return false;
-  const key = rules(room).posKey(room);
-  return room.undo.some((u) => u.key !== key);
+  if (room.undoAsk) return false; // запрос уже ждёт ответа
+  return undoTarget(room, uid) >= 0;
 }
 
-export function undo(room, uid) {
-  if (!undoable(room) || !room.players.includes(uid)) return 'Yurishni faqat bot bilan oʻyinda qaytarish mumkin.';
-  if (room.botBusy) return 'Bot oʻylayapti — biroz kuting.';
-  const a = rules(room);
-  const key = a.posKey(room);
-  while (room.undo.length && room.undo.at(-1).key === key) room.undo.pop();
-  const to = room.undo.at(-1);
-  if (!to) return 'Qaytaradigan yurish yoʻq.';
-  a.restore(room, to.snap);
+function rollback(room, uid) {
+  const i = undoTarget(room, uid);
+  if (i < 0) return 'Qaytaradigan yurish yoʻq.';
+  rules(room).restore(room, room.undo[i].snap);
+  room.undo.length = i + 1;
+  room.undoAsk = null;
   room.over = null; // мат или сдача — тоже отменяются
   settle(room, 'move');
+  return null;
+}
+
+/**
+ * «Qaytarish». С ботами — откат сразу. С человеком: без answer — запрос сопернику; answer: true/false —
+ * ответ соперника на запрос (согласие откатывает ход того, кто просил).
+ */
+export function undo(room, uid, answer) {
+  if (!undoable(room) || !room.players.includes(uid)) return 'Bu oʻyinda yurishni qaytarib boʻlmaydi.';
+  if (room.botBusy) return 'Bot oʻylayapti — biroz kuting.';
+  if (soloVsBots(room)) return rollback(room, uid);
+  const ask = room.undoAsk;
+  if (typeof answer === 'boolean') {
+    if (!ask) return 'Soʻrov yoʻq yoki eskirgan.';
+    if (ask.by === uid) return 'Raqibingiz javobini kuting.';
+    if (!answer) {
+      room.undoAsk = null;
+      room.undoNo = { by: ask.by, at: Date.now() }; // просившему — «отказал»
+      changed(room, 'move');
+      return null;
+    }
+    return rollback(room, ask.by);
+  }
+  if (ask) return ask.by === uid ? 'Soʻrov yuborilgan — raqibingiz javobini kuting.' : 'Raqibingiz ham soʻrayapti — javob bering.';
+  if (undoTarget(room, uid) < 0) return 'Qaytaradigan yurish yoʻq.';
+  room.undoAsk = { by: uid, at: Date.now() };
+  room.undoNo = null;
+  changed(room, 'move');
   return null;
 }
 
@@ -149,6 +192,8 @@ function begin(room, level) {
   rules(room).begin(room, level);
   room.over = null;
   room.undo = [];
+  room.undoAsk = null;
+  room.undoNo = null;
   changed(room, 'start');
 }
 
@@ -206,8 +251,12 @@ export function act(room, uid, body) {
   if (!room.state || room.over) return 'Oʻyin ketmayapti.';
   if (a.status(room).over) return 'Oʻyin tugagan.';
   if (!a.simultaneous && a.turnId(room) !== uid) return 'Hozir sizning navbatingiz emas.';
+  const key = room.undoAsk && a.posKey?.(room);
   const error = a.act(room, uid, body ?? {});
   if (error) return error;
+  // запрос отката снимает только настоящий ход (выбор шашки нажатием позицию не меняет)
+  if (room.undoAsk && a.posKey?.(room) !== key) room.undoAsk = null;
+  room.undoNo = null;
   settle(room, 'move');
   return null;
 }

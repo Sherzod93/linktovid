@@ -164,7 +164,7 @@ export function createWebServer({ botToken, checkMember, isOwner, admin = null }
       if (action === 'join') join(room, who.user);
       if (action === 'move') error = act(room, uid, body);
       if (action === 'resign') error = resign(room, uid);
-      if (action === 'undo') error = undo(room, uid);
+      if (action === 'undo') error = undo(room, uid, body.answer);
       if (action === 'bot') error = addBot(room, uid, body.level, isOwner(uid));
       if (action === 'start') error = start(room, uid, isOwner(uid));
       if (error) return send(res, 409, { error });
