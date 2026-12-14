@@ -6,8 +6,24 @@ import { createWebServer } from './server.js';
 import { createRoom, GAMES } from './rooms.js';
 import { signInitData } from './auth.js';
 import { Access } from '../access.js';
+import { setQuizSource } from './adapters.js';
+import { quizSource } from '../games/quiz-ai.js';
 
 const TOKEN = '123456:dev-token-not-real';
+
+// вопросы «Millioner»: с GEMINI_API_KEY (node --env-file=.env) — настоящие от ИИ, без него — выдуманные
+const fakeQuestions = () =>
+  Array.from({ length: 15 }, (_, i) => ({
+    q: `${i + 1}-savol: ${i + 2} + ${i + 3} nechaga teng?`,
+    options: [String(2 * i + 5), String(2 * i + 4), String(2 * i + 6), String(2 * i + 7)],
+    correct: 0,
+    note: 'Oddiy qoʻshish.',
+  }));
+setQuizSource(
+  process.env.GEMINI_API_KEY
+    ? quizSource({ ai: { models: ['gemini-3.5-flash', 'gemini-3.1-flash-lite'] } }, process.env.GEMINI_API_KEY)
+    : async () => (await new Promise((r) => setTimeout(r, 1500)), fakeQuestions()),
+);
 const PORT = 3100;
 
 // страница управления — на выдуманных группах и людях, без файлов

@@ -123,6 +123,7 @@ const HELP =
   '/chess — shaxmat\n' +
   '/checkers — shashka\n' +
   '/bura — bura, 2–6 oʻyinchi, botlar ham qoʻshsa boʻladi\n' +
+  '/millioner — 15 savollik viktorina, savollarni sunʼiy intellekt tuzadi\n' +
   '/play — oʻyinni tanlash';
 
 bot.command(['start', 'help'], (ctx) => ctx.reply(HELP));
@@ -511,6 +512,7 @@ const privateCommands = [
   { command: 'checkers', description: 'Shashka bot bilan (Mini App)' },
   { command: 'bura', description: 'Bura botlar bilan (Mini App)' },
   { command: 'mafia', description: 'Mafiya botlar bilan (Mini App)' },
+  { command: 'millioner', description: 'Millioner: 15 savollik viktorina (Mini App)' },
   { command: 'play', description: 'Oʻyinlar Telegram oynasida (Mini App)' },
   { command: 'limit', description: 'Gemini limiti: bugun qancha ishlatildi' },
   { command: 'help', description: 'Bot nima qila oladi' },
@@ -529,6 +531,7 @@ await bot.api.setMyCommands(
     { command: 'chess', description: 'Shaxmat: ikki kishi yoki bot bilan (Mini App)' },
     { command: 'checkers', description: 'Shashka: ikki kishi yoki bot bilan (Mini App)' },
     { command: 'bura', description: 'Bura: 2–6 oʻyinchi, botlar bilan ham (Mini App)' },
+    { command: 'millioner', description: 'Millioner: 15 savollik viktorina (Mini App)' },
     { command: 'play', description: 'Oʻyinni tanlash (Mini App)' },
     { command: 'help', description: 'Bot nima qila oladi' },
   ],

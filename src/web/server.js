@@ -92,7 +92,9 @@ export function createWebServer({ botToken, checkMember, isOwner, admin = null }
         const room = createRoom({ game, chatId: null });
         join(room, who.user);
         let error = null;
-        if (bots === null) error = addBot(room, who.user.id, body.level, true);
+        if (room.state) {
+          // игра на одного (викторина) началась сама при входе
+        } else if (bots === null) error = addBot(room, who.user.id, body.level, true);
         else {
           for (let i = 0; i < bots; i++) addBot(room, who.user.id, null, true);
           error = start(room, who.user.id, true);

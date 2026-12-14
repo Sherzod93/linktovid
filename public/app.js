@@ -311,6 +311,7 @@ function render(v) {
   if (v.phase === 'waiting') return renderWaiting(v);
   if (v.game === 'bura') return renderBura(v);
   if (v.game === 'mafia') return renderMafia(v);
+  if (v.game === 'millioner') return renderQuiz(v);
   return renderDuel(v);
 }
 
@@ -337,7 +338,11 @@ function renderMenu(v) {
   };
   const back = button('← Orqaga', () => ((menuGame = null), render(v)), 'danger');
   const box = el('div', 'choices');
-  if (g.levels) {
+  if (g.max === 1) {
+    // викторина: бот не нужен, сразу начинаем
+    setStatus('15 ta savol — oddiydan qiyiniga. Savollarni sunʼiy intellekt tuzadi.');
+    box.append(button('▶️ Boshlash', () => startSolo({})));
+  } else if (g.levels) {
     setStatus('Bot kuchini tanlang:');
     g.levels.forEach((name, level) => box.append(button(`${level + 1}. ${name}`, () => startSolo({ level }))));
   } else {
@@ -1091,6 +1096,118 @@ function confirmLeave() {
   } catch {
     go(confirm('Oʻyindan chiqasizmi? Qaytib boʻlmaydi.'));
   }
+}
+
+// ---------- викторина «Millioner» ----------
+
+const LETTERS = ['A', 'B', 'C', 'D'];
+const money = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} soʻm`;
+const quizPick = { key: null, i: null }; // выбранный, но ещё не подтверждённый вариант
+let quizFelt = null; // вибрация на ответ — один раз
+
+function confirmWalk(v) {
+  const text = `${money(v.won)} bilan oʻyindan chiqasizmi?`;
+  const go = (ok) => ok && run('resign');
+  try {
+    tg.showConfirm(text, go);
+  } catch {
+    go(confirm(text));
+  }
+}
+
+function renderQuiz(v) {
+  const me = v.you.player;
+  const table = $('table');
+  $('players').append(playerRow(null, v.player.name, me, v.phase === 'playing', `💰 ${money(v.won)}`));
+  if (v.loading) {
+    setStatus('🧠 Sunʼiy intellekt savollarni tuzyapti… (10–30 soniya)', 'wait');
+    table.append(el('div', 'qz-wait', '⏳'));
+    return actions(me ? button('Chiqish', () => run('resign'), 'danger') : null);
+  }
+  if (v.error && !v.status.over) {
+    setStatus(v.error, 'alert');
+    return actions(me ? button('🔄 Qayta urinish', () => run('move', { retry: true }), 'go') : null, me ? button('Chiqish', () => run('resign'), 'danger') : null);
+  }
+  const q = v.question;
+  const key = `${v.id}:${v.idx}`;
+  if (quizPick.key !== key) Object.assign(quizPick, { key, i: null });
+  const asking = v.stage === 'ask' && !v.status.over;
+  const revealed = q.correct !== null;
+
+  if (v.status.over) setStatus(v.status.kind === 'win' ? `🏆 ${v.status.text}` : v.status.text, v.status.kind === 'win' ? 'turn' : 'alert');
+  else if (!asking) setStatus(`✅ Toʻgʻri! ${money(v.prizes[v.idx])}`, 'turn');
+  else if (me) setStatus(quizPick.i === null ? 'Javobni tanlang.' : 'Javobingiz shumi? Pastdagi tugmani bosing.', 'turn');
+  else setStatus(`${v.player.name} oʻylayapti. Siz tomosha qilyapsiz.`);
+
+  // вибрация: верно — успех, неверно — ошибка (один раз на вопрос)
+  if (revealed && quizFelt !== key) {
+    quizFelt = key;
+    if (v.chosen !== null) tg?.HapticFeedback?.notificationOccurred?.(v.chosen === q.correct ? 'success' : 'error');
+  }
+
+  const info = el('div', 'qz-info');
+  info.append(el('span', '', `${v.idx + 1} / ${v.count}-savol`), el('b', '', money(v.prizes[v.idx])));
+  table.append(info, el('div', 'qz-q', q.text));
+
+  const opts = el('div', 'qz-opts');
+  q.options.forEach((text, i) => {
+    const b = el('button', 'qz-opt');
+    b.append(el('span', 'qz-l', LETTERS[i]), el('span', 'qz-t', text));
+    if (v.hall && !v.hidden.includes(i)) {
+      const bar = el('span', 'qz-bar');
+      bar.style.width = `${v.hall[i]}%`;
+      b.append(bar, el('span', 'qz-pct', `${v.hall[i]}%`));
+    }
+    if (v.hidden.includes(i)) b.classList.add('gone');
+    if (revealed && i === q.correct) b.classList.add('right');
+    if (revealed && i === v.chosen && i !== q.correct) b.classList.add('wrong');
+    if (!revealed && quizPick.i === i) b.classList.add('pick');
+    b.disabled = !me || !asking || v.hidden.includes(i);
+    b.onclick = () => {
+      quizPick.i = i;
+      render(view);
+    };
+    opts.append(b);
+  });
+  table.append(opts);
+
+  if (v.friend && asking) {
+    const f = v.friend;
+    const say = f.sure ? `Menimcha, javob — ${LETTERS[f.pick]}. Bunga aminman.` : `Aniq bilmayman… Balki ${LETTERS[f.pick]}?`;
+    table.append(el('div', 'qz-friend', `📞 Doʻstingiz: «${say}»`));
+  }
+  if (revealed && q.note) table.append(el('div', 'qz-note', `💡 ${q.note}`));
+
+  if (!v.status.over) {
+    const helps = el('div', 'qz-helps');
+    for (const [kind, label] of [['fifty', '50:50'], ['hall', '👥 Zal'], ['friend', '📞 Doʻst']]) {
+      const b = button(label, () => run('move', { help: kind }), 'ghost');
+      b.disabled = !me || !asking || v.used[kind];
+      if (v.used[kind]) b.classList.add('used');
+      helps.append(b);
+    }
+    table.append(helps);
+  }
+
+  // зинапоя выигрышей: пройденные, текущий, несгораемые
+  const ladder = el('div', 'qz-ladder');
+  v.prizes.forEach((p, i) => {
+    const c = el('span', 'qz-step', money(p).replace(' soʻm', ''));
+    if (i < v.idx || (i === v.idx && revealed && v.chosen === q.correct)) c.classList.add('done');
+    if (i === v.idx) c.classList.add('now');
+    if (v.safe.includes(i)) c.classList.add('safe');
+    ladder.append(c);
+  });
+  table.append(ladder);
+
+  if (!me) return actions();
+  if (v.status.over) return actions(v.rematch ? button('🔄 Yana oʻynash', () => run('rematch'), 'go') : againBtn());
+  const walk = button('💼 Pulni olish', () => confirmWalk(v), 'danger');
+  if (asking) {
+    const go = quizPick.i === null ? null : button(`✅ Javobim — ${LETTERS[quizPick.i]}`, () => run('move', { answer: quizPick.i }), 'go');
+    return actions(go, walk);
+  }
+  return actions(button('➡️ Keyingi savol', () => run('move', { next: true }), 'go'), walk);
 }
 
 function rowOfBacks(n) {

@@ -444,3 +444,35 @@ body.mafia-night .counts span, body.mafia-night .seat, body.mafia-night .rules, 
 body { transition: background-color .7s ease, color .7s ease; }
 body.mafia-night .counts span, body.mafia-night .seat, body.mafia-night .rules, body.mafia-night .moves { transition: background-color .7s ease, color .7s ease; }
 .seats.grid .seat { transition: transform .12s, border-color .25s, background-color .25s, box-shadow .25s; }
+/* викторина «Millioner» */
+.qz-wait { text-align: center; font-size: 42px; padding: 30px 0; animation: qzpulse 1.2s ease-in-out infinite; }
+@keyframes qzpulse { 50% { opacity: .35; } }
+.qz-info { display: flex; justify-content: space-between; color: var(--hint); font-size: 14px; }
+.qz-info b { color: var(--text); }
+.qz-q { background: linear-gradient(135deg, #1d2b64, #2a3f8f); color: #fff; border-radius: 14px; padding: 16px 14px; font-size: 17px;
+  font-weight: 600; text-align: center; box-shadow: 0 6px 16px #0003; }
+.qz-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 360px) { .qz-opts { grid-template-columns: 1fr; } }
+.qz-opt { position: relative; overflow: hidden; display: flex; align-items: center; gap: 8px; text-align: left; padding: 12px 10px;
+  background: var(--card); color: var(--text); border: 2px solid transparent; font-weight: 500; min-height: 52px; }
+.qz-opt:disabled { opacity: 1; }
+.qz-opt .qz-l { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 13px;
+  background: var(--accent); color: var(--accent-text); }
+.qz-opt .qz-t { flex: 1; position: relative; z-index: 1; }
+.qz-opt .qz-bar { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--accent); opacity: .7; }
+.qz-opt .qz-pct { font-size: 12px; font-weight: 700; color: var(--hint); position: relative; z-index: 1; }
+.qz-opt.pick { border-color: #f0a020; background: color-mix(in srgb, #f0a020 18%, var(--card)); }
+.qz-opt.right { border-color: #2fbf5f; background: color-mix(in srgb, #2fbf5f 25%, var(--card)); }
+.qz-opt.right .qz-l { background: #2fbf5f; }
+.qz-opt.wrong { border-color: #e53935; background: color-mix(in srgb, #e53935 22%, var(--card)); }
+.qz-opt.wrong .qz-l { background: #e53935; }
+.qz-opt.gone { visibility: hidden; }
+.qz-friend, .qz-note { background: var(--card); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+.qz-helps { display: flex; gap: 8px; justify-content: center; }
+.qz-helps button { padding: 8px 12px; }
+.qz-helps button.used { text-decoration: line-through; opacity: .45; }
+.qz-ladder { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.qz-step { text-align: center; font-size: 11px; padding: 4px 2px; border-radius: 6px; background: var(--card); color: var(--hint); }
+.qz-step.safe { font-weight: 800; color: var(--text); }
+.qz-step.done { background: color-mix(in srgb, #2fbf5f 25%, var(--card)); color: var(--text); }
+.qz-step.now { outline: 2px solid #f0a020; color: var(--text); font-weight: 800; }

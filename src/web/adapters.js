@@ -12,12 +12,15 @@
 //   Необязательные: soloBots [от, до] — сколько ботов предложить в чате с ботом;
 //   autoAct(room), legalCount(room), opening(room) — автопилот владельца (шахматы, шашки);
 //   simultaneous — ходят все сразу, а не по очереди (мафия); deadline(room) → время (мс),
-//   когда фаза кончится сама, и timeout(room) — что тогда сделать.
+//   когда фаза кончится сама, и timeout(room) — что тогда сделать;
+//   prepare(room) → Promise — дописать состояние после begin, пока room.state.loading (вопросы викторины);
+//   again — «ещё раз» в той же комнате (rooms.rematch) без цветов.
 import { Chess } from 'chess.js';
 import { chess } from '../games/chess.js';
 import { checkers, captures, quietMoves, mustCapture } from '../games/checkers.js';
 import { bura, points, MIN_PLAYERS, MAX_PLAYERS } from '../games/bura.js';
 import { mafia, top, ROLE, EXTEND_SEC, NIGHT_SEC, DAY_SEC, huntersCount, MIN_PLAYERS as MAFIA_MIN, MAX_PLAYERS as MAFIA_MAX } from '../games/mafia-core.js';
+import * as quiz from '../games/quiz.js';
 import { shuffle, esc } from '../games/util.js';
 
 
@@ -417,4 +420,93 @@ const mafiaRoom = {
   },
 };
 
-export const ADAPTERS = { chess: chessRoom, checkers: checkersRoom, bura: buraRoom, mafia: mafiaRoom };
+// ---------- викторина «Millioner»: один игрок, вопросы пишет ИИ ----------
+
+// Источник вопросов: () → Promise<вопросы>. Ставит miniapp.js (Gemini), в тестах — подделка.
+let quizSource = async () => {
+  throw new Error('Savollar manbasi sozlanmagan.');
+};
+export const setQuizSource = (fn) => (quizSource = fn);
+
+const quizRoom = {
+  title: '💰 Millioner',
+  min: 1,
+  max: 1,
+  autoStart: true, // вошёл первый — игра его, остальные смотрят
+  levels: null,
+  again: true,
+  begin(room) {
+    room.state = quiz.create();
+  },
+  async prepare(room) {
+    const s = room.state;
+    try {
+      quiz.ready(s, await quizSource());
+    } catch (e) {
+      s.loading = false;
+      s.error = e.message;
+    }
+  },
+  turnId: (room) => room.players[0],
+  status: (room) => quiz.status(room.state),
+  view(room, uid, st) {
+    const s = room.state;
+    const q = quiz.current(s);
+    const shown = s.phase === 'reveal' || st.over; // верный ответ уходит с сервера только после ответа
+    return {
+      player: { id: room.players[0], name: room.names.get(room.players[0]) },
+      loading: s.loading,
+      error: s.error,
+      idx: s.idx,
+      count: quiz.COUNT,
+      prizes: quiz.PRIZES,
+      safe: [...quiz.SAFE],
+      stage: s.phase,
+      question: q && { text: q.q, options: q.options, correct: shown ? q.correct : null, note: shown ? q.note : null },
+      chosen: s.chosen,
+      hidden: s.hidden,
+      used: s.used,
+      hall: s.hall,
+      friend: s.friend,
+      won: s.result ? s.result.prize : s.phase === 'reveal' ? quiz.PRIZES[s.idx] : s.idx ? quiz.PRIZES[s.idx - 1] : 0,
+      status: { over: st.over, text: st.text ?? '', kind: st.kind ?? null },
+    };
+  },
+  act(room, uid, { answer, help, next, retry }) {
+    const s = room.state;
+    if (retry) {
+      if (!s.error) return 'Savollar allaqachon bor.';
+      s.error = null;
+      s.loading = true;
+      return null;
+    }
+    if (next) return quiz.next(s);
+    if (help) return quiz.help(s, help);
+    return quiz.answer(s, answer);
+  },
+  resign(room, uid) {
+    if (uid !== room.players[0]) return 'Siz bu oʻyinda qatnashmaysiz.';
+    return quiz.walk(room.state);
+  },
+  summary(room) {
+    const name = esc(room.names.get(room.players[0]));
+    const s = room.state;
+    const st = room.over;
+    if (!st) return [`🎯 Oʻyinchi: <b>${name}</b>`, `❓ ${quiz.COUNT} ta savol, yutuq — ${quiz.money(quiz.PRIZES.at(-1))} gacha`];
+    const r = s.result;
+    const q = quiz.current(s);
+    if (r.kind === 'win') return [`🏆 <b>${name}</b> barcha ${quiz.COUNT} savolga toʻgʻri javob berdi!`, `💰 Yutuq: <b>${quiz.money(r.prize)}</b>`];
+    if (r.kind === 'walk') {
+      return [`💼 <b>${name}</b> pulni olib ketdi: <b>${quiz.money(r.prize)}</b>`, s.questions.length ? `📋 ${s.idx + (s.phase === 'reveal' ? 1 : 0)} ta savolga toʻgʻri javob berdi.` : ''].filter(Boolean);
+    }
+    return [
+      `❌ <b>${name}</b> ${s.idx + 1}-savolda xato qildi.`,
+      `💰 Yutuq: <b>${quiz.money(r.prize)}</b>`,
+      '',
+      `❓ ${esc(q.q)}`,
+      `✅ Toʻgʻri javob: ${quiz.LETTERS[q.correct]}) ${esc(q.options[q.correct])}`,
+    ];
+  },
+};
+
+export const ADAPTERS = { chess: chessRoom, checkers: checkersRoom, bura: buraRoom, mafia: mafiaRoom, millioner: quizRoom };

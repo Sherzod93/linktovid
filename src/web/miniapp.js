@@ -4,6 +4,8 @@
 import { InlineKeyboard } from 'grammy';
 import { createWebServer } from './server.js';
 import { createRoom, GAMES, summary, persistRooms } from './rooms.js';
+import { setQuizSource } from './adapters.js';
+import { quizSource } from '../games/quiz-ai.js';
 import { esc, safe, isGroupChat } from '../games/util.js';
 
 const MEMBER = new Set(['creator', 'administrator', 'member', 'restricted']);
@@ -11,6 +13,7 @@ const MEMBER = new Set(['creator', 'administrator', 'member', 'restricted']);
 /** roomsFile — файл, где комнаты переживают перезапуск бота (null — только в памяти, как в тестах). */
 export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = null }) {
   const web = config.web;
+  setQuizSource(quizSource(config, process.env.GEMINI_API_KEY)); // вопросы «Millioner» — Gemini, ключ как у /ai
   const server = createWebServer({
     botToken: bot.token,
     isOwner,
@@ -31,7 +34,7 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
     const url = game ? `${web.url}${web.url.includes('?') ? '&' : '?'}game=${game}` : web.url;
     const kb = new InlineKeyboard().webApp(game ? `${GAMES[game]} — bot bilan` : '🎮 Oʻyinlar — bot bilan', url);
     return ctx.reply(
-      game ? `${GAMES[game]} Telegram oynasida ochiladi:` : 'Shaxmat, shashka va burani Telegram oynasida bot bilan oʻynang:',
+      game ? `${GAMES[game]} Telegram oynasida ochiladi:` : 'Shaxmat, shashka, bura, mafiya va «Millioner»ni Telegram oynasida oʻynang:',
       { reply_markup: kb },
     );
   };
@@ -72,7 +75,9 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
     room.msgId = msgId;
     const kb = new InlineKeyboard().url('▶️ Oʻynash', link(room));
     attachCard(room);
-    const how = game === 'bura'
+    const how = game === 'millioner'
+      ? '«Oʻynash»ni birinchi bosgan odam 15 ta savolga javob beradi, qolganlar tomosha qiladi. Savollarni sunʼiy intellekt tuzadi.'
+      : game === 'bura'
       ? 'Xona ochiq: «Oʻynash»ni bosganlar (2–6 kishi) oʻyinga qoʻshiladi, xonani ochgan odam botlarni qoʻshib, oʻyinni boshlaydi.'
       : game === 'mafia'
       ? 'Xona ochiq: «Oʻynash»ni bosganlar (4–20 kishi) oʻyinga qoʻshiladi, xonani ochgan odam oʻyinni boshlaydi (kam boʻlsa — botlar bilan). Rolingizni faqat oʻzingiz koʻrasiz.'

@@ -1,4 +1,4 @@
-// Комнаты Mini App: шахматы, шашки, бура, мафия. Правила каждой игры — в adapters.js,
+// Комнаты Mini App: шахматы, шашки, бура, мафия, викторина. Правила каждой игры — в adapters.js,
 // здесь общее: кто в комнате, начало, ходы, сдача, боты и рассылка обновлений.
 // Боты ходят с небольшой задержкой, чтобы ход человека (и каждого бота) успел отрисоваться.
 // Комнаты живут в памяти и, если вызван persistRooms, сохраняются в файл: перезапуск бота
@@ -91,6 +91,7 @@ function changed(room, event) {
     setTimeout(() => botStep(room).catch(console.error), botDelay(room.game));
   }
   scheduleAuto(room);
+  if (a.prepare && room.state?.loading && !room.preparing) prepare(room);
   // фаза по времени (мафия): кончилась — итог фазы и рассылка
   const at = !room.over && room.state && a.deadline ? a.deadline(room) : null;
   if (at !== room.timerAt) {
@@ -109,6 +110,20 @@ function phaseTimeout(room, at) {
   settle(room, 'move');
 }
 
+// Состояние, которое пишется долго (вопросы викторины от ИИ): игра уже идёт с loading, по готовности —
+// рассылка. Перезапуск бота посреди подготовки — после загрузки она начнётся заново (changed).
+function prepare(room) {
+  room.preparing = true;
+  const state = room.state;
+  rules(room)
+    .prepare(room)
+    .catch(console.error)
+    .finally(() => {
+      room.preparing = false;
+      if (room.state === state) settle(room, 'move');
+    });
+}
+
 async function botStep(room) {
   room.botPending = false;
   const a = rules(room);
@@ -125,7 +140,7 @@ async function botStep(room) {
 // ---------- сохранение комнат в файл ----------
 // Map, Set и партия chess.js в JSON не ложатся — кодируются метками. Подписки на поток, таймеры и
 // флаги «бот думает» не сохраняются: после загрузки всё это заводится заново (changed).
-const RUNTIME = new Set(['subs', 'onChange', 'timer', 'timerAt', 'botPending', 'botBusy', 'autoFor']);
+const RUNTIME = new Set(['subs', 'onChange', 'timer', 'timerAt', 'botPending', 'botBusy', 'autoFor', 'preparing']);
 const SAVE_DELAY_MS = 1000;
 let saveFile = null;
 let saveTimer = null;
@@ -188,7 +203,7 @@ export function persistRooms(file, attach = () => {}) {
   for (const id of saved?.auto ?? []) autoUsers.add(id);
   for (const r of saved?.rooms ?? []) {
     if (Date.now() - r.touched > IDLE_MS || !ADAPTERS[r.game]) continue;
-    const room = { ...r, subs: new Set(), onChange: null, timer: null, timerAt: 0, botPending: false, botBusy: false, autoFor: null };
+    const room = { ...r, subs: new Set(), onChange: null, timer: null, timerAt: 0, botPending: false, botBusy: false, autoFor: null, preparing: false };
     rooms.set(room.id, room);
     attach(room);
     changed(room, 'restore'); // боты, таймер фазы и автопилот — заново
@@ -199,18 +214,20 @@ export function persistRooms(file, attach = () => {}) {
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, saveNow);
 }
 
-// ---------- реванш: шахматы, шашки ----------
+// ---------- реванш: шахматы, шашки; «ещё раз» в викторине ----------
 // После конца партии «Revansh»: с ботом — сразу, с человеком — когда нажмут оба.
 // Новая партия в той же комнате, цвета меняются местами, уровень бота тот же.
+const canAgain = (room) => Boolean(room.colors || rules(room).again);
+
 function rematchView(room, uid) {
-  if (!room.colors || !room.over || !room.players.includes(uid)) return null;
+  if (!canAgain(room) || !room.over || !room.players.includes(uid)) return null;
   const asked = room.rematch ?? [];
   const other = asked.find((id) => id !== uid);
   return { mine: asked.includes(uid), by: other === undefined ? null : room.names.get(other) };
 }
 
 export function rematch(room, uid) {
-  if (!room.colors || !room.over) return 'Oʻyin hali tugamagan.';
+  if (!canAgain(room) || !room.over) return 'Oʻyin hali tugamagan.';
   if (!room.players.includes(uid) || isBot(uid)) return 'Revansh faqat oʻyinchilar uchun.';
   room.rematch ??= [];
   if (!room.rematch.includes(uid)) room.rematch.push(uid);
@@ -218,8 +235,8 @@ export function rematch(room, uid) {
     changed(room, 'rematch');
     return null;
   }
-  const { w, b } = room.colors;
-  begin(room, room.state.level, { w: b, b: w });
+  const { w, b } = room.colors ?? {};
+  begin(room, room.state.level, room.colors ? { w: b, b: w } : undefined);
   return null;
 }
 
