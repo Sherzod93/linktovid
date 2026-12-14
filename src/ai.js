@@ -150,7 +150,8 @@ const withChatLog = (chatLog) =>
 // system — своя системная подсказка вместо подсказки чата; json — схема ответа (responseSchema),
 // тогда модель отвечает JSON-текстом, который разбирает вызывающий; thinking — уровень рассуждений
 // (thinkingLevel: 'low' …): рассуждения тратят тот же maxOutputTokens, что и ответ
-async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeoutSec = 60, context = [], chatLog = '', tools = [], system, json, thinking }) {
+async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeoutSec = 60, context = [], chatLog = '', tools = [], system, json, thinking, whole }) {
+  // whole — нужен только целый текст (пожелания): оборванный по MAX_TOKENS — ошибка, спрашивается следующая модель
   const contents = [...context, { role: 'user', text: question }].map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
   const request = (withThinking) =>
     fetch(`${API}/${encodeURIComponent(model)}:generateContent`, {
@@ -187,7 +188,7 @@ async function askModel(question, { apiKey, model, maxOutputTokens = 1024, timeo
   if (!res.ok) throw new AiError(httpError(res.status, body), res.status === 429 || res.status >= 500);
   // JSON упёрся в maxOutputTokens (часто — рассуждениями): оборван, не разберётся. Текст чата
   // оборванным всё же полезен — его отдаём как есть
-  if (json && body?.candidates?.[0]?.finishReason === 'MAX_TOKENS') {
+  if ((json || whole) && body?.candidates?.[0]?.finishReason === 'MAX_TOKENS') {
     const u = body.usageMetadata ?? {};
     throw new AiError(`Javob uzilib qoldi (MAX_TOKENS: fikrlash ${u.thoughtsTokenCount ?? 0}, javob ${u.candidatesTokenCount ?? 0} token).`, true);
   }

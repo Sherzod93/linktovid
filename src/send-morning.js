@@ -41,7 +41,7 @@ const result = await sendMorning({
   send: (chatId, text) => api.sendMessage(chatId, text),
   write: async (prompt) =>
     config.ai &&
-    (await askAi(prompt, { apiKey: process.env.GEMINI_API_KEY, claudeKey: process.env.ANTHROPIC_API_KEY, ...config.ai, tools: [] })).text,
+    (await askAi(prompt, { apiKey: process.env.GEMINI_API_KEY, claudeKey: process.env.ANTHROPIC_API_KEY, ...config.ai, tools: [], whole: true })).text, // оборванное пожелание не шлём
   // проверка в один чат не отмечает день — иначе настоящая рассылка в группы бы пропустилась
   stateFile: opt('--chat') ? null : new URL('data/morning.json', root),
   force: args.includes('--force'),

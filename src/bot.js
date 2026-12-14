@@ -302,7 +302,7 @@ bot.command('ai', (ctx) => {
 
 // Утреннее пожелание (config.morning): текст пишет ИИ, без переписки группы и без действий.
 // Рассылку по утрам делает cron (npm run morning), бот только показывает пример по /tong.
-const writeWish = async (prompt) => config.ai && (await askAi(prompt, { apiKey: aiKey, claudeKey, ...config.ai, tools: [] })).text;
+const writeWish = async (prompt) => config.ai && (await askAi(prompt, { apiKey: aiKey, claudeKey, ...config.ai, tools: [], whole: true })).text;
 
 // /tong — владелец проверяет пожелание сейчас, в этом чате (рассылку по расписанию не трогает)
 bot.command('tong', async (ctx) => {

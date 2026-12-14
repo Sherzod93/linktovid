@@ -169,4 +169,7 @@ test('JSON упёрся в maxOutputTokens — ошибка и следующа�
   assert.deepEqual([asked, model, text], [['a', 'b'], 'b', '{"items":[]}']);
   await assert.rejects(askAi('?', { apiKey: 'k', models: ['a'], json: { type: 'object' } }), /uzilib qoldi \(MAX_TOKENS: fikrlash 3950, javob 120/);
   assert.equal((await askAi('?', { apiKey: 'k', models: ['a'] })).text, '{"items":[{"id":0,');
+  // пожелание (whole): оборванный текст не годится — следующая модель, а у последней — ошибка
+  assert.equal((await askAi('?', { apiKey: 'k', models: ['a', 'b'], whole: true })).model, 'b');
+  await assert.rejects(askAi('?', { apiKey: 'k', models: ['a'], whole: true }), /MAX_TOKENS/);
 });
