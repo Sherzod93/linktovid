@@ -7,7 +7,8 @@
 //   begin(room, level) — раздать/расставить; turnId(room) — чей ход (id игрока);
 //   status(room) → { over, … }; view(room, uid, st) — что видит этот человек;
 //   act(room, uid, body) → текст отказа или null; botAct(room) — ход бота (false — ход отменён);
-//   resign(room, uid) → текст отказа или null; summary(room) — строки для сообщения в группе.
+//   resign(room, uid) → текст отказа или null; summary(room) — строки HTML для карточки в группе
+//   (до конца — кто играет, после — итог).
 //   Необязательные: soloBots [от, до] — сколько ботов предложить в чате с ботом;
 //   simultaneous — ходят все сразу, а не по очереди (мафия); deadline(room) → время (мс),
 //   когда фаза кончится сама, и timeout(room) — что тогда сделать.
@@ -16,7 +17,8 @@ import { chess } from '../games/chess.js';
 import { checkers, captures, quietMoves, mustCapture } from '../games/checkers.js';
 import { bura, points, MIN_PLAYERS, MAX_PLAYERS } from '../games/bura.js';
 import { mafia, top, ROLE, EXTEND_SEC, NIGHT_SEC, DAY_SEC, huntersCount, MIN_PLAYERS as MAFIA_MIN, MAX_PLAYERS as MAFIA_MAX } from '../games/mafia-core.js';
-import { shuffle } from '../games/util.js';
+import { shuffle, esc } from '../games/util.js';
+
 
 export const BOT_ID = 0; // бот в шахматах и шашках; боты буры и мафии — отрицательные id
 export const isBot = (id) => typeof id === 'number' && id <= 0; // id людей в Telegram — положительные
@@ -55,10 +57,17 @@ function duel(engine) {
     summary(room) {
       const p = players(room);
       const st = room.over;
-      return {
-        players: `⚪ ${p.w.name} — ⚫ ${p.b.name}`,
-        result: st ? st.text + (st.winner ? ` Gʻolib: ${p[st.winner].name}.` : '') : null,
-      };
+      if (!st) return [`⚪ Oq: <b>${esc(p.w.name)}</b>`, `⚫ Qora: <b>${esc(p.b.name)}</b>`];
+      const side = { w: '⚪ oq', b: '⚫ qora' };
+      const why = st.text;
+      if (!st.winner) return ['🤝 <b>Durang!</b>', `⚪ ${esc(p.w.name)}  ·  ⚫ ${esc(p.b.name)}`, '', `📋 ${esc(why)}`];
+      const lose = st.winner === 'w' ? 'b' : 'w';
+      return [
+        `🏆 Gʻolib: <b>${esc(p[st.winner].name)}</b> (${side[st.winner]})`,
+        `😔 Yutqazdi: ${esc(p[lose].name)} (${side[lose]})`,
+        '',
+        `📋 ${esc(why)}`,
+      ];
     },
   };
 }
@@ -231,11 +240,18 @@ const buraRoom = {
     return null;
   },
   summary(room) {
-    const names = room.players.map((id) => room.names.get(id)).join(', ');
+    const name = (id) => esc(room.names.get(id));
     const st = room.over;
-    if (!st) return { players: names, result: null };
-    const score = [...st.scores].sort((a, b) => b.pts - a.pts).map((x) => `${room.names.get(x.id)} — ${x.pts}`).join(', ');
-    return { players: names, result: `${st.text} Gʻolib: ${st.winners.map((id) => room.names.get(id)).join(', ')}. Ochkolar: ${score}.` };
+    if (!st) return [`👥 Oʻyinchilar: ${room.players.map(name).join(', ')}`];
+    const medal = ['🥇', '🥈', '🥉'];
+    const score = [...st.scores].sort((a, b) => b.pts - a.pts).map((x, i) => `${medal[i] ?? `${i + 1}.`} ${name(x.id)} — ${x.pts} ochko`);
+    return [
+      `🏆 Gʻolib: <b>${st.winners.map(name).join(', ')}</b>`,
+      `📋 ${esc(st.text)}`,
+      '',
+      '📊 <b>Ochkolar:</b>',
+      ...score,
+    ];
   },
 };
 
@@ -353,12 +369,18 @@ const mafiaRoom = {
     return null;
   },
   summary(room) {
-    const names = room.players.map((id) => room.names.get(id)).join(', ');
+    const name = (id) => esc(room.names.get(id));
     const st = room.over;
-    if (!st) return { players: names, result: null };
+    if (!st) return [`👥 Oʻyinchilar (${room.players.length}): ${room.players.map(name).join(', ')}`];
     const s = room.state;
-    const roles = s.ids.map((id) => `${room.names.get(id)} — ${ROLE[s.roles[id]]}`).join(', ');
-    return { players: names, result: `${st.text} Rollar: ${roles}.` };
+    // сначала охотники, потом жители; ☠️ — кто выбыл
+    const order = [...s.ids].sort((a, b) => (s.roles[a] === 'hunter' ? 0 : 1) - (s.roles[b] === 'hunter' ? 0 : 1));
+    return [
+      `🏆 <b>${esc(st.text)}</b>`,
+      '',
+      '🎭 <b>Kim kim edi:</b>',
+      ...order.map((id) => `${ROLE[s.roles[id]]} — ${name(id)}${s.alive.has(id) ? '' : ' ☠️'}`),
+    ];
   },
 };
 

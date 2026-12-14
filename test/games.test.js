@@ -274,7 +274,7 @@ test('шашки: уровень хранится в партии', () => {
 // ---------- шахматы, шашки, бура — только в Mini App ----------
 
 import { startMiniApp } from '../src/web/miniapp.js';
-import { getRoom, join } from '../src/web/rooms.js';
+import { getRoom, join, resign } from '../src/web/rooms.js';
 
 const miniConfig = { web: { port: 0, host: '127.0.0.1', url: 'https://example.test', miniAppShortName: null } };
 
@@ -319,8 +319,14 @@ test('комната в группе: игра началась — кнопка
     join(room, { id: 1, first_name: 'A' });
     join(room, { id: 2, first_name: 'B' });
     const started = f.calls.findLast((c) => c.method === 'editMessageText');
-    assert.match(started.payload.text, /tomosha/);
+    assert.match(started.payload.text, /Kuzatish uchun/);
     assert.deepEqual(started.payload.reply_markup.inline_keyboard[0][0], { text: '👀 Tomosha qilish', url });
+    assert.match(started.payload.text, /oʻyin boshlandi[\s\S]*⚪ Oq: <b>A<\/b>[\s\S]*⚫ Qora: <b>B<\/b>|oʻyin boshlandi[\s\S]*⚪ Oq: <b>B<\/b>/);
+    resign(room, 1);
+    const ended = f.calls.findLast((c) => c.method === 'editMessageText');
+    assert.match(ended.payload.text, /🏁 <b>.*<\/b> — oʻyin tugadi/);
+    assert.match(ended.payload.text, /🏆 Gʻolib: <b>B<\/b> \((⚪ oq|⚫ qora)\)\n😔 Yutqazdi: A/);
+    assert.match(ended.payload.text, /📋 A taslim boʻldi\./);
   } finally {
     server.close();
   }

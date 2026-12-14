@@ -75,10 +75,9 @@ export function startMiniApp(bot, { config, isOwner, access = null }) {
     const watchKb = new InlineKeyboard().url('👀 Tomosha qilish', link(room));
     room.onChange = (r, event) => {
       if (event !== 'start' && event !== 'end') return;
-      const sm = summary(r);
-      let text = `<b>${GAMES[r.game]}</b>\n${esc(sm.players)}\n`;
-      if (event === 'start') text += 'Oʻyin ketyapti — shu havola orqali tomosha qilish mumkin.';
-      else text += `🏁 ${esc(sm.result)}`;
+      const head = event === 'start' ? `<b>${GAMES[r.game]}</b> — oʻyin boshlandi` : `🏁 <b>${GAMES[r.game]}</b> — oʻyin tugadi`;
+      const foot = event === 'start' ? ['', '👀 Kuzatish uchun pastdagi tugmani bosing.'] : [];
+      const text = [head, '', ...summary(r), ...foot].join('\n');
       safe(ctx.api.editMessageText(r.chatId, r.msgId, text, { parse_mode: 'HTML', reply_markup: watchKb }));
     };
     const how = game === 'bura'
