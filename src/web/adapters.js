@@ -4,7 +4,7 @@
 // Общий вид адаптера:
 //   title, min, max — название и сколько игроков; autoStart — начинать, как только набрались;
 //   levels — уровни бота (null — уровней нет);
-//   begin(room, level) — раздать/расставить; turnId(room) — чей ход (id игрока);
+//   begin(room, level, colors?) — раздать/расставить; turnId(room) — чей ход (id игрока);
 //   status(room) → { over, … }; view(room, uid, st) — что видит этот человек;
 //   act(room, uid, body) → текст отказа или null; botAct(room) — ход бота (false — ход отменён);
 //   resign(room, uid) → текст отказа или null; summary(room) — строки HTML для карточки в группе
@@ -42,9 +42,9 @@ function duel(engine) {
     colorOf,
     players,
     statusView,
-    begin(room, level) {
+    begin(room, level, colors) {
       const [a, b] = Math.random() < 0.5 ? room.players : [...room.players].reverse();
-      room.colors = { w: a, b };
+      room.colors = colors ?? { w: a, b }; // реванш — цвета заданы (поменяны местами)
       room.state = engine.create(level);
     },
     turnId: (room) => room.colors[engine.turn(room.state)],

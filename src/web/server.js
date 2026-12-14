@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyInitData } from './auth.js';
-import { getRoom, view, join, act, resign, undo, setAuto, addBot, start, createRoom, GAMES, gameList } from './rooms.js';
+import { getRoom, view, join, act, resign, undo, rematch, setAuto, addBot, start, createRoom, GAMES, gameList } from './rooms.js';
 
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8' };
@@ -127,7 +127,7 @@ export function createWebServer({ botToken, checkMember, isOwner, admin = null }
         return send(res, 200, await admin.list());
       }
 
-      const m = /^\/api\/room\/([a-z0-9]+)\/(stream|join|move|resign|undo|auto|bot|start)$/.exec(url.pathname);
+      const m = /^\/api\/room\/([a-z0-9]+)\/(stream|join|move|resign|undo|rematch|auto|bot|start)$/.exec(url.pathname);
       if (!m) {
         if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Bunday manzil yoʻq.' });
         if (req.method !== 'GET') return send(res, 405, { error: 'Bu usul qoʻllab-quvvatlanmaydi.' });
@@ -165,6 +165,7 @@ export function createWebServer({ botToken, checkMember, isOwner, admin = null }
       if (action === 'move') error = act(room, uid, body);
       if (action === 'resign') error = resign(room, uid);
       if (action === 'undo') error = undo(room, uid, body.answer);
+      if (action === 'rematch') error = rematch(room, uid);
       if (action === 'auto') error = isOwner(uid) ? setAuto(room, uid, body.on === true) : 'Ruxsat yoʻq.';
       if (action === 'bot') error = addBot(room, uid, body.level, isOwner(uid));
       if (action === 'start') error = start(room, uid, isOwner(uid));

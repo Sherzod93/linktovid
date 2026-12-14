@@ -482,6 +482,36 @@ test('отмена хода с человеком: запрос соперник
   assert.equal(room.state.c.history().length, 0);
 });
 
+test('реванш: с человеком — когда согласны оба, цвета меняются; с ботом — сразу', async () => {
+  const room = createRoom({ game: 'chess', chatId: -5 });
+  await call(room.id, 'join', 1);
+  await call(room.id, 'join', 2);
+  const { w, b } = room.colors;
+  assert.equal((await call(room.id, 'rematch', w)).status, 409, 'партия ещё идёт');
+  await call(room.id, 'move', w, { from: 'e2', to: 'e4' });
+  await call(room.id, 'resign', b);
+  const asked = await call(room.id, 'rematch', w);
+  assert.equal(asked.status, 200, asked.body.error);
+  assert.deepEqual(asked.body.rematch, { mine: true, by: null });
+  assert.equal(asked.body.phase, 'over', 'без второго не начинается');
+  assert.deepEqual((await call(room.id, 'join', b)).body.rematch, { mine: false, by: `U${w}` }, 'сопернику — предложение');
+  assert.equal((await call(room.id, 'rematch', 3)).status, 409, 'зритель не может');
+  const yes = await call(room.id, 'rematch', b);
+  assert.equal(yes.body.phase, 'playing');
+  assert.deepEqual(room.colors, { w: b, b: w }, 'цвета поменялись');
+  assert.equal(room.state.c.history().length, 0);
+  assert.equal(yes.body.rematch, null);
+
+  const solo = await fetch(`${base}/api/solo`, { method: 'POST', headers: { Authorization: `tma ${init(99)}` }, body: JSON.stringify({ game: 'checkers', level: 0 }) }).then((r) => r.json());
+  const br = getRoom(solo.id);
+  const meW = br.colors.w === 99;
+  await call(br.id, 'resign', 99);
+  const again = await call(br.id, 'rematch', 99);
+  assert.equal(again.body.phase, 'playing', 'с ботом — сразу');
+  assert.equal(br.colors.w === 99, !meW, 'цвета поменялись');
+  assert.equal(br.state.level, 0, 'уровень бота тот же');
+});
+
 test('автопилот: только у владельца, сопернику не виден, ходит за владельца не сразу', async () => {
   const room = createRoom({ game: 'checkers', chatId: -5 });
   await call(room.id, 'join', 99);

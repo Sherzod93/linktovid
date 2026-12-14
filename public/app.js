@@ -422,6 +422,8 @@ function renderDuel(v) {
   if (v.status.over) {
     const who = v.status.winner ? ` Gʻolib: ${v.players[v.status.winner].name}.` : '';
     setStatus(`${v.status.text}${who}`, 'alert');
+    if (v.rematch?.by && !v.rematch.mine) setStatus(`🔁 ${v.rematch.by} revansh taklif qilyapti.`, 'turn');
+    else if (v.rematch?.mine) setStatus('🔁 Revansh soʻraldi — raqibingiz rozi boʻlsa, yangi oʻyin boshlanadi.', 'wait');
   } else if (me && v.turn === me && v.auto) {
     setStatus('🤖 Avtopilot oʻylayapti…', 'wait');
   } else if (me && v.turn === me) {
@@ -462,7 +464,12 @@ function renderDuel(v) {
   const autoBtn = v.auto !== null && v.auto !== undefined && v.phase === 'playing'
     ? button(v.auto ? '🤖 Avtopilot: yoqilgan' : '🤖 Avtopilot', () => run('auto', { on: !v.auto }), v.auto ? 'go' : 'ghost')
     : null;
-  actions(autoBtn, undoBtn, toggle3dBtn(), me && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' ? againBtn() : null);
+  // реванш: новая партия в этой же комнате, цвета меняются
+  const rm = v.rematch;
+  const rematchBtn = !me || v.phase !== 'over' || !rm ? null
+    : rm.mine ? button('⏳ Revansh soʻraldi', () => {}, 'ghost')
+    : button(rm.by ? '✅ Revanshga roziman' : '🔁 Revansh', () => run('rematch'), 'go');
+  actions(rematchBtn, autoBtn, undoBtn, toggle3dBtn(), me && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' && !rematchBtn ? againBtn() : null);
 }
 let undoAskSeen = false; // соперник: запрос показан — дрожь телефона один раз
 let undoNoSeen = false; // просивший: «отказал» — сообщение один раз
