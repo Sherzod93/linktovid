@@ -21,8 +21,8 @@ const game = (ids = [1]) => {
 test('millioner: несгораемые суммы и деньги', () => {
   assert.equal(quiz.safePrize(0), 0);
   assert.equal(quiz.safePrize(4), 0, 'на 5-м вопросе несгораемой ещё нет');
-  assert.equal(quiz.safePrize(5), 1000);
-  assert.equal(quiz.safePrize(14), 32000);
+  assert.equal(quiz.safePrize(5), 10000);
+  assert.equal(quiz.safePrize(14), 100000);
   assert.equal(quiz.money(1000000), '1 000 000 soʻm');
 });
 
@@ -47,7 +47,7 @@ test('millioner: ошибка — несгораемая сумма; уйти �
     quiz.next(s);
   }
   assert.equal(quiz.answer(s, 1, 2), null);
-  assert.equal(s.ps[1].prize, 1000);
+  assert.equal(s.ps[1].prize, 10000);
   assert.match(quiz.status(s).text, /8-savolda xato/);
 
   const w = game();
@@ -56,7 +56,7 @@ test('millioner: ошибка — несгораемая сумма; уйти �
   quiz.next(w);
   quiz.answer(w, 1, 0); // второй верный, ещё не нажал «дальше»
   assert.equal(quiz.walk(w, 1), null);
-  assert.equal(w.ps[1].prize, 200);
+  assert.equal(w.ps[1].prize, 2000);
   assert.equal(quiz.status(w).kind, 'walk');
 
   const empty = quiz.create([1]); // ушёл, пока ИИ писал вопросы
@@ -92,7 +92,7 @@ test('millioner: несколько игроков — общий вопрос, 
   assert.equal(quiz.answer(s, 2, 3, 200), null);
   assert.equal(quiz.walk(s, 3, 300), null, 'третий забрал (0) — все ответили, разбор');
   assert.equal(s.phase, 'reveal');
-  assert.equal(s.ps[1].prize, 100);
+  assert.equal(s.ps[1].prize, 1000);
   assert.equal(s.ps[2].out, 'lose');
   assert.equal(s.deadline, 300 + quiz.REVEAL_SEC * 1000, 'разбор виден несколько секунд');
   quiz.timeout(s, 9000); // разбор кончился — следующий вопрос
@@ -214,11 +214,11 @@ test('millioner: комната в группе — набор, старт со�
   assert.equal(r.status, 409, 'выбывший дальше не листает');
   r = await call(room.id, 'move', 1, { next: true });
   assert.equal(r.body.idx, 1);
-  assert.equal(r.body.won, 100);
+  assert.equal(r.body.won, 1000);
 
   r = await call(room.id, 'resign', 1); // «Pulni olish»
   assert.equal(r.body.phase, 'over');
-  assert.match(r.body.status.text, /U1 — 100 soʻm/);
+  assert.match(r.body.status.text, /U1 — 1 000 soʻm/);
   assert.equal(r.body.question.correct, 0, 'после конца ответ виден');
 
   r = await call(room.id, 'rematch', 2); // «Yana oʻynash» — любой, сразу
