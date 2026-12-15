@@ -5,7 +5,9 @@ import { InlineKeyboard } from 'grammy';
 import { createWebServer } from './server.js';
 import { createRoom, GAMES, summary, persistRooms } from './rooms.js';
 import { setQuizSource } from './adapters.js';
+import path from 'node:path';
 import { quizSource } from '../games/quiz-ai.js';
+import { QuizHistory } from '../games/quiz-history.js';
 import { esc, safe, isGroupChat } from '../games/util.js';
 
 const MEMBER = new Set(['creator', 'administrator', 'member', 'restricted']);
@@ -13,7 +15,9 @@ const MEMBER = new Set(['creator', 'administrator', 'member', 'restricted']);
 /** roomsFile — файл, где комнаты переживают перезапуск бота (null — только в памяти, как в тестах). */
 export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = null }) {
   const web = config.web;
-  setQuizSource(quizSource(config, process.env.GEMINI_API_KEY)); // вопросы «Millioner» — Gemini, ключ как у /ai
+  // вопросы «Millioner» — Gemini, ключ как у /ai; какие вопросы кто уже видел — рядом с комнатами (data/quiz-history.json)
+  const quizHistory = new QuizHistory({ file: roomsFile && path.join(path.dirname(roomsFile), 'quiz-history.json') });
+  setQuizSource(quizSource(config, process.env.GEMINI_API_KEY, undefined, quizHistory));
   const server = createWebServer({
     botToken: bot.token,
     isOwner,

@@ -1,7 +1,9 @@
 // Вопросы викторины «Millioner» пишет ИИ (Gemini, как /ai): 15 штук за один запрос, на узбекском
 // (латиница), от простого к сложному. Ответ проверяется; варианты перемешиваются здесь — модели
-// любят ставить верный ответ первым. Недавние вопросы передаются модели, чтобы не повторялась.
+// любят ставить верный ответ первым. Модели передаются вопросы, которые игроки уже видели (история по
+// каждому игроку — quiz-history.js), и недавние вопросы всех игр — чтобы не повторялась.
 import { askAi, AiError } from '../ai.js';
+import { QuizHistory } from './quiz-history.js';
 import { COUNT } from './quiz.js';
 import { shuffle } from './util.js';
 
@@ -73,18 +75,21 @@ export function parseQuestions(text) {
 }
 
 /**
- * Источник вопросов для комнат: () → Promise<вопросы>. ask(prompt, opts) — askAi (подменяется в тестах).
+ * Источник вопросов для комнат: (игроки) → Promise<вопросы>. ask(prompt, opts) — askAi (подменяется в тестах).
  * Модели — config.quiz.models или модели /ai; битый ответ — ещё одна попытка.
+ * history — какие вопросы каждый игрок уже видел; полученные вопросы записываются всем игрокам.
  */
-export function quizSource(config, apiKey, ask = askAi) {
+export function quizSource(config, apiKey, ask = askAi, history = new QuizHistory()) {
   const models = config.quiz?.models ?? config.ai?.models ?? [];
-  return async () => {
+  return async (players = []) => {
     if (!apiKey || !models.length) throw new Error('Savollar uchun sunʼiy intellekt sozlanmagan — bot egasiga ayting.');
     const topics = shuffle([...TOPICS]).slice(0, 8);
+    // сначала то, что видели сами игроки, потом недавние вопросы всех игр
+    const avoid = [...new Set([...(await history.seen(players)), ...[...recent].reverse()])].slice(0, 200);
     const prompt =
       `${COUNT} ta savol tuz. Mavzular aralash boʻlsin, ayniqsa: ${topics.join(', ')}. Bir mavzudan ketma-ket ` +
       'ikki savol boʻlmasin.' +
-      (recent.length ? `\nQuyidagi savollar yaqinda boʻlgan — ularni va ularga oʻxshashlarini takrorlama:\n- ${recent.join('\n- ')}` : '');
+      (avoid.length ? `\nQuyidagi savollar oʻyinchilarga avval berilgan — ularni va ularga oʻxshashlarini takrorlama:\n- ${avoid.join('\n- ')}` : '');
     let last;
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
@@ -100,6 +105,7 @@ export function quizSource(config, apiKey, ask = askAi) {
         const questions = parseQuestions(text);
         recent.push(...questions.map((x) => x.q));
         recent.splice(0, Math.max(0, recent.length - RECENT_MAX));
+        await history.add(players, questions.map((x) => x.q));
         return questions;
       } catch (e) {
         last = e;

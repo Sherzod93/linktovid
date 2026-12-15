@@ -423,7 +423,7 @@ const mafiaRoom = {
 
 // ---------- викторина «Millioner»: один игрок, вопросы пишет ИИ ----------
 
-// Источник вопросов: () → Promise<вопросы>. Ставит miniapp.js (Gemini), в тестах — подделка.
+// Источник вопросов: (игроки) → Promise<вопросы>. Ставит miniapp.js (Gemini), в тестах — подделка.
 let quizSource = async () => {
   throw new Error('Savollar manbasi sozlanmagan.');
 };
@@ -446,7 +446,7 @@ const quizRoom = {
   async prepare(room) {
     const s = room.state;
     try {
-      const qs = await quizSource();
+      const qs = await quizSource(room.players);
       if (!s.done) quiz.ready(s, qs);
     } catch (e) {
       s.loading = false;

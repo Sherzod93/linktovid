@@ -2,7 +2,11 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as quiz from '../src/games/quiz.js';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { parseQuestions, quizSource } from '../src/games/quiz-ai.js';
+import { QuizHistory } from '../src/games/quiz-history.js';
 import { setQuizSource } from '../src/web/adapters.js';
 import { createWebServer } from '../src/web/server.js';
 import { createRoom, getRoom } from '../src/web/rooms.js';
@@ -135,6 +139,33 @@ test('millioner: источник вопросов — повтор при би�
   await src();
   assert.match(prompts.at(-1), /Savol 1\?/, 'прошлые вопросы переданы модели');
   await assert.rejects(quizSource({ ai: { models: ['m1'] } }, '', ask)(), /sozlanmagan/);
+});
+
+test('история вопросов по игрокам: сохраняется в файл и передаётся модели', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'quiz-history-'));
+  const file = path.join(dir, 'quiz-history.json');
+  let n = 0;
+  const prompts = [];
+  const ask = async (prompt) => {
+    prompts.push(prompt);
+    n++;
+    return { text: JSON.stringify({ questions: Array.from({ length: 15 }, (_, i) => ({ q: `Partiya ${n} savol ${i + 1}?`, options: ['a', 'b', 'c', 'd'], correct: 0, note: '' })) }) };
+  };
+  await quizSource({ ai: { models: ['m1'] } }, 'k', ask, new QuizHistory({ file }))([101, 102]);
+  const saved = JSON.parse(await fs.readFile(file, 'utf8'));
+  assert.equal(saved['101'].length, 15);
+  assert.deepEqual(saved['101'], saved['102']);
+
+  // после «перезапуска» (новый источник, та же история) игрок 101 — свои вопросы в запросе, игрок 103 — нет
+  const fresh = quizSource({ ai: { models: ['m1'] } }, 'k', ask, new QuizHistory({ file }));
+  await fresh([101]);
+  assert.match(prompts.at(-1), /Partiya 1 savol 15\?/);
+  assert.deepEqual(await new QuizHistory({ file }).seen([103]), []);
+  const h = new QuizHistory({ file, perUser: 20 });
+  assert.equal((await h.seen([101])).length, 30);
+  await h.add([101], ['Yangi?']);
+  assert.equal(h.map.get('101').length, 20, 'старые вопросы вытесняются');
+  await fs.rm(dir, { recursive: true });
 });
 
 // ---------- комната через API ----------
