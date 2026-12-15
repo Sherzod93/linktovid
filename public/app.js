@@ -306,6 +306,7 @@ function render(v) {
   clearInterval(tick);
   setWide(false);
   document.body.classList.remove('mafia-night');
+  document.body.classList.toggle('qz-show', v.game === 'millioner' && v.phase !== 'waiting'); // тёмная «студия» викторины
   $('moves').classList.remove('feed');
   if (v.menu) return renderMenu(v);
   if (v.phase === 'waiting') return renderWaiting(v);
@@ -1106,6 +1107,7 @@ const LETTERS = ['A', 'B', 'C', 'D'];
 const money = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} soʻm`;
 const quizPick = { key: null, i: null }; // выбранный, но ещё не подтверждённый вариант
 let quizFelt = null; // вибрация на ответ — один раз
+const quizRing = { key: null, total: 1 }; // полный срок вопроса — для кольца таймера
 let quizCheered = null; // окно поздравления появляется с анимацией один раз на вопрос
 
 function confirmWalk(v) {
@@ -1167,22 +1169,35 @@ function renderQuiz(v) {
     if (v.chosen !== null) tg?.HapticFeedback?.notificationOccurred?.(right ? 'success' : 'error');
   }
 
-  const info = el('div', 'qz-info');
-  const timer = el('span', 'qz-timer');
+  // верх, как в телевикторине: круглый таймер (без таймера — номер вопроса), под ним сумма вопроса
+  const top = el('div', 'qz-top');
+  const ring = el('div', 'qz-ring');
+  const num = el('span', 'qz-ring-n', String(v.idx + 1));
+  ring.append(num);
+  const safeIdx = v.safe.filter((i) => i < v.idx).at(-1);
+  const prize = el('div', 'qz-prize');
+  prize.append(
+    el('b', '', money(v.prizes[v.idx])),
+    el('span', '', `${v.idx + 1} / ${v.count}-savol · 🛡 ${safeIdx === undefined ? '0 soʻm' : money(v.prizes[safeIdx])}`),
+  );
+  top.append(ring, prize);
+  table.append(top, el('div', 'qz-q', q.text));
   const count = el('div', 'qz-modal-count'); // отсчёт в окне поздравления — тем же таймером
-  info.append(el('span', '', `${v.idx + 1} / ${v.count}-savol`), timer, el('b', '', money(v.prizes[v.idx])));
-  table.append(info, el('div', 'qz-q', q.text));
   if (v.left !== null && !v.status.over) {
     const until = Date.now() + v.left * 1000;
+    const phaseKey = `${key}:${v.stage}`;
+    if (quizRing.key !== phaseKey) Object.assign(quizRing, { key: phaseKey, total: Math.max(1, v.left) });
     const draw = () => {
       const sec = Math.max(0, Math.round((until - Date.now()) / 1000));
-      timer.textContent = asking ? `⏱ ${sec}` : `➡️ ${sec}`;
-      timer.classList.toggle('low', asking && sec <= 10);
+      num.textContent = String(sec);
+      ring.style.setProperty('--p', String(Math.min(1, sec / quizRing.total)));
+      ring.classList.toggle('low', asking && sec <= 10);
+      ring.classList.toggle('pause', !asking);
       count.textContent = `Keyingi savol ${sec} soniyadan keyin…`;
     };
     draw();
     tick = setInterval(draw, 1000);
-  }
+  } else ring.classList.add('idle');
 
   const opts = el('div', 'qz-opts');
   q.options.forEach((text, i) => {
@@ -1234,8 +1249,10 @@ function renderQuiz(v) {
 
   if (me && !v.status.over) {
     const helps = el('div', 'qz-helps');
-    for (const [kind, label] of [['fifty', '50:50'], ['hall', '👥 Zal'], ['friend', '📞 Doʻst']]) {
-      const b = button(label, () => run('move', { help: kind }), 'ghost');
+    for (const [kind, icon, label] of [['fifty', '50:50', ''], ['hall', '👥', 'Zal'], ['friend', '📞', 'Doʻst']]) {
+      const b = el('button', 'qz-help');
+      b.append(el('span', 'qz-help-i', icon), el('span', 'qz-help-t', label));
+      b.onclick = () => run('move', { help: kind });
       b.disabled = !asking || waiting || v.used[kind];
       if (v.used[kind]) b.classList.add('used');
       helps.append(b);

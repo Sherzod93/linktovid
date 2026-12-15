@@ -447,12 +447,9 @@ body.mafia-night .counts span, body.mafia-night .seat, body.mafia-night .rules, 
 /* викторина «Millioner» */
 .qz-wait { text-align: center; font-size: 42px; padding: 30px 0; animation: qzpulse 1.2s ease-in-out infinite; }
 @keyframes qzpulse { 50% { opacity: .35; } }
-.qz-info { display: flex; justify-content: space-between; color: var(--hint); font-size: 14px; }
-.qz-info b { color: var(--text); }
 .qz-q { background: linear-gradient(135deg, #1d2b64, #2a3f8f); color: #fff; border-radius: 14px; padding: 16px 14px; font-size: 17px;
   font-weight: 600; text-align: center; box-shadow: 0 6px 16px #0003; }
-.qz-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-@media (max-width: 360px) { .qz-opts { grid-template-columns: 1fr; } }
+.qz-opts { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .qz-opt { position: relative; overflow: hidden; display: flex; align-items: center; gap: 8px; text-align: left; padding: 12px 10px;
   background: var(--card); color: var(--text); border: 2px solid transparent; font-weight: 500; min-height: 52px; }
 .qz-opt:disabled { opacity: 1; }
@@ -476,8 +473,6 @@ body.mafia-night .counts span, body.mafia-night .seat, body.mafia-night .rules, 
 .qz-step.safe { font-weight: 800; color: var(--text); }
 .qz-step.done { background: color-mix(in srgb, #2fbf5f 25%, var(--card)); color: var(--text); }
 .qz-step.now { outline: 2px solid #f0a020; color: var(--text); font-weight: 800; }
-.qz-timer { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
-.qz-timer.low { color: #d32f2f; animation: pulse 1s infinite; }
 /* окно поздравления после верного ответа (Millioner) */
 .qz-modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0, 0, 0, 0.55); }
 .qz-modal.anim { animation: qz-fade 0.2s ease-out; }
@@ -492,3 +487,56 @@ body.mafia-night .counts span, body.mafia-night .seat, body.mafia-night .rules, 
 .qz-modal-btns { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 @keyframes qz-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes qz-pop { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* Millioner — тёмная «студия»: ночной фон, круглый таймер, сумма, варианты-капсулы, круглые подсказки */
+body.qz-show {
+  --bg: #0b0f2e; --text: #f3f5ff; --hint: #9aa6d6; --card: #18204f; --accent: #f3b63f; --accent-text: #1a1400;
+  background: radial-gradient(120% 70% at 50% 0%, #2a2f8a 0%, #141a52 45%, #070a22 100%) fixed;
+  color: var(--text);
+}
+body.qz-show .status.turn { color: #ffd36b; }
+body.qz-show .player { background: #ffffff0f; border: 1px solid #ffffff1a; }
+.qz-top { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 4px; }
+.qz-ring { --p: 1; position: relative; width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(#4fd6ff calc(var(--p) * 360deg), #ffffff1f 0); transition: background .9s linear; }
+.qz-ring::before { content: ''; position: absolute; inset: 6px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #3a43b8, #12175a); box-shadow: inset 0 0 12px #0008; }
+.qz-ring-n { position: relative; font-size: 30px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 2px 6px #0009; }
+.qz-ring.low { background: conic-gradient(#ff5a5a calc(var(--p) * 360deg), #ffffff1f 0); animation: pulse 1s infinite; }
+.qz-ring.pause { background: conic-gradient(#43d17a calc(var(--p) * 360deg), #ffffff1f 0); }
+.qz-ring.idle { background: conic-gradient(#f3b63f 360deg, #0000 0); }
+.qz-prize { min-width: 190px; padding: 6px 22px; border-radius: 999px; text-align: center; line-height: 1.2;
+  background: linear-gradient(180deg, #2b2f74, #151a4c); border: 2px solid #f3b63f; box-shadow: 0 0 14px #f3b63f55; }
+.qz-prize b { display: block; font-size: 22px; color: #ffd36b; letter-spacing: .5px; }
+.qz-prize span { font-size: 12px; color: #c9d0f5; }
+body.qz-show .qz-q { background: linear-gradient(180deg, #1c2470, #0f1447); border: 2px solid #4fd6ff99; border-radius: 18px;
+  box-shadow: 0 0 18px #4fd6ff33, inset 0 0 20px #0006; font-size: 18px; padding: 18px 16px; margin: 6px 0 4px; }
+body.qz-show .qz-opt { border-radius: 999px; min-height: 46px; padding: 8px 20px; gap: 10px; color: #fff;
+  background: linear-gradient(180deg, #1d2570, #10154a); border: 2px solid #4fd6ff80; box-shadow: 0 0 10px #4fd6ff22; }
+body.qz-show .qz-opt .qz-l { display: inline; width: auto; height: auto; background: none; color: #ffb52e; font-size: 16px; border-radius: 0; white-space: nowrap; }
+body.qz-show .qz-opt .qz-l::after { content: ':'; }
+body.qz-show .qz-opt .qz-pct { color: #c9d0f5; }
+body.qz-show .qz-opt .qz-bar { background: #4fd6ff; }
+body.qz-show .qz-opt.pick { background: linear-gradient(180deg, #ffb52e, #d9821a); border-color: #ffe08a; color: #1a1000; box-shadow: 0 0 16px #ffb52e88; }
+body.qz-show .qz-opt.pick .qz-l { color: #1a1000; }
+body.qz-show .qz-opt.right { background: linear-gradient(180deg, #3ad16f, #1c9448); border-color: #b6ffcf; color: #fff; box-shadow: 0 0 18px #3ad16f99; }
+body.qz-show .qz-opt.right .qz-l { color: #fff; }
+body.qz-show .qz-opt.wrong { background: linear-gradient(180deg, #f0504a, #b4231e); border-color: #ffc2bf; color: #fff; }
+body.qz-show .qz-opt.wrong .qz-l { color: #fff; }
+body.qz-show .qz-friend, body.qz-show .qz-note { background: #ffffff12; border: 1px solid #ffffff1f; color: #e6e9ff; }
+.qz-helps { gap: 14px; margin-top: 4px; }
+.qz-help { width: 62px; height: 62px; padding: 0; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  background: radial-gradient(circle at 35% 30%, #3a43b8, #151a5c); border: 2px solid #4fd6ffaa; color: #fff; box-shadow: 0 0 10px #4fd6ff33; }
+.qz-help .qz-help-i { font-size: 17px; font-weight: 800; line-height: 1; }
+.qz-help .qz-help-t { font-size: 10px; color: #c9d0f5; }
+.qz-help .qz-help-t:empty { display: none; }
+.qz-help:disabled { opacity: .35; }
+.qz-help.used { position: relative; }
+.qz-help.used::after { content: ''; position: absolute; left: 8px; right: 8px; top: 50%; height: 3px; background: #ff5a5a; transform: rotate(-35deg); border-radius: 2px; }
+body.qz-show .qz-step { background: #ffffff0d; color: #8f9ad0; }
+body.qz-show .qz-step.safe { color: #fff; }
+body.qz-show .qz-step.done { background: #3ad16f33; color: #d9ffe6; }
+body.qz-show .qz-step.now { outline-color: #ffb52e; background: #ffb52e2e; color: #ffd36b; }
+body.qz-show .qz-modal-box { background: linear-gradient(180deg, #1f2878, #0e1347); border: 2px solid #f3b63f; box-shadow: 0 0 30px #f3b63f55; }
+body.qz-show .qz-modal-title { color: #ffd36b; }
+.qz-help:has(.qz-help-t:empty) .qz-help-i { font-size: 15px; }
