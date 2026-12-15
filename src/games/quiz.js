@@ -10,7 +10,7 @@ export const SAFE = new Set([4, 9]); // несгораемые: 5-й и 10-й в
 export const COUNT = PRIZES.length;
 export const LETTERS = ['A', 'B', 'C', 'D'];
 export const MAX_PLAYERS = 20;
-export const REVEAL_SEC = 8; // вдвоём и больше: сколько видно верный ответ до следующего вопроса
+export const REVEAL_SEC = 8; // сколько видно верный ответ (и окно поздравления) до следующего вопроса
 
 /** Сколько секунд на ответ (только когда игроков больше одного): трудным — дольше. */
 export const askSec = (idx) => (idx < 5 ? 40 : idx < 10 ? 50 : 60);
@@ -72,7 +72,7 @@ function reveal(s, now) {
   s.phase = 'reveal';
   // в разборе остаются и выбывшие на этом вопросе: им видно, где ошиблись
   if (!alive(s).length) finish(s);
-  else s.deadline = multi(s) ? now + REVEAL_SEC * 1000 : null;
+  else s.deadline = now + REVEAL_SEC * 1000; // и одному: после верного ответа — сам к следующему вопросу
 }
 
 const answered = (s) => alive(s).every((id) => s.ps[id].chosen !== null);

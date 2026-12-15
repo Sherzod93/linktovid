@@ -1106,6 +1106,7 @@ const LETTERS = ['A', 'B', 'C', 'D'];
 const money = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} soʻm`;
 const quizPick = { key: null, i: null }; // выбранный, но ещё не подтверждённый вариант
 let quizFelt = null; // вибрация на ответ — один раз
+let quizCheered = null; // окно поздравления появляется с анимацией один раз на вопрос
 
 function confirmWalk(v) {
   const text = `${money(v.won)} bilan oʻyindan chiqasizmi?`;
@@ -1168,6 +1169,7 @@ function renderQuiz(v) {
 
   const info = el('div', 'qz-info');
   const timer = el('span', 'qz-timer');
+  const count = el('div', 'qz-modal-count'); // отсчёт в окне поздравления — тем же таймером
   info.append(el('span', '', `${v.idx + 1} / ${v.count}-savol`), timer, el('b', '', money(v.prizes[v.idx])));
   table.append(info, el('div', 'qz-q', q.text));
   if (v.left !== null && !v.status.over) {
@@ -1176,6 +1178,7 @@ function renderQuiz(v) {
       const sec = Math.max(0, Math.round((until - Date.now()) / 1000));
       timer.textContent = asking ? `⏱ ${sec}` : `➡️ ${sec}`;
       timer.classList.toggle('low', asking && sec <= 10);
+      count.textContent = `Keyingi savol ${sec} soniyadan keyin…`;
     };
     draw();
     tick = setInterval(draw, 1000);
@@ -1209,6 +1212,25 @@ function renderQuiz(v) {
     table.append(el('div', 'qz-friend', `📞 Doʻstingiz: «${said}»`));
   }
   if (revealed && q.note) table.append(el('div', 'qz-note', `💡 ${q.note}`));
+
+  // верный ответ — окно поздравления; через REVEAL_SEC сервер сам переходит к следующему вопросу
+  if (revealed && right && me && !v.status.over) {
+    const box = el('div', 'qz-modal-box');
+    box.append(
+      el('div', 'qz-modal-emoji', '🎉'),
+      el('div', 'qz-modal-title', 'Tabriklaymiz!'),
+      el('div', 'qz-modal-text', `Toʻgʻri javob — ${LETTERS[q.correct]}. Yutugʻingiz: ${money(v.prizes[v.idx])}`),
+      q.note ? el('div', 'qz-modal-note', `💡 ${q.note}`) : '',
+      count,
+    );
+    const btns = el('div', 'qz-modal-btns');
+    btns.append(button('➡️ Keyingi savol', () => run('move', { next: true }), 'go'), button('💼 Pulni olish', () => confirmWalk(v), 'danger'));
+    box.append(btns);
+    const modal = el('div', quizCheered === key ? 'qz-modal' : 'qz-modal anim');
+    quizCheered = key;
+    modal.append(box);
+    table.append(modal);
+  }
 
   if (me && !v.status.over) {
     const helps = el('div', 'qz-helps');
