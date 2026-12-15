@@ -388,7 +388,9 @@ bot.command('news', (ctx) => sendNewsRequest(ctx, { wish: ctx.match.trim() }));
 // игры — до обработчика ссылок, чтобы команды не ушли туда
 const isOwner = (id) => owners.has(id);
 // все игры — только в Mini App: их команды открывают её (miniapp.js)
-startMiniApp(bot, { config, isOwner, access, roomsFile: fileURLToPath(new URL('../data/rooms.json', import.meta.url)) });
+// имя бота нужно Mini App для ссылок комнат (в том числе восстановленных из data/rooms.json) — узнаём до неё
+await bot.init();
+const webServer = startMiniApp(bot, { config, isOwner, access, roomsFile: fileURLToPath(new URL('../data/rooms.json', import.meta.url)) });
 
 // Перевод русских сообщений в группах — настройка translate в config.json, null выключает.
 // Переводится и текст, и подпись к фото или видео: посты из каналов часто пересылают с картинкой.
@@ -517,33 +519,58 @@ const privateCommands = [
   { command: 'limit', description: 'Gemini limiti: bugun qancha ishlatildi' },
   { command: 'help', description: 'Bot nima qila oladi' },
 ];
-await bot.api.setMyCommands(privateCommands);
-// владельцу в личке — то же меню плюс /admin (страница управления); другим её не видно
-for (const id of owners) {
-  await bot.api
-    .setMyCommands([{ command: 'admin', description: 'Boshqaruv: guruhlar va kimlar foydalana oladi' }, ...privateCommands], { scope: { type: 'chat', chat_id: id } })
-    .catch((e) => console.error('меню владельца', id, e.description ?? e.message)); // владелец ещё не писал боту
+// Меню команд — после запуска опроса и без await на верхнем уровне: раньше любая ошибка setMyCommands
+// (429 «retry after» после частых перезапусков, сбой сети) роняла процесс до bot.start — бот не отвечал
+// ни на одну команду, а pm2 после 20 падений переставал его поднимать.
+async function setMenus() {
+  const set = (cmds, scope, what) =>
+    bot.api.setMyCommands(cmds, scope && { scope }).catch((e) => console.error(new Date().toISOString(), 'меню команд', what, e.description ?? e.message));
+  await set(privateCommands, null, 'личка');
+  // владельцу в личке — то же меню плюс /admin (страница управления); другим её не видно
+  for (const id of owners)
+    await set([{ command: 'admin', description: 'Boshqaruv: guruhlar va kimlar foydalana oladi' }, ...privateCommands], { type: 'chat', chat_id: id }, `владельца ${id}`); // владелец мог ещё не писать боту
+  await set(
+    [
+      { command: 'ai', description: 'Sunʼiy intellektga savol: /ai savolingiz' },
+      { command: 'mafia', description: 'Mafiya: ovchilar oddiy oʻyinchilarga qarshi (Mini App)' },
+      { command: 'chess', description: 'Shaxmat: ikki kishi yoki bot bilan (Mini App)' },
+      { command: 'checkers', description: 'Shashka: ikki kishi yoki bot bilan (Mini App)' },
+      { command: 'bura', description: 'Bura: 2–6 oʻyinchi, botlar bilan ham (Mini App)' },
+      { command: 'millioner', description: 'Millioner: 15 savollik viktorina (Mini App)' },
+      { command: 'play', description: 'Oʻyinni tanlash (Mini App)' },
+      { command: 'help', description: 'Bot nima qila oladi' },
+    ],
+    { type: 'all_group_chats' },
+    'группы',
+  );
 }
-await bot.api.setMyCommands(
-  [
-    { command: 'ai', description: 'Sunʼiy intellektga savol: /ai savolingiz' },
-    { command: 'mafia', description: 'Mafiya: ovchilar oddiy oʻyinchilarga qarshi (Mini App)' },
-    { command: 'chess', description: 'Shaxmat: ikki kishi yoki bot bilan (Mini App)' },
-    { command: 'checkers', description: 'Shashka: ikki kishi yoki bot bilan (Mini App)' },
-    { command: 'bura', description: 'Bura: 2–6 oʻyinchi, botlar bilan ham (Mini App)' },
-    { command: 'millioner', description: 'Millioner: 15 savollik viktorina (Mini App)' },
-    { command: 'play', description: 'Oʻyinni tanlash (Mini App)' },
-    { command: 'help', description: 'Bot nima qila oladi' },
-  ],
-  { scope: { type: 'all_group_chats' } },
-);
-console.log('Бот запущен. Ctrl+C — остановить.');
 // Опрос Telegram упал (409 Conflict — запущена вторая копия с тем же токеном, или сеть) — grammY
 // перестаёт получать сообщения, а процесс живёт дальше, и pm2 видит «online». Выходим с ошибкой,
 // чтобы pm2 перезапустил бота (restart_delay в ecosystem.config.cjs).
-bot.start({ drop_pending_updates: true }).catch((e) => {
-  console.error(new Date().toISOString(), 'Опрос Telegram остановился, выхожу для перезапуска:', e.description ?? e.message);
-  process.exit(1);
-});
+bot
+  .start({
+    drop_pending_updates: true,
+    onStart: (me) => {
+      console.log(`Бот @${me.username} запущен. Ctrl+C — остановить.`);
+      setMenus();
+    },
+  })
+  .catch((e) => {
+    console.error(new Date().toISOString(), 'Опрос Telegram остановился, выхожу для перезапуска:', e.description ?? e.message);
+    process.exit(1);
+  });
 
-for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => bot.stop());
+// Остановка (Ctrl+C, pm2 stop/restart): раньше останавливался только опрос, а веб-сервер Mini App держал
+// процесс живым — бот молчал, порт 3000 оставался занят, и новая копия падала с EADDRINUSE.
+// Теперь — остановить опрос, закрыть сервер и выйти (комнаты сохраняет rooms.js по тому же сигналу).
+let stopping = false;
+const shutdown = async () => {
+  if (stopping) return;
+  stopping = true;
+  setTimeout(() => process.exit(0), 3000).unref();
+  await bot.stop().catch(() => {});
+  webServer?.close();
+  webServer?.closeAllConnections?.();
+  process.exit(0);
+};
+for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, shutdown);

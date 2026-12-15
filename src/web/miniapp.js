@@ -20,6 +20,9 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
     admin: access && adminApi(bot, access),
     checkMember: async (chatId, userId) => MEMBER.has((await bot.api.getChatMember(chatId, userId)).status),
   });
+  // порт занят (старая копия бота ещё не вышла, другой сайт) — без этого обработчика процесс падал
+  // целиком, и вместе с Mini App переставали работать все команды. Теперь бот работает дальше, без игр.
+  server.on('error', (e) => console.error(new Date().toISOString(), `Mini App: порт ${web.port} не открылся —`, e.code ?? e.message));
   server.listen(web.port, web.host, () => console.log(`Mini App: http://${web.host}:${web.port} → ${web.url}`));
 
   // miniAppShortName = null — главное Mini App бота (BotFather → Bot Settings → Configure Mini App),
@@ -90,9 +93,12 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
   // игроки уже в игре, а нажав её, всё равно попадают в свою партию игроками)
   function attachCard(room) {
     if (room.chatId === null || !room.msgId) return;
-    const watchKb = new InlineKeyboard().url('👀 Tomosha qilish', link(room));
+    // ссылка — только когда понадобится: при восстановлении комнат после перезапуска (persistRooms)
+    // бот ещё не знает своё имя (bot.botInfo до bot.init бросает) — раньше это роняло весь бот при старте,
+    // если в data/rooms.json была комната из группы
     room.onChange = (r, event) => {
       if (event !== 'start' && event !== 'end') return;
+      const watchKb = new InlineKeyboard().url('👀 Tomosha qilish', link(r));
       const head = event === 'start' ? `<b>${GAMES[r.game]}</b> — oʻyin boshlandi` : `🏁 <b>${GAMES[r.game]}</b> — oʻyin tugadi`;
       const foot = event === 'start' ? ['', '👀 Kuzatish uchun pastdagi tugmani bosing.'] : [];
       const text = [head, '', ...summary(r), ...foot].join('\n');
