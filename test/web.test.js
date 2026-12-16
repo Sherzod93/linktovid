@@ -536,6 +536,36 @@ test('автопилот: только у владельца, сопернику
   assert.equal((await call(room.id, 'auto', 99, { on: false })).body.auto, false);
 });
 
+test('уровень автопилота и подсказка хода: только владельцу, подсказка не меняет позицию', async () => {
+  const room = createRoom({ game: 'checkers', chatId: -5 });
+  await call(room.id, 'join', 99);
+  await call(room.id, 'join', 1);
+  const owner = await call(room.id, 'join', 99);
+  assert.equal(owner.body.autoLevel, 4, 'по умолчанию — сильнейший');
+  const lv = await call(room.id, 'auto', 99, { on: false, level: 1 });
+  assert.equal(lv.body.autoLevel, 1, 'уровень сменился и при выключенном автопилоте');
+  assert.equal(lv.body.auto, false);
+  assert.equal((await call(room.id, 'auto', 99, { on: false, level: 9 })).status, 409, 'такого уровня нет');
+  assert.equal((await call(room.id, 'hint', 1)).status, 409, 'не владельцу подсказки нет');
+  if (room.colors.w === 1) {
+    assert.equal((await call(room.id, 'hint', 99)).status, 409, 'в ход соперника подсказки нет');
+    const from = room.state.b.findIndex((p, i) => p?.c === 'w' && quietMoves(room.state.b, i).length);
+    await call(room.id, 'move', 1, { cell: from });
+    await call(room.id, 'move', 1, { cell: quietMoves(room.state.b, from)[0].to ?? quietMoves(room.state.b, from)[0] });
+  }
+  const key = JSON.stringify(room.state.b);
+  const h = await call(room.id, 'hint', 99);
+  assert.equal(h.status, 200, h.body.error);
+  assert.ok(Number.isInteger(h.body.hint.from) && h.body.hint.to.length >= 1, 'откуда и куда');
+  assert.equal(room.state.b[h.body.hint.from]?.c, room.state.turn, 'своя шашка');
+  assert.equal(JSON.stringify(room.state.b), key, 'позиция не тронута');
+  assert.equal((await call(room.id, 'join', 1)).body.hint, null, 'сопернику не видна');
+  // сыграть по подсказке — подсказка пропадает
+  await call(room.id, 'move', 99, { cell: h.body.hint.from });
+  const after = await call(room.id, 'move', 99, { cell: h.body.hint.to[0] });
+  assert.equal(after.body.hint, null);
+});
+
 test('мафия: свой голос снимается; с ботами «Qaytarish» — к началу прошлой фазы, где я голосовал', async () => {
   const res = await fetch(`${base}/api/solo`, {
     method: 'POST',

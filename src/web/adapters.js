@@ -10,7 +10,8 @@
 //   resign(room, uid) → текст отказа или null; summary(room) — строки HTML для карточки в группе
 //   (до конца — кто играет, после — итог).
 //   Необязательные: soloBots [от, до] — сколько ботов предложить в чате с ботом;
-//   autoAct(room), legalCount(room), opening(room) — автопилот владельца (шахматы, шашки);
+//   autoAct(room, level), legalCount(room), opening(room) — автопилот владельца (шахматы, шашки);
+//   suggest(room) → { from, to: [клетки] } — лучший ход для подсказки владельцу, позиция не меняется;
 //   simultaneous — ходят все сразу, а не по очереди (мафия); deadline(room) → время (мс),
 //   когда фаза кончится сама, и timeout(room) — что тогда сделать;
 //   prepare(room) → Promise — дописать состояние после begin, пока room.state.loading (вопросы викторины);
@@ -23,6 +24,7 @@ import { bura, points, MIN_PLAYERS, MAX_PLAYERS } from '../games/bura.js';
 import { mafia, top, ROLE, EXTEND_SEC, NIGHT_SEC, DAY_SEC, huntersCount, MIN_PLAYERS as MAFIA_MIN, MAX_PLAYERS as MAFIA_MAX } from '../games/mafia-core.js';
 import * as quiz from '../games/quiz.js';
 import { shuffle, esc } from '../games/util.js';
+import { checkersBotMoves, CHECKERS_LEVELS } from '../games/ai.js';
 
 
 export const BOT_ID = 0; // бот в шахматах и шашках; боты буры и мафии — отрицательные id
@@ -121,11 +123,11 @@ const chessRoom = {
     s.lastMove = { from: m.from, to: m.to, san: m.san };
     return true;
   },
-  // автопилот владельца: ход сильнейшего уровня за того, чей ход
-  async autoAct(room) {
+  // автопилот владельца: ход выбранного уровня (по умолчанию сильнейшего) за того, чей ход
+  async autoAct(room, lv = chess.levels.length - 1) {
     const s = room.state;
     const level = s.level;
-    s.level = chess.levels.length - 1;
+    s.level = lv;
     try {
       return await this.botAct(room);
     } finally {
@@ -134,6 +136,15 @@ const chessRoom = {
   },
   legalCount: (room) => room.state.c.moves().length,
   opening: (room) => room.state.c.history().length < 10,
+  // подсказка: сильнейший уровень считает ход на копии партии
+  async suggest(room) {
+    const c = new Chess();
+    c.loadPgn(room.state.c.pgn());
+    const copy = { c, level: chess.levels.length - 1 };
+    await chess.botMove(copy);
+    const m = c.history({ verbose: true }).at(-1);
+    return m && c.history().length > room.state.c.history().length ? { from: m.from, to: [m.to] } : null;
+  },
 };
 
 const checkersRoom = {
@@ -171,10 +182,10 @@ const checkersRoom = {
     checkers.botMove(room.state);
     return true;
   },
-  autoAct(room) {
+  autoAct(room, lv = checkers.levels.length - 1) {
     const s = room.state;
     const level = s.level;
-    s.level = checkers.levels.length - 1;
+    s.level = lv;
     try {
       checkers.botMove(s);
     } finally {
@@ -190,6 +201,18 @@ const checkersRoom = {
     return own.reduce((n, i) => n + each(i), 0);
   },
   opening: (room) => room.state.b.filter(Boolean).length === 24, // пока никого не взяли
+  // подсказка: ход сильнейшего уровня на копии — откуда и куда (при серии взятий — все клетки по очереди)
+  suggest(room) {
+    const s = room.state;
+    const lv = checkers.levels.length - 1;
+    const copy = { ...structuredClone(s), level: lv };
+    // посреди серии взятий перебор не нужен: бить дальше можно только этой шашкой
+    if (s.chain !== null) return s.targets.length ? { from: s.chain, to: [s.targets[0].to] } : null;
+    const seq = checkersBotMoves(checkers, copy, CHECKERS_LEVELS[lv].depth, CHECKERS_LEVELS[lv]);
+    if (!seq || seq.length < 2) return null;
+    const [from, ...to] = seq;
+    return { from, to };
+  },
   // отмена хода: снимок — копия всего состояния (Set копируется как есть)
   posKey: (room) => JSON.stringify([room.state.b, room.state.turn, room.state.chain]),
   snapshot: (room) => structuredClone(room.state),

@@ -84,6 +84,10 @@ header h1 { margin: 0; font-size: 20px; }
   content: ""; position: absolute; width: 30%; height: 30%; border-radius: 50%; background: #1d6f3a99; z-index: 2;
 }
 .sq.target.capture::after { width: 86%; height: 86%; background: none; border: 4px solid #0000004d; }
+/* подсказка хода владельцу: зелёная рамка «откуда», пульсирующая «куда» */
+.sq.hint { box-shadow: inset 0 0 0 4px #22c55e; }
+.sq.hint.to { animation: hintpulse 1.1s ease-in-out infinite; }
+@keyframes hintpulse { 50% { box-shadow: inset 0 0 0 4px #22c55e55; } }
 .sq .coord { position: absolute; font-size: 10px; opacity: .7; font-weight: 600; }
 .sq .coord.file { right: 3px; bottom: 1px; }
 .sq .coord.rank { left: 3px; top: 1px; }

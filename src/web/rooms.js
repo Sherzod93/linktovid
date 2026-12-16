@@ -15,9 +15,10 @@ const MAFIA_BOT_DELAY_MS = 2500; // в мафии бот «думает», но�
 const botDelay = (game) => ({ bura: BURA_BOT_DELAY_MS, mafia: MAFIA_BOT_DELAY_MS })[game] ?? BOT_DELAY_MS;
 const rooms = new Map(); // id → комната
 
-// Автопилот владельца (шахматы, шашки): в его ход играет сильнейший уровень бота, с паузой «как человек».
-// Включённый автопилот помнится за человеком до перезапуска бота. Соперник об этом не узнаёт.
-const autoUsers = new Set();
+// Автопилот владельца (шахматы, шашки): в его ход играет бот выбранного уровня (по умолчанию сильнейший),
+// с паузой «как человек». Включённый автопилот и уровень помнятся за человеком (data/rooms.json).
+// Соперник об этом не узнаёт. Подсказка хода («Maslahat») — тоже только владельцу.
+const autoUsers = new Map(); // id → номер уровня или null (сильнейший)
 const AUTO_FORCED_MS = [1200, 2500]; // единственный ход — «думает» недолго
 const AUTO_OPENING_MS = [1500, 4000]; // начало партии — быстрее
 const AUTO_MS = [2500, 8000]; // обычный ход
@@ -67,6 +68,8 @@ export function view(room, uid) {
     undoNo: room.undoNo?.by === uid,
     rematch: rematchView(room, uid),
     auto: canAuto(room, uid) ? autoUsers.has(uid) : null, // null — кнопки автопилота нет
+    autoLevel: canAuto(room, uid) ? autoLevelOf(room, uid) : null, // уровень автопилота (номер в levels)
+    hint: canAuto(room, uid) && room.hint?.uid === uid && room.hint.key === rules(room).posKey(room) ? room.hint.move : null,
     levels: a.levels,
     min: a.min,
     max: a.max,
@@ -201,7 +204,8 @@ export function persistRooms(file, attach = () => {}) {
   } catch (e) {
     if (e.code !== 'ENOENT') console.error('комнаты: файл не прочитан, начинаю с пустого:', e.message);
   }
-  for (const id of saved?.auto ?? []) autoUsers.add(id);
+  // прежний формат — просто id (сильнейший уровень), новый — [id, уровень]
+  for (const x of saved?.auto ?? []) Array.isArray(x) ? autoUsers.set(x[0], x[1] ?? null) : autoUsers.set(x, null);
   for (const r of saved?.rooms ?? []) {
     if (Date.now() - r.touched > IDLE_MS || !ADAPTERS[r.game]) continue;
     if (r.state && ADAPTERS[r.game].stateOk?.(r.state) === false) continue; // сохранено прежней версией правил
@@ -273,7 +277,7 @@ async function autoStep(room, uid, key) {
   if (autoTurn(room) !== uid || a.posKey(room) !== key || room.botBusy || a.status(room).over) return;
   room.botBusy = true;
   try {
-    if ((await a.autoAct(room)) === false) return;
+    if ((await a.autoAct(room, autoLevelOf(room, uid))) === false) return;
   } finally {
     room.botBusy = false;
   }
@@ -281,12 +285,43 @@ async function autoStep(room, uid, key) {
   settle(room, 'move');
 }
 
-/** Включить или выключить автопилот. Что это владелец, проверяет server.js. */
-export function setAuto(room, uid, on) {
+/** Уровень автопилота человека в этой игре: сохранённый, если такой есть, иначе сильнейший. */
+function autoLevelOf(room, uid) {
+  const n = rules(room).levels.length;
+  const lv = autoUsers.get(uid) ?? lastLevel.get(uid);
+  return Number.isInteger(lv) && lv >= 0 && lv < n ? lv : n - 1;
+}
+const lastLevel = new Map(); // выбранный уровень, пока автопилот выключен
+
+/**
+ * Включить или выключить автопилот; level — номер уровня (необязательно, иначе прежний или сильнейший).
+ * Что это владелец, проверяет server.js.
+ */
+export function setAuto(room, uid, on, level) {
   if (!canAuto(room, uid)) return 'Bu oʻyinda avtopilot yoʻq.';
-  if (on) autoUsers.add(uid);
+  if (level !== undefined && level !== null) {
+    if (!Number.isInteger(level) || !rules(room).levels[level]) return 'Bunday daraja yoʻq.';
+    lastLevel.set(uid, level);
+  }
+  if (on) autoUsers.set(uid, level ?? autoUsers.get(uid) ?? lastLevel.get(uid) ?? null);
   else autoUsers.delete(uid);
+  room.autoFor = null; // новый уровень — ход пересчитать
   changed(room, 'auto');
+  return null;
+}
+
+/** Подсказка лучшего хода владельцу в его ход (сильнейший уровень). Видна только ему, в view.hint. */
+export async function suggest(room, uid) {
+  const a = rules(room);
+  if (!canAuto(room, uid) || !a.suggest) return 'Bu oʻyinda maslahat yoʻq.';
+  if (room.over || a.status(room).over) return 'Oʻyin tugagan.';
+  if (a.turnId(room) !== uid) return 'Hozir raqib yuradi.';
+  const key = a.posKey(room);
+  if (room.hint?.uid === uid && room.hint.key === key) return null;
+  const move = await a.suggest(room);
+  if (!move) return 'Maslahat topilmadi.';
+  if (a.posKey(room) !== key) return null; // пока думал, позиция сменилась
+  room.hint = { uid, key, move };
   return null;
 }
 

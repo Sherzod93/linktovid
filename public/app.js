@@ -468,16 +468,23 @@ function renderDuel(v) {
   undoAskSeen = false;
   if (v.undoNo && !undoNoSeen) toast('Raqibingiz yurishni qaytarishga rozi boʻlmadi.');
   undoNoSeen = Boolean(v.undoNo);
-  // автопилот — только у владельца (v.auto не null), сопернику не виден
-  const autoBtn = v.auto !== null && v.auto !== undefined && v.phase === 'playing'
-    ? button(v.auto ? '🤖 Avtopilot: yoqilgan' : '🤖 Avtopilot', () => run('auto', { on: !v.auto }), v.auto ? 'go' : 'ghost')
+  // автопилот и подсказка — только у владельца (v.auto не null), сопернику не видны
+  const owner = v.auto !== null && v.auto !== undefined && v.phase === 'playing';
+  const autoBtn = owner ? button(v.auto ? '🤖 Avtopilot: yoqilgan' : '🤖 Avtopilot', () => run('auto', { on: !v.auto }), v.auto ? 'go' : 'ghost') : null;
+  // уровень автопилота: нажатие — следующий уровень по кругу
+  const levelBtn = owner && v.levels
+    ? button(`🎚 ${v.levels[v.autoLevel]}`, () => run('auto', { on: v.auto, level: (v.autoLevel + 1) % v.levels.length }), 'ghost')
     : null;
+  const hintBtn = owner && !v.auto && v.turn === me
+    ? button(v.hint ? '💡 Maslahat koʻrsatildi' : '💡 Maslahat', () => !v.hint && hintMove(), 'ghost')
+    : null;
+  if (v.hint && v.turn === me) setStatus(`💡 Maslahat: ${hintText(v)}`, 'turn');
   // реванш: новая партия в этой же комнате, цвета меняются
   const rm = v.rematch;
   const rematchBtn = !me || v.phase !== 'over' || !rm ? null
     : rm.mine ? button('⏳ Revansh soʻraldi', () => {}, 'ghost')
     : button(rm.by ? '✅ Revanshga roziman' : '🔁 Revansh', () => run('rematch'), 'go');
-  actions(rematchBtn, autoBtn, undoBtn, toggle3dBtn(), me && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' && !rematchBtn ? againBtn() : null);
+  actions(rematchBtn, autoBtn, levelBtn, hintBtn, undoBtn, toggle3dBtn(), me && v.phase === 'playing' ? resignBtn() : null, v.phase === 'over' && !rematchBtn ? againBtn() : null);
 }
 let undoAskSeen = false; // соперник: запрос показан — дрожь телефона один раз
 let undoNoSeen = false; // просивший: «отказал» — сообщение один раз
@@ -505,6 +512,25 @@ function coord(kind, text) {
   return el('span', 'coord ' + kind, String(text));
 }
 
+// подсказка хода (владельцу): сервер считает ход сильнейшего уровня, доска подсвечивает «откуда» и «куда»
+let hinting = false;
+async function hintMove() {
+  if (hinting) return;
+  hinting = true;
+  setStatus('💡 Eng yaxshi yurish hisoblanmoqda…', 'wait');
+  try {
+    await run('hint');
+  } finally {
+    hinting = false;
+  }
+}
+const cellName = (i) => 'abcdefgh'[i % 8] + (8 - Math.floor(i / 8));
+function hintText(v) {
+  const h = v.hint;
+  const name = (x) => (typeof x === 'number' ? cellName(x) : x);
+  return [h.from, ...h.to].map(name).join(' → ');
+}
+
 function drawChess(v) {
   const cells = boardFromFen(v.fen);
   const flip = v.you.color === 'b';
@@ -520,6 +546,7 @@ function drawChess(v) {
       if (v.last && (v.last.from === sq || v.last.to === sq)) cell.classList.add('last');
       if (sq === selected) cell.classList.add('sel');
       if (sq === kingInCheck) cell.classList.add('check');
+      if (v.hint && (v.hint.from === sq || v.hint.to.includes(sq))) cell.classList.add('hint', v.hint.from === sq ? 'from' : 'to');
       if (targets.includes(sq)) cell.classList.add('target', cells[sq] ? 'capture' : 'empty');
       if (c === 0) cell.append(coord('rank', rank));
       if (r === 7) cell.append(coord('file', file));
@@ -570,6 +597,7 @@ function drawCheckers(v) {
         if (v.sel === i) cell.classList.add('sel');
         if (v.targets.includes(i)) cell.classList.add('target', 'empty');
         if (v.sel === null && v.movable.includes(i)) cell.classList.add('can');
+        if (v.hint && (v.hint.from === i || v.hint.to.includes(i))) cell.classList.add('hint', v.hint.from === i ? 'from' : 'to');
         const p = v.board[i];
         if (p) cell.append(el('span', `disc ${p.c}${p.k ? ' king' : ''}${v.captured.includes(i) ? ' gone' : ''}`));
         cell.onclick = () => canMove() && run('move', { cell: i }).then((ok) => ok && tg?.HapticFeedback?.impactOccurred('light'));
