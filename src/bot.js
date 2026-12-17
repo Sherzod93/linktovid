@@ -316,17 +316,33 @@ bot.command('tong', async (ctx) => {
   await ctx.reply(text?.trim() || fallbackWish());
 });
 
-// /ai без текста (нажали в меню команд — Telegram сразу отправляет её): бот просит вопрос
-// через ForceReply — у человека открывается ответ с подсказкой, и следующий текст уходит в ИИ.
+// /ai без текста (нажали в меню команд — Telegram сразу отправляет её): бот просит вопрос.
+// С inline-режимом (BotFather /setinline) — кнопкой «Savol yozish»: она вставляет в поле ввода
+// «@бот ai », человек дописывает вопрос и отправляет (владелец, 17.12.2026). Без него — ForceReply:
+// открывается ответ с подсказкой. Ответ на это сообщение уходит в ИИ в обоих случаях.
 const aiPrompts = new Set(); // `${chat}:${message}` — сообщения бота «напишите вопрос»
 async function askAiQuestion(ctx) {
-  const sent = await ctx.reply('✍️ Savolingizni shu xabarga javob qilib yozing.', {
+  const inline = ctx.me.supports_inline_queries;
+  const sent = await ctx.reply(inline ? '✍️ Tugmani bosing va savolingizni yozing.' : '✍️ Savolingizni shu xabarga javob qilib yozing.', {
     reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true },
-    reply_markup: { force_reply: true, selective: true, input_field_placeholder: 'Savolingiz…' },
+    reply_markup: inline
+      ? { inline_keyboard: [[{ text: '✍️ Savol yozish', switch_inline_query_current_chat: 'ai ' }]] }
+      : { force_reply: true, selective: true, input_field_placeholder: 'Savolingiz…' },
   });
   aiPrompts.add(`${ctx.chat.id}:${sent.message_id}`);
   if (aiPrompts.size > 1000) aiPrompts.delete(aiPrompts.values().next().value);
 }
+
+// «@бот ai вопрос» — так приходит текст, вставленный кнопкой «Savol yozish»: inline-результатов бот
+// не даёт, и Telegram отправляет набранное обычным сообщением.
+const aiMention = (ctx, text) => text.match(new RegExp(`^@${ctx.me.username}\\s+ai\\b\\s*([\\s\\S]*)$`, 'i'))?.[1].trim();
+bot.on('inline_query', (ctx) => ctx.answerInlineQuery([], { cache_time: 300 }));
+bot.on('message:text', (ctx, next) => {
+  const q = aiMention(ctx, ctx.message.text);
+  if (q === undefined) return next();
+  if (!q) return askAiQuestion(ctx);
+  return answerAi(ctx, q, [], { ask: (t) => ({ question: aiMention(ctx, t) ?? t }) });
+});
 
 // Ответ (reply) на любое сообщение бота — бот отвечает через ИИ:
 // на свой ответ ИИ — продолжение разговора с прошлым вопросом и ответом;
