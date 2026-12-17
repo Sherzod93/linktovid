@@ -200,10 +200,43 @@ export function createChess3d(container, { onTap, background, onReady }) {
           if (o.material.length === 1) o.material = o.material[0];
         });
         const box = new T.Box3().setFromObject(g.scene);
-        proto[k] = { scene: g.scene, clips: g.animations, scale: HEIGHT[k[1]] / (box.max.y - box.min.y) };
+        const scale = HEIGHT[k[1]] / (box.max.y - box.min.y);
+        addOutline(g.scene);
+        proto[k] = { scene: g.scene, clips: g.animations, scale };
       }),
     ),
   );
+
+  // Чёрный контур фигуры (владелец, 17.12.2026): у каждой части модели — копия с чёрной изнанкой,
+  // раздутая по нормалям («inverted hull»). Раздуваем в пространстве камеры — толщина одинакова у всех
+  // частей, какой бы ни был масштаб внутри модели (у оружия и тела он разный). Копия — того же класса
+  // и на том же скелете, поэтому контур идёт за анимацией; SkeletonUtils.clone перепривязывает её с телом.
+  const OUTLINE = 0.035; // толщина контура в единицах сцены (клетка — 1)
+  const outlineMat = new T.MeshBasicMaterial({ color: 0x000000, side: 1 /* BackSide */ });
+  outlineMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+      #if defined( USE_ENVMAP ) || defined( USE_SKINNING )
+        vec3 outlineN = objectNormal;
+      #else
+        vec3 outlineN = normal;
+      #endif
+      mvPosition.xyz += normalize( normalMatrix * outlineN ) * ${OUTLINE.toFixed(4)};
+      gl_Position = projectionMatrix * mvPosition;`,
+    );
+  };
+  outlineMat.customProgramCacheKey = () => 'piece-outline';
+  function addOutline(scene) {
+    const meshes = [];
+    scene.traverse((o) => o.isMesh && meshes.push(o));
+    for (const o of meshes) {
+      const hull = o.clone(); // SkinnedMesh.clone делит скелет с телом
+      hull.material = outlineMat;
+      hull.frustumCulled = false;
+      o.parent.add(hull);
+    }
+  }
 
   const badge = (code) => {
     const c = document.createElement('canvas');
