@@ -448,16 +448,14 @@ function renderDuel(v) {
     setStatus(`${check ? 'Shoh! ' : ''}${v.players[v.turn].name} yuradi.` + (me ? '' : ' Siz oʻyinni tomosha qilyapsiz.'), check ? 'alert' : '');
   }
 
+  // список ходов под доской убран (владелец, 17.12.2026) — последний ход виден подсветкой клеток
   if (v.game === 'chess') {
     if (selected && !v.legal.some((m) => m.from === selected)) selected = null;
     if (chess3d()) drawChess3d(v);
     else drawChess(v);
-    $('moves').textContent = v.history.map((m, i) => (i % 2 ? m : `${i / 2 + 1}. ${m}`)).join(' ');
-    $('moves').scrollTop = 1e6;
   } else {
     if (checkers3d()) drawCheckers3d(v);
     else drawCheckers(v);
-    if (v.last) $('moves').textContent = `Oxirgi yurish: ${v.last}`;
   }
   // отменить свой ход: с ботом — сразу (вместе с его ответом), с человеком — запрос сопернику
   const undoBtn = v.canUndo ? button(v.vsBot ? '↩ Qaytarish' : '↩ Qaytarishni soʻrash', undoMove, 'ghost') : null;
