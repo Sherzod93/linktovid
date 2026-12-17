@@ -322,3 +322,10 @@ Telegram шлёт команду сразу. **Сделано (ebd6a49):** на 
 
 Владелец включил inline-режим в @BotFather (`getMe.supports_inline_queries: true`); бот перезапущен — на пустую
 `/ai` теперь кнопка «Savol yozish».
+
+## 17.12.2026 — /ai: кнопка убрана, снова ForceReply
+
+**Задача (владелец):** «i need without pushing the button». Вставить текст в поле ввода бот не может.
+**Сделано:** на пустую `/ai` — ForceReply «✍️ Savolingizni yozing.» с подсказкой «ai: savolingiz…»: ответ
+открывается сам. Кнопка убрана; обработчик «@бот ai …» и пустой ответ на inline_query оставлены.
+Без отправки: в Telegram Desktop Tab на подсказке, на телефоне долгое нажатие — вставляют /ai в поле.
