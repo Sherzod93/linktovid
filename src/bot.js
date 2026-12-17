@@ -316,18 +316,15 @@ bot.command('tong', async (ctx) => {
   await ctx.reply(text?.trim() || fallbackWish());
 });
 
-// /ai без текста (нажали в меню команд — Telegram сразу отправляет её): бот просит вопрос.
-// С inline-режимом (BotFather /setinline) — кнопкой «Savol yozish»: она вставляет в поле ввода
-// «@бот ai », человек дописывает вопрос и отправляет (владелец, 17.12.2026). Без него — ForceReply:
-// открывается ответ с подсказкой. Ответ на это сообщение уходит в ИИ в обоих случаях.
+// /ai без текста (нажали в меню команд — Telegram сразу отправляет её): бот просит вопрос через
+// ForceReply — у человека сам открывается ответ с подсказкой, кнопку жать не нужно (владелец,
+// 17.12.2026: кнопка «Savol yozish» с inline-вставкой «@бот ai » отменена — «without pushing the button»).
+// Вставить текст в поле ввода сам бот не может. Ответ на это сообщение уходит в ИИ.
 const aiPrompts = new Set(); // `${chat}:${message}` — сообщения бота «напишите вопрос»
 async function askAiQuestion(ctx) {
-  const inline = ctx.me.supports_inline_queries;
-  const sent = await ctx.reply(inline ? '✍️ Tugmani bosing va savolingizni yozing.' : '✍️ Savolingizni shu xabarga javob qilib yozing.', {
+  const sent = await ctx.reply('✍️ Savolingizni yozing.', {
     reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true },
-    reply_markup: inline
-      ? { inline_keyboard: [[{ text: '✍️ Savol yozish', switch_inline_query_current_chat: 'ai ' }]] }
-      : { force_reply: true, selective: true, input_field_placeholder: 'Savolingiz…' },
+    reply_markup: { force_reply: true, selective: true, input_field_placeholder: 'ai: savolingiz…' },
   });
   aiPrompts.add(`${ctx.chat.id}:${sent.message_id}`);
   if (aiPrompts.size > 1000) aiPrompts.delete(aiPrompts.values().next().value);
