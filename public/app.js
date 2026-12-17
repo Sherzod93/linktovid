@@ -25,7 +25,9 @@ const pieceSvg = (color, type) =>
   `<svg viewBox="14 6 72 88" class="pc ${color}" aria-hidden="true"><g class="body">${PIECE[type]}</g><g class="gloss">${PIECE[type]}</g></svg>`;
 
 // 3D — доска под наклоном, фигуры стоят; выбор помнится в браузере
-let board3d = localStorage.getItem('board3d') === '1'; // по умолчанию 2D (владелец); 3D — кнопкой «🧊 3D», выбор помнится
+// шахматы и шашки всегда открываются в 2D (владелец, 17.12.2026); «🧊 3D» — только до закрытия игры, не запоминается
+let board3d = false;
+localStorage.removeItem('board3d'); // прежний запомненный выбор 3D больше не действует
 function apply3d() {
   const real = real3d();
   $('stage').classList.toggle('d3', board3d && view?.game === 'checkers'); // без WebGL — наклон на CSS
@@ -165,7 +167,6 @@ function tap3d(sq) {
 const toggle3dBtn = () =>
   button(board3d ? '⬛ 2D' : '🧊 3D', () => {
     board3d = !board3d;
-    localStorage.setItem('board3d', board3d ? '1' : '0');
     render(view);
   }, 'ghost');
 const RED = new Set(['♥', '♦']);
