@@ -186,8 +186,8 @@ async function delError(ctx, chatId, e) {
 }
 
 // /del ответом на сообщение бота — бот его удаляет (только владелец).
-// /del <ссылка на сообщение> — то же по ссылке, из любого чата, хоть из лички с ботом.
-bot.command('del', async (ctx) => {
+// /del <ссылка на сообщение> — то же по ссылке, из любого чата, хоть из лички с ботом. /delete — то же самое.
+bot.command(['del', 'delete'], async (ctx) => {
   if (!owners.has(ctx.from?.id)) return;
   if (ctx.match) {
     const link = parseMessageLink(ctx.match);
