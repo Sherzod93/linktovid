@@ -7,6 +7,12 @@
 import * as T from './vendor/three/three-lite.js?v=1';
 
 const MODELS = 'vendor/chess3d/models/';
+// краски сторон: белые — золотые, чёрные — красные (владелец, 17.12.2026: «фигуры виднее и разного цвета»).
+// color — к чему тянуть цвет модели (mix — насколько), glow — подсветка изнутри, base — круг под фигурой.
+const SIDE = {
+  w: { color: 0xffe066, mix: 0.85, glow: 0x8a6a14, base: 0xffd34d },
+  b: { color: 0xd8282f, mix: 0.7, glow: 0x2a0000, base: 0xd8282f },
+};
 const MODEL_V = 1; // поднять при замене моделей: Telegram держит кеш
 const FILES = 'abcdefgh';
 // высота фигуры в клетках; значок для обеих сторон — закрашенный, цвет даёт кружок
@@ -178,7 +184,20 @@ export function createChess3d(container, { onTap, background, onReady }) {
     kinds.map((k) =>
       loader.loadAsync(`${MODELS}${k}.glb?v=${MODEL_V}`).then((g) => {
         g.scene.traverse((o) => {
-          if (o.isMesh) o.frustumCulled = false; // скин двигается за пределы рамки покоя
+          if (!o.isMesh) return;
+          o.frustumCulled = false; // скин двигается за пределы рамки покоя
+          // своя краска стороне: модели одинаково пёстрые, и белых от чёрных было не отличить
+          const tint = SIDE[k[0]];
+          o.material = (Array.isArray(o.material) ? o.material : [o.material]).map((m) => {
+            const c = m.clone();
+            c.color?.lerp(new T.Color(tint.color), tint.mix);
+            if (c.emissive) {
+              c.emissive.set(tint.glow);
+              c.emissiveIntensity = 1;
+            }
+            return c;
+          });
+          if (o.material.length === 1) o.material = o.material[0];
         });
         const box = new T.Box3().setFromObject(g.scene);
         proto[k] = { scene: g.scene, clips: g.animations, scale: HEIGHT[k[1]] / (box.max.y - box.min.y) };
@@ -193,12 +212,12 @@ export function createChess3d(container, { onTap, background, onReady }) {
     const white = code[0] === 'w';
     g.beginPath();
     g.arc(48, 48, 40, 0, Math.PI * 2);
-    g.fillStyle = white ? '#fffaf0' : '#2a2233';
+    g.fillStyle = white ? '#fff3c4' : '#b3141b';
     g.fill();
     g.lineWidth = 6;
-    g.strokeStyle = white ? '#c9a227' : '#9b7bd1';
+    g.strokeStyle = white ? '#d4a017' : '#ff8a8a';
     g.stroke();
-    g.fillStyle = white ? '#3a2a12' : '#f1e9ff';
+    g.fillStyle = white ? '#3a2a12' : '#ffffff';
     g.font = '56px "Segoe UI Symbol", "Noto Sans Symbols 2", "Apple Symbols", serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -210,7 +229,10 @@ export function createChess3d(container, { onTap, background, onReady }) {
   };
   const baseGeo = new T.CircleGeometry(0.3, 28);
   baseGeo.rotateX(-Math.PI / 2);
-  const baseMat = { w: new T.MeshBasicMaterial({ color: 0xfff6dc, transparent: true, opacity: 0.7, depthWrite: false }), b: new T.MeshBasicMaterial({ color: 0x2f2540, transparent: true, opacity: 0.55, depthWrite: false }) };
+  const baseMat = {
+    w: new T.MeshBasicMaterial({ color: SIDE.w.base, transparent: true, opacity: 0.85, depthWrite: false }),
+    b: new T.MeshBasicMaterial({ color: SIDE.b.base, transparent: true, opacity: 0.85, depthWrite: false }),
+  };
 
   const forward = (color) => (color === 'w' ? Math.PI : 0); // модели смотрят на +Z; белые стоят у +Z
 
