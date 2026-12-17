@@ -7,10 +7,10 @@
 import * as T from './vendor/three/three-lite.js?v=1';
 
 const MODELS = 'vendor/chess3d/models/';
-// краски сторон: белые — золотые, чёрные — красные (владелец, 17.12.2026: «фигуры виднее и разного цвета»).
+// краски сторон: белые — белые, чёрные — красные (владелец, 17.12.2026: «фигуры виднее и разного цвета», затем «жёлтые — в белые»).
 // color — к чему тянуть цвет модели (mix — насколько), glow — подсветка изнутри, base — круг под фигурой.
 const SIDE = {
-  w: { color: 0xffe066, mix: 0.85, glow: 0x8a6a14, base: 0xffd34d },
+  w: { color: 0xffffff, mix: 1, glow: 0x9c9c9c, base: 0xffffff },
   b: { color: 0xd8282f, mix: 0.7, glow: 0x2a0000, base: 0xd8282f },
 };
 const MODEL_V = 1; // поднять при замене моделей: Telegram держит кеш
@@ -212,10 +212,10 @@ export function createChess3d(container, { onTap, background, onReady }) {
     const white = code[0] === 'w';
     g.beginPath();
     g.arc(48, 48, 40, 0, Math.PI * 2);
-    g.fillStyle = white ? '#fff3c4' : '#b3141b';
+    g.fillStyle = white ? '#ffffff' : '#b3141b';
     g.fill();
     g.lineWidth = 6;
-    g.strokeStyle = white ? '#d4a017' : '#ff8a8a';
+    g.strokeStyle = white ? '#9aa3ad' : '#ff8a8a';
     g.stroke();
     g.fillStyle = white ? '#3a2a12' : '#ffffff';
     g.font = '56px "Segoe UI Symbol", "Noto Sans Symbols 2", "Apple Symbols", serif';
