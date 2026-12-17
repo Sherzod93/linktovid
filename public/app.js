@@ -392,6 +392,14 @@ function renderWaiting(v) {
 const CH_START = { q: 1, r: 2, b: 2, n: 2, p: 8 };
 const CH_VALUE = { q: 9, r: 5, b: 3, n: 3, p: 1 };
 const CH_GLYPH = { w: { q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' }, b: { q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' } };
+// одинаковые съеденные фигуры — одним значком, сколько их — числом над ним
+function capItem(icon, n) {
+  if (n < 2) return icon;
+  const w = el('span', 'cnt');
+  w.append(icon, el('sup', '', String(n)));
+  return w;
+}
+
 function capturedBy(v, c) {
   const foe = c === 'w' ? 'b' : 'w';
   const box = el('span', 'cap');
@@ -407,13 +415,13 @@ function capturedBy(v, c) {
     }
     for (const t of Object.keys(CH_START)) {
       const lost = Math.max(0, CH_START[t] - (count[foe][t] ?? 0));
-      for (let i = 0; i < lost; i++) box.append(el('span', '', CH_GLYPH[foe][t] + '\uFE0E')); // FE0E — значком, не цветным эмодзи (♟)
+      if (lost) box.append(capItem(el('span', '', CH_GLYPH[foe][t] + '\uFE0E'), lost)); // FE0E — значком, не цветным эмодзи (♟)
     }
     const adv = mat[c] - mat[foe];
     if (adv > 0) box.append(el('span', 'adv', `+${adv}`));
   } else {
     const left = v.board.filter((p, i) => p && p.c === foe && !v.captured?.includes(i)).length;
-    for (let i = 0; i < 12 - left; i++) box.append(el('span', 'mini ' + foe));
+    if (12 - left) box.append(capItem(el('span', 'mini ' + foe), 12 - left));
   }
   return box.childElementCount ? box : null;
 }
