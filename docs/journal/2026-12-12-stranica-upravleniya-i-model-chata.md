@@ -348,3 +348,12 @@ yt-dlp перезаписывает файл `--cookies`. **Сделано (2d6f
 новой регистрации 104.28.228.55; IPv6 до YouTube не доходит. `config.proxy` не включён. Следующая проба —
 плагин PO-токенов bgutil (сервер в Docker на 127.0.0.1:4416 + zip плагина в ~/.config/yt-dlp/plugins);
 не помогут и они — остаются свежие cookies входа.
+
+## 18.12.2026 — плагин PO-токенов поставлен, YouTube не помог
+
+**Сделано (с разрешения владельца):** Docker-контейнер `bgutil-pot` (brainicism/bgutil-ytdlp-pot-provider:2.0.2,
+`--restart unless-stopped`, `127.0.0.1:4416`) и плагин `~sherzod-video-bot/.config/yt-dlp/plugins/bgutil-ytdlp-pot-provider.zip`.
+yt-dlp плагин видит (`bgutil:http-2.0.2`). **Итог:** YouTube всё равно LOGIN_REQUIRED — «Sign in to confirm you're not
+a bot» на web, mweb, web_safari, без прокси и через WARP. Блок по IP, токены его не снимают. Плагин и WARP оставлены:
+с cookies входа PO-токены нужны web-клиентам. **Следующий шаг:** свежий cookies-youtube.txt из приватного окна
+(лучше запасной аккаунт) — руки владельца.
