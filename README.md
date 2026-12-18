@@ -157,6 +157,24 @@ Cron (время сервера — Берлин, см. пожелание вы�
 0,30 7,8 * * * cd /home/islomphone-video/htdocs/video.islomphone.uz && /home/islomphone-video/.nvm/versions/node/v24.23.0/bin/node src/send-news.js --hour 11 >> data/news.log 2>&1
 ```
 
+## Речь в текст — `stt`
+
+Голосовые, аудио, видео и кружки бот переводит в текст сам, без ИИ: программа `tools/stt` (Rust) на
+[tinyasr](https://github.com/dkaraush/tinyasr) — модели Zipformer INT4 по ~35 МБ, узбекский (латиница) и русский;
+язык определяет tinylid. В группе расшифровка сразу попадает в историю переписки — `/ai` видит, что сказали;
+`/ai` ответом на такое сообщение отвечает по его тексту (в личке — тоже). Файлы больше 20 МБ Telegram боту не
+отдаёт. Нет `config.stt` (или программы по пути `bin`) — распознавание выключено. tinyasr и его модели — GPL-3.0.
+
+Сборка (на сервере, в Docker, Rust ставить не нужно) и модели:
+
+    docker run --rm -v "$PWD/tools/stt:/src" -w /src rust:1-bookworm cargo build --release
+    mkdir -p ~/stt/models && cp tools/stt/target/release/stt ~/stt/
+    cd ~/stt/models && for f in uz.tzf en-ru-uk.tzf silero_vad.onnx tinylid.bin; do
+      curl -fL -o $f.gz https://github.com/dkaraush/tinyasr/raw/fcb04d3b46fde69a6f73461a75567f94d613f0f9/models/$f.gz && gunzip -f $f.gz; done
+
+Варианты письма в модели — `stt --vad silero_vad.onnx --list uz.tzf` (`uz-Latn`, `uz-Cyrl`, …); в
+`config.stt.models` — `язык=файл:вариант`. `auto: false` — в группах не распознавать сразу, только по `/ai`.
+
 ## Cookies YouTube и Instagram
 
 С серверных IP YouTube отвечает «Sign in to confirm you're not a bot», а Instagram — «empty

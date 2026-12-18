@@ -1,0 +1,16 @@
+[package]
+name = "stt"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+# Распознавание речи для бота: tinyasr (GPL-3.0-or-later) — модели Zipformer INT4, узбекский и русский.
+[dependencies]
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "fcb04d3b46fde69a6f73461a75567f94d613f0f9" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"

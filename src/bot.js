@@ -14,6 +14,9 @@ import { NewsStore, newsAsk, newsOnRequest, sendDigest, NEWS_TOOL } from './news
 import { fileURLToPath } from 'node:url';
 import { config, findLink, download, cleanup, cleanupAll } from './downloader.js';
 import { morningPrompt, fallbackWish } from './morning.js';
+import { transcribe, sttReady } from './transcribe.js';
+import path from 'node:path';
+import crypto from 'node:crypto';
 
 // видео на диске не храним: каждое удаляется сразу после отправки,
 // а остатки от аварийного завершения — при старте
@@ -107,6 +110,50 @@ await history.load();
 bot.use((ctx, next) => {
   const msg = ctx.message ?? ctx.editedMessage;
   if (msg && isGroup(ctx) && config.ai?.chatHistory) history.record(msg);
+  return next();
+});
+
+// Голосовые, аудио, видео и кружки → текст своими силами (src/transcribe.js, config.stt), без ИИ:
+// в группе — сразу, в историю переписки (/ai видит, что сказали); ответ /ai на такое сообщение — тоже по тексту.
+const stt = config.stt && (await sttReady(config.stt)) ? config.stt : null;
+const saidCache = new Map(); // `${chat}:${message}` → текст (личка и ответы /ai; в группе он ещё и в истории)
+const mediaOf = (msg) => {
+  const f = msg?.voice ?? msg?.audio ?? msg?.video ?? msg?.video_note ?? (/^(audio|video)\//.test(msg?.document?.mime_type ?? '') ? msg.document : null);
+  return f && { file: f, kind: msg.voice ? 'ovozli xabar' : msg.video_note ? 'video xabar' : msg.audio || f.mime_type?.startsWith('audio/') ? 'audio' : 'video' };
+};
+async function mediaText(chatId, msg) {
+  const key = `${chatId}:${msg.message_id}`;
+  if (saidCache.has(key)) return saidCache.get(key);
+  const m = mediaOf(msg);
+  if (!stt || !m) return null;
+  // Bot API отдаёт боту файлы до 20 МБ
+  if ((m.file.file_size ?? 0) > (stt.maxMb ?? 20) * 1024 * 1024) return null;
+  const file = await bot.api.getFile(m.file.file_id);
+  const dir = path.resolve(fileURLToPath(new URL('../', import.meta.url)), config.tempDir);
+  const tmp = path.join(dir, `stt-${crypto.randomUUID()}${path.extname(file.file_path ?? '')}`);
+  try {
+    const res = await fetch(`https://api.telegram.org/file/bot${bot.token}/${file.file_path}`, { signal: AbortSignal.timeout(60_000) });
+    if (!res.ok) throw new Error(`файл: HTTP ${res.status}`);
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(tmp, Buffer.from(await res.arrayBuffer()));
+    const t0 = Date.now();
+    const r = await transcribe(tmp, stt);
+    console.log(`${new Date().toISOString()} речь ${chatId}/${msg.message_id}: ${m.kind} ${r.duration} с, ${r.lang}, ${r.text.length} знаков за ${((Date.now() - t0) / 1000).toFixed(1)} с`);
+    const text = r.text.trim() || null;
+    saidCache.set(key, text);
+    if (saidCache.size > 300) saidCache.delete(saidCache.keys().next().value);
+    return text;
+  } finally {
+    await fs.rm(tmp, { force: true });
+  }
+}
+bot.use((ctx, next) => {
+  const msg = ctx.message;
+  if (stt && stt.auto !== false && msg && isGroup(ctx) && config.ai?.chatHistory && mediaOf(msg)) {
+    mediaText(ctx.chat.id, msg)
+      .then((text) => text && history.setSaid(ctx.chat.id, msg.message_id, text))
+      .catch((e) => console.error(new Date().toISOString(), `речь ${ctx.chat.id}/${msg.message_id}:`, e.description ?? e.message));
+  }
   return next();
 });
 
@@ -290,11 +337,22 @@ bot.command('limit', async (ctx) => {
   await ctx.reply(formatUsage(await loadUsage(), models), { reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true } });
 });
 
-bot.command('ai', (ctx) => {
+bot.command('ai', async (ctx) => {
   const replied = ctx.message.reply_to_message;
-  const about = replied?.text ?? replied?.caption ?? '';
+  let about = replied?.text ?? replied?.caption ?? '';
   const ask = ctx.match.trim();
-  const build = (a) => ({ question: a && about ? `${about}\n\n${a}` : a || about });
+  // ответ на голосовое, аудио или видео — по его расшифровке (из истории или распознаём сейчас)
+  const media = mediaOf(replied);
+  if (media && stt) {
+    await ctx.replyWithChatAction('typing').catch(() => {});
+    const said = history.said(ctx.chat.id, replied.message_id) ?? (await mediaText(ctx.chat.id, replied).catch((e) => {
+      console.error(new Date().toISOString(), 'речь для /ai:', e.description ?? e.message);
+      return null;
+    }));
+    if (said) about = [about, `[${media.kind}da aytilgani:] «${said}»`].filter(Boolean).join('\n\n');
+    else if (!about) return ctx.reply('Bu xabardagi nutqni oʻqib boʻlmadi (fayl 20 MB dan katta yoki ovoz yoʻq).', { reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true } });
+  }
+  const build = (a) => ({ question: a && about ? `${about}\n\n${a}` : a || (media && about ? `${about}\n\nShu xabarda nima deyilganini qisqacha aytib ber.` : about) });
   const { question } = build(ask);
   if (!question) return askAiQuestion(ctx);
   // при правке «/ai …» вопрос — снова текст после команды

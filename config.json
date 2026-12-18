@@ -27,6 +27,20 @@
     "actions": true,
     "claude": null
   },
+  "stt": {
+    "bin": "/home/sherzod-video-bot/stt/stt",
+    "vad": "/home/sherzod-video-bot/stt/models/silero_vad.onnx",
+    "lid": "/home/sherzod-video-bot/stt/models/tinylid.bin",
+    "models": {
+      "uz": "/home/sherzod-video-bot/stt/models/uz.tzf:uz-Latn",
+      "ru": "/home/sherzod-video-bot/stt/models/en-ru-uk.tzf:ru"
+    },
+    "threads": 2,
+    "maxMb": 20,
+    "maxSec": 600,
+    "timeoutSec": 300,
+    "auto": true
+  },
   "news": {
     "chatIds": null,
     "models": ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"],

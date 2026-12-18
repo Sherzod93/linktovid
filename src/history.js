@@ -23,7 +23,7 @@ export class ChatHistory {
     this.maxRows = maxRows;
     this.maxChars = maxChars;
     this.maxMessages = maxMessages;
-    this.chats = {}; // chatId → [{ id, date, from, text, reply?, fwd?, poll? }]
+    this.chats = {}; // chatId → [{ id, date, from, text, reply?, fwd?, poll?, media?, said? }]
     this.saveTimer = null;
   }
 
@@ -49,6 +49,19 @@ export class ChatHistory {
     if (list.length > this.maxMessages) list.splice(0, list.length - this.maxMessages);
     this.prune();
     this.scheduleSave();
+  }
+
+  /** Расшифровка голосового, аудио или видео (src/transcribe.js) — в переписку для модели, вместо пометки «[ovozli xabar]». */
+  setSaid(chatId, messageId, text) {
+    const m = (this.chats[chatId] ?? []).find((x) => x.id === messageId);
+    if (!m) return false;
+    m.said = String(text).slice(0, SAID_CHARS);
+    this.scheduleSave();
+    return true;
+  }
+
+  said(chatId, messageId) {
+    return (this.chats[chatId] ?? []).find((x) => x.id === messageId)?.said ?? null;
   }
 
   /** Незакрытые опросы чата, последние limit штук: [{ id }] — для обновления итогов. */
@@ -112,13 +125,15 @@ export class ChatHistory {
 // Строк в сообщении так, как их видно в Telegram на телефоне: длинная строка переносится
 // примерно по 45 знаков, и каждый перенос — тоже строка.
 const ROW_CHARS = 45;
+// расшифровка в истории — не длиннее (минут 5 речи); целиком она остаётся в ответе на /ai
+const SAID_CHARS = 4000;
 export const rowsOf = (text) => text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / ROW_CHARS)), 0);
 
 function toEntry(msg) {
   const poll = msg.poll ? pollOf(msg.poll) : null;
   let text = msg.text ?? msg.caption ?? '';
   if (text.startsWith('/')) return null;
-  const media = msg.photo ? 'foto' : msg.video ? 'video' : msg.voice ? 'ovozli xabar' : msg.video_note ? 'video xabar'
+  const media = msg.photo ? 'foto' : msg.video ? 'video' : msg.voice ? 'ovozli xabar' : msg.video_note ? 'video xabar' : msg.audio ? 'audio'
     : msg.sticker ? `stiker ${msg.sticker.emoji ?? ''}`.trim() : msg.document ? 'fayl' : msg.location ? 'joylashuv' : msg.contact ? 'kontakt' : null;
   if (msg.location) text = `${text} (${msg.location.latitude}, ${msg.location.longitude})`.trim();
   if (!text && !media && !poll) return null;
@@ -144,7 +159,7 @@ function pollOf(p) {
 function lineOf(m) {
   const head = `[${timeOf(m.date)}] ${m.from}${m.fwd ? ` (${m.fwd} dan uzatilgan)` : ''}${m.reply ? ` → ${m.reply} ga javob` : ''}:`;
   const parts = [];
-  if (m.media) parts.push(`[${m.media}]`);
+  if (m.media) parts.push(m.said ? `[${m.media}, aytilgani:] «${m.said}»` : `[${m.media}]`);
   if (m.text) parts.push(m.text);
   if (m.poll) {
     const p = m.poll;
