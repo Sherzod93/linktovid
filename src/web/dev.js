@@ -34,8 +34,9 @@ await access.reject('chat', -1001000000003, { title: 'Begona guruh', by: 'Sardor
 await access.reject('user', 2003, { title: 'Dilnoza' });
 const admin = {
   list: async () => access.list(),
-  async act({ action, kind, id, name }) {
+  async act({ action, kind, id, name, what, on }) {
     id = Number(id);
+    if (action === 'mailing') return (await access.setMailing(id, what, on), null);
     if (action === 'allow') return kind === 'chat' ? (await access.allowChat(id, null), null) : (await access.allowUser(id, name ?? null), null);
     if (action === 'deny') return (kind === 'chat' ? await access.denyChat(id) : await access.denyUser(id)) ? null : 'Olib tashlab boʻlmaydi.';
     if (action === 'forget') return (await access.forget(kind, id), null);

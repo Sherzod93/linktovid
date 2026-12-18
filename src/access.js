@@ -2,6 +2,8 @@
 //   группы  — из config.allowedChatIds (менять только в файле) и data/chats.json (владелец добавил
 //             бота сам, /allow или страница управления);
 //   люди    — владельцы (config.ownerIds) и data/users.json (разрешены на странице управления);
+//   рассылки — data/mailing.json: в каких группах выключены новости и утреннее пожелание
+//             (переключатели на странице; по умолчанию включено, в файле — только выключенное);
 //   отказы  — data/rejected.json: группы, откуда бот вышел, и люди, которым он ответил «shaxsiy bot»;
 //             на странице их можно разрешить одним нажатием.
 // Файлы читаются при старте и пишутся при каждом изменении.
@@ -17,6 +19,7 @@ export class Access {
     this.chats = new Map(); // id → { title, at }
     this.users = new Map(); // id → { name, at }
     this.rejected = new Map(); // `chat:${id}` | `user:${id}` → { kind, id, title, by, at }
+    this.mailing = new Map(); // id группы → { news: false, morning: false } — только выключенное
   }
 
   file(name) {
@@ -34,6 +37,7 @@ export class Access {
     }
     for (const u of (await read('users.json')) ?? []) if (Number.isInteger(u?.id)) this.users.set(u.id, { name: u.name ?? null, at: u.at ?? null });
     for (const r of (await read('rejected.json')) ?? []) if (Number.isInteger(r?.id)) this.rejected.set(`${r.kind}:${r.id}`, r);
+    for (const m of (await read('mailing.json')) ?? []) if (Number.isInteger(m?.id)) this.mailing.set(m.id, offOnly(m));
   }
 
   async save() {
@@ -42,6 +46,19 @@ export class Access {
     await fs.writeFile(this.file('chats.json'), JSON.stringify([...this.chats].map(([id, c]) => ({ id, ...c }))));
     await fs.writeFile(this.file('users.json'), JSON.stringify([...this.users].map(([id, u]) => ({ id, ...u }))));
     await fs.writeFile(this.file('rejected.json'), JSON.stringify([...this.rejected.values()]));
+    await fs.writeFile(this.file('mailing.json'), JSON.stringify([...this.mailing].map(([id, m]) => ({ id, ...m }))));
+  }
+
+  /** Рассылка kind ('news' | 'morning') в группу id включена? По умолчанию — да. */
+  mailingOn(id, kind) {
+    return this.mailing.get(id)?.[kind] !== false;
+  }
+
+  async setMailing(id, kind, on) {
+    const m = offOnly({ ...this.mailing.get(id), [kind]: on });
+    if (Object.keys(m).length) this.mailing.set(id, m);
+    else this.mailing.delete(id);
+    await this.save();
   }
 
   chatAllowed(id) {
@@ -104,7 +121,7 @@ export class Access {
     const chats = [
       ...[...this.configChats].map((id) => ({ id, title: this.chats.get(id)?.title ?? null, fixed: true })),
       ...[...this.chats].filter(([id]) => !this.configChats.has(id)).map(([id, c]) => ({ id, title: c.title, at: c.at, fixed: false })),
-    ];
+    ].map((c) => ({ ...c, news: this.mailingOn(c.id, 'news'), morning: this.mailingOn(c.id, 'morning') }));
     const users = [
       ...[...this.owners].map((id) => ({ id, name: null, owner: true, fixed: true })),
       ...[...this.users].filter(([id]) => !this.owners.has(id)).map(([id, u]) => ({ id, name: u.name, at: u.at, fixed: false })),
@@ -112,6 +129,14 @@ export class Access {
     const rejected = [...this.rejected.values()].reverse();
     return { chats, users, rejected };
   }
+}
+
+const offOnly = (m) => Object.fromEntries(['news', 'morning'].filter((k) => m?.[k] === false).map((k) => [k, false]));
+
+/** Группы, куда рассылка kind выключена на странице управления (data/mailing.json) — для cron. */
+export async function mailingOff(file, kind) {
+  const data = await fs.readFile(file, 'utf8').then(JSON.parse, () => []);
+  return new Set((Array.isArray(data) ? data : []).filter((m) => Number.isInteger(m?.id) && m[kind] === false).map((m) => m.id));
 }
 
 /** ID групп из data/chats.json — для cron (новости, пожелания): старый формат (числа) и новый. */

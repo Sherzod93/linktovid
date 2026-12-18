@@ -11,7 +11,7 @@ import fs from 'node:fs/promises';
 import { Api } from 'grammy';
 import { askAi } from './ai.js';
 import { sendMorning } from './morning.js';
-import { addedChatIds } from './access.js';
+import { addedChatIds, mailingOff } from './access.js';
 
 const root = new URL('../', import.meta.url);
 const config = JSON.parse(await fs.readFile(new URL('config.json', root), 'utf8'));
@@ -32,8 +32,14 @@ if (!process.env.BOT_TOKEN) {
 
 // группы — те же, где работает бот: из config.json и куда его добавил владелец (data/chats.json)
 const added = await addedChatIds(new URL('data/chats.json', root));
-const chats = opt('--chat') ? [Number(opt('--chat'))] : [...new Set([...(config.allowedChatIds ?? []), ...added])];
+// группы, где пожелание выключено переключателем на странице управления (data/mailing.json), — мимо
+const off = await mailingOff(new URL('data/mailing.json', root), 'morning');
+const chats = opt('--chat') ? [Number(opt('--chat'))] : [...new Set([...(config.allowedChatIds ?? []), ...added])].filter((id) => !off.has(id));
 
+if (!chats.length) {
+  console.log(`${new Date().toISOString()} ertalabki tilak: пропуск — во всех группах выключено на странице управления`);
+  process.exit(0);
+}
 const api = new Api(process.env.BOT_TOKEN);
 await fs.mkdir(new URL('data/', root), { recursive: true });
 const result = await sendMorning({

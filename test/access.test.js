@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { Access, addedChatIds } from '../src/access.js';
+import { Access, addedChatIds, mailingOff } from '../src/access.js';
 import { createWebServer } from '../src/web/server.js';
 import { signInitData } from '../src/web/auth.js';
 
@@ -95,4 +95,23 @@ test('API /api/admin/photo: только владелец; нет фото — 4
   assert.equal(ok.status, 200);
   assert.equal(ok.headers.get('content-type'), 'image/jpeg');
   assert.equal(await ok.text(), 'jpg');
+});
+
+test('рассылки: по умолчанию включены, выключенное помнится в файле и видно cron', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mailing-'));
+  after(() => fs.rm(dir, { recursive: true, force: true }));
+  const url = pathToFileURL(dir + path.sep);
+  const a = new Access({ dir: url, configChats: [-100] });
+  await a.allowChat(-200, 'Ish');
+  assert.deepEqual(a.list().chats.map((c) => [c.id, c.news, c.morning]), [[-100, true, true], [-200, true, true]]);
+  await a.setMailing(-100, 'news', false);
+  await a.setMailing(-200, 'morning', false);
+  const b = new Access({ dir: url, configChats: [-100] });
+  await b.load();
+  assert.deepEqual(b.list().chats.map((c) => [c.id, c.news, c.morning]), [[-100, false, true], [-200, true, false]]);
+  assert.deepEqual([...(await mailingOff(new URL('mailing.json', url), 'news'))], [-100]);
+  assert.deepEqual([...(await mailingOff(new URL('mailing.json', url), 'morning'))], [-200]);
+  await b.setMailing(-100, 'news', true);
+  assert.deepEqual(JSON.parse(await fs.readFile(new URL('mailing.json', url), 'utf8')), [{ id: -200, morning: false }]);
+  assert.deepEqual([...(await mailingOff(new URL('nope.json', url), 'news'))], [], 'нет файла — всё включено');
 });

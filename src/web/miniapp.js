@@ -152,8 +152,9 @@ function adminApi(bot, access) {
       for (const c of data.chats) c.title ??= await title(c.id);
       return data;
     },
-    // body: { action: 'allow' | 'deny' | 'forget', kind: 'chat' | 'user', id, name? } → null или текст ошибки
-    async act({ action, kind, id, name } = {}, by) {
+    // body: { action: 'allow' | 'deny' | 'forget', kind: 'chat' | 'user', id, name? } → null или текст ошибки;
+    // { action: 'mailing', kind: 'chat', id, what: 'news' | 'morning', on } — переключатель рассылки группы
+    async act({ action, kind, id, name, what, on } = {}, by) {
       id = Number(id);
       if (!Number.isSafeInteger(id) || id === 0) return 'ID notoʻgʻri.';
       if (kind === 'chat' && id > 0) return 'Guruh ID si manfiy boʻladi (masalan -1001234567890). Guruhda /id yozib bilib oling.';
@@ -170,6 +171,13 @@ function adminApi(bot, access) {
         if (!ok) return kind === 'chat' ? 'Bu guruh config.json da yozilgan — faqat oʻsha fayldan olib tashlanadi.' : 'Bot egasini olib tashlab boʻlmaydi.';
         if (kind === 'chat') await bot.api.leaveChat(id).catch(() => {});
         console.log(`${who} запрещено ${kind} ${id}`);
+        return null;
+      }
+      if (action === 'mailing') {
+        if (kind !== 'chat' || (what !== 'news' && what !== 'morning') || typeof on !== 'boolean') return 'Notoʻgʻri soʻrov.';
+        if (!access.chatAllowed(id)) return 'Bu guruh roʻyxatda yoʻq.';
+        await access.setMailing(id, what, on);
+        console.log(`${who} рассылка ${what} в ${id} — ${on ? 'включена' : 'выключена'}`);
         return null;
       }
       if (action === 'forget') {

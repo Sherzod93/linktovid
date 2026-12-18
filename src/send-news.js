@@ -14,7 +14,7 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Api } from 'grammy';
 import { NewsStore, collectNews, publishNews, skipReason, tashkentNow, newsAsk, buildDigest, editDigest } from './news.js';
-import { addedChatIds } from './access.js';
+import { addedChatIds, mailingOff } from './access.js';
 
 const root = new URL('../', import.meta.url);
 const config = JSON.parse(await fs.readFile(new URL('config.json', root), 'utf8'));
@@ -72,8 +72,14 @@ if (!process.env.BOT_TOKEN || !process.env.GEMINI_API_KEY) {
 
 // группы — те же, где работает бот: из config.json и куда его добавил владелец (data/chats.json)
 const added = await addedChatIds(new URL('data/chats.json', root));
-const chatIds = opt('--chat') ? [Number(opt('--chat'))] : config.news.chatIds ?? [...new Set([...(config.allowedChatIds ?? []), ...added])];
+// группы, где новости выключены переключателем на странице управления (data/mailing.json), — мимо
+const off = await mailingOff(new URL('data/mailing.json', root), 'news');
+const chatIds = opt('--chat') ? [Number(opt('--chat'))] : (config.news.chatIds ?? [...new Set([...(config.allowedChatIds ?? []), ...added])]).filter((id) => !off.has(id));
 
+if (!chatIds.length) {
+  console.log(`${stamp()} новости: пропуск — во всех группах выключены на странице управления`);
+  process.exit(0);
+}
 const { digest, sent, failed } = await publishNews(store, {
   api: new Api(process.env.BOT_TOKEN),
   cfg: config.news,

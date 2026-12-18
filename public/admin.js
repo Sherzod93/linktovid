@@ -135,7 +135,7 @@ const cell = (cls, text, title) => {
 };
 
 // строка таблицы: значок | имя (и подпись) | ID | дата | кнопки-значки [{ icon, label, cls, onClick }]
-function row({ title, sub, tag, id, date, buttons = [], withDate = true }) {
+function row({ title, sub, tag, id, date, buttons = [], withDate = true, extra = null }) {
   const li = document.createElement('li');
   li.append(avatar(title, id));
   const who = document.createElement('div');
@@ -175,6 +175,8 @@ function row({ title, sub, tag, id, date, buttons = [], withDate = true }) {
     acts.append(el);
   }
   li.append(acts);
+  // переключатели — отдельной строкой под именем, на всю ширину справа от значка
+  if (extra) li.append(extra);
   return li;
 }
 
@@ -219,6 +221,38 @@ async function run(body, done) {
   }
 }
 
+// переключатели рассылок группы (утренние новости, утреннее пожелание): по умолчанию включены
+const MAILINGS = [
+  { what: 'news', label: 'Yangiliklar', on: 'Yangiliklar yoqildi', off: 'Yangiliklar oʻchirildi' },
+  { what: 'morning', label: 'Ertalabki tilak', on: 'Ertalabki tilak yoqildi', off: 'Ertalabki tilak oʻchirildi' },
+];
+function mailSwitches(c) {
+  const box = document.createElement('div');
+  box.className = 'mail';
+  for (const m of MAILINGS) {
+    const label = document.createElement('label');
+    label.className = 'sw';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = c[m.what] !== false;
+    input.setAttribute('role', 'switch');
+    input.onchange = async () => {
+      const on = input.checked;
+      input.disabled = true;
+      tg?.HapticFeedback?.selectionChanged?.();
+      const ok = await run({ action: 'mailing', kind: 'chat', id: c.id, what: m.what, on }, on ? m.on : m.off);
+      if (!ok) {
+        input.checked = !on;
+        input.disabled = false;
+      }
+    };
+    const knob = document.createElement('i');
+    label.append(input, knob, document.createTextNode(m.label));
+    box.append(label);
+  }
+  return box;
+}
+
 function render({ chats, users, rejected }) {
   status(`${chats.length} ta guruh · ${users.length} ta odam`);
   fill(
@@ -228,6 +262,7 @@ function render({ chats, users, rejected }) {
         title: c.title ?? 'Nomi nomaʼlum',
         id: c.id,
         date: day(c.at),
+        extra: mailSwitches(c),
         tag: c.fixed ? 'config.json da yozilgan — faqat fayldan olib tashlanadi' : '',
         buttons: c.fixed
           ? []
