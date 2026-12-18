@@ -371,3 +371,9 @@ a bot» на web, mweb, web_safari, без прокси и через WARP. Бл
 По просьбе владельца: регистрация WARP удалена, пакет `cloudflare-warp` снят (`purge`), репозиторий и ключ
 Cloudflare убраны из apt. Порт 40000 не слушается, сервер выходит со своего адреса. `config.proxy` и раньше не
 был включён — бот не затронут. Плагин PO-токенов (`bgutil-pot`) остаётся.
+
+## 18.12.2026 — плагин PO-токенов удалён с сервера
+
+По просьбе владельца: контейнер `bgutil-pot` и образ brainicism/bgutil-ytdlp-pot-provider:2.0.2 удалены, zip
+плагина из ~sherzod-video-bot/.config/yt-dlp/plugins убран. Проверено после: YouTube качается одними cookies —
+Shorts 1,0 МБ за 6 с, видео 11,8 МБ за 9 с.
