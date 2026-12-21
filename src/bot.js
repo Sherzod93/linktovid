@@ -29,7 +29,10 @@ if (!token) {
 }
 
 const bot = new Bot(token);
-const busy = new Set(); // одна загрузка на пользователя одновременно
+// Видео одного человека качаются по очереди, по одному: несколько ссылок подряд не отклоняются, а ждут
+// (владелец, 21.12.2026 — раньше на вторую ссылку бот отвечал «Kuting, oldingi video…» и не качал её)
+const queues = new Map(); // id → { tail: Promise, size }
+const MAX_QUEUE = 10;
 
 const isGroup = (ctx) => ctx.chat?.type === 'group' || ctx.chat?.type === 'supergroup';
 
@@ -52,7 +55,7 @@ if (openMode) console.warn('ownerIds в config.json пуст — бот откр
 // grammY без runner обрабатывает обновления строго по одному: пока бот 5–90 с отвечает на /ai,
 // переводит или качает чужое видео, следующая ссылка стоит в очереди. Обработку запускаем и не
 // ждём — следующее сообщение берётся сразу. Ошибки ловим здесь: bot.catch их уже не увидит.
-// Одна загрузка на человека по-прежнему держится через busy.
+// Одна загрузка на человека по-прежнему держится очередью queues.
 bot.use((ctx, next) => {
   next().catch((err) => console.error(new Date().toISOString(), 'Ошибка бота:', err?.error ?? err));
 });
@@ -529,9 +532,21 @@ bot.on('message:text', async (ctx) => {
   const replyTo = { reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true } };
 
   const uid = ctx.from.id;
-  if (busy.has(uid)) return ctx.reply('Kuting, oldingi video hali yuklanyapti.', replyTo);
-  busy.add(uid);
+  const q = queues.get(uid) ?? { tail: Promise.resolve(), size: 0 };
+  if (q.size >= MAX_QUEUE) return ctx.reply(`Navbatda ${MAX_QUEUE} ta video bor — ular yuklanib boʻlguncha kuting.`, replyTo);
+  const ahead = q.size;
+  q.size++;
+  queues.set(uid, q);
+  // в очереди — сразу «ждёт», чтобы человек видел, что ссылка принята
+  const queued = ahead ? ctx.reply(`⏳ Navbatda: oldingi ${ahead} ta videodan keyin yuklanadi.`, replyTo).catch(() => null) : null;
+  const run = q.tail.then(() => loadVideo(ctx, link, replyTo, queued));
+  q.tail = run.catch(() => {});
+  await run.finally(() => {
+    if (--q.size === 0) queues.delete(uid);
+  });
+});
 
+async function loadVideo(ctx, link, replyTo, queued) {
   // качать начинаем сразу, а «⏳» и «загружает видео» шлём параллельно — не ждём Telegram перед yt-dlp
   const started = Date.now();
   const job = download(link);
@@ -539,7 +554,9 @@ bot.on('message:text', async (ctx) => {
   let status = null;
   let result;
   try {
-    status = await ctx.reply('⏳ Yuklanyapti…', replyTo);
+    status = await queued;
+    if (status) await ctx.api.editMessageText(ctx.chat.id, status.message_id, '⏳ Yuklanyapti…').catch(() => {});
+    else status = await ctx.reply('⏳ Yuklanyapti…', replyTo);
     ctx.replyWithChatAction('upload_video').catch(() => {});
     result = await job;
     const downloaded = Date.now();
@@ -570,12 +587,11 @@ bot.on('message:text', async (ctx) => {
     if (status) await ctx.api.editMessageText(ctx.chat.id, status.message_id, '❌ ' + msg).catch(say);
     else await say();
   } finally {
-    busy.delete(uid);
     // «⏳» не ушло, а загрузка шла — дождаться её, чтобы убрать временную папку
     if (!result) result = await job.catch(() => null);
     if (result) await cleanup(result.dir);
   }
-});
+}
 
 bot.catch((err) => console.error('Ошибка бота:', err.error));
 
