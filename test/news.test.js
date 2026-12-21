@@ -91,6 +91,11 @@ test('расписание: только в заданный час по Таш�
   const s = { sentDate: null };
   assert.match(skipReason(s, { onlyHour: 9, now: at('2026-12-09T03:59:00Z') }), /8-й час/); // 8:59
   assert.equal(skipReason(s, { onlyHour: 9, now: at('2026-12-09T04:00:00Z') }), null); // 9:00
+  // окно повторов: 11:00–15:59 по Ташкенту
+  assert.equal(skipReason(s, { onlyHour: 11, untilHour: 15, now: at('2026-12-09T08:30:00Z') }), null); // 13:30
+  assert.equal(skipReason(s, { onlyHour: 11, untilHour: 15, now: at('2026-12-09T10:59:00Z') }), null); // 15:59
+  assert.match(skipReason(s, { onlyHour: 11, untilHour: 15, now: at('2026-12-09T11:00:00Z') }), /16-й час, а не 11–15-й/);
+  assert.match(skipReason(s, { onlyHour: 11, untilHour: 15, now: at('2026-12-09T05:59:00Z') }), /10-й час/);
   assert.equal(skipReason(s, { onlyHour: 9, now: at('2026-12-09T04:59:00Z') }), null); // 9:59
   assert.match(skipReason({ sentDate: '2026-12-09' }, { now: at('2026-12-09T04:05:00Z') }), /уже/);
   assert.equal(skipReason({ sentDate: '2026-12-09' }, { force: true }), null);

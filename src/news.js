@@ -764,10 +764,14 @@ export function tashkentNow(now = Date.now()) {
  * Почему выпуск сейчас не слать (строка) или null — слать. onlyHour — только в этот час по Ташкенту
  * (cron запускает по времени сервера, а у него переход на летнее время); раз в день — по sentDate.
  */
-export function skipReason(store, { onlyHour = null, force = false, now = Date.now() } = {}) {
+// untilHour — повторять до этого часа включительно, пока выпуск не уйдёт: 21.12.2026 оба запуска в 11:00 и 11:30
+// упёрлись в дневной лимит Gemini, а Google обновляет его в 13:00 по Ташкенту (полночь по Тихоокеанскому)
+export function skipReason(store, { onlyHour = null, untilHour = null, force = false, now = Date.now() } = {}) {
   if (force) return null;
   const { day, hour } = tashkentNow(now);
-  if (onlyHour !== null && hour !== onlyHour) return `в Ташкенте ${hour}-й час, а не ${onlyHour}-й`;
+  const last = untilHour ?? onlyHour;
+  if (onlyHour !== null && (hour < onlyHour || hour > last))
+    return last === onlyHour ? `в Ташкенте ${hour}-й час, а не ${onlyHour}-й` : `в Ташкенте ${hour}-й час, а не ${onlyHour}–${last}-й`;
   if (store.sentDate === day) return 'сегодня уже отправлено';
   return null;
 }

@@ -149,12 +149,13 @@ MMA и UFC (мир и узбекские спортсмены), 💡 цены н
 | `maxItems`, `maxPerTopic`, `maxPerSource` | Сколько новостей всего, на тему и с одного сайта. `maxPerTopic` — число на все темы или `{ "default": 3, "drivers": 1, "celebrities": 1, "energy": 1, "football": 3 }` — своё число теме (одно `name` у нескольких лент — один сайт). Подпись к фото у ботов — до 1024 знаков: не влезло — лишние новости отбрасываются. |
 | `feeds` | Ленты RSS: `{ "name", "url" }`, на любом языке — заголовки Gemini пишет по-узбекски. Узбекские: kun.uz, daryo.uz, spot.uz, sports.uz, uza.uz; футбол: BBC, Sky Sports, Guardian, Manchester Evening News (лента Man City), championat.com; бокс и MMA: championat.com, BBC, mmanews.com, mmaweekly.com, sherdog.com. На 09.12.2026 не отдавали RSS: gazeta.uz, xabar.uz, qalampir.uz, championat.asia, ESPN, goal.com, mmafighting.com, mmajunkie, ufc.com, bjpenn.com, sports.ru. |
 
-Cron (время сервера — Берлин, см. пожелание выше): `--hour 11` пропускает запуск, если в Ташкенте не
-11-й час, — зимой срабатывают 07:00 и 07:30, летом 08:00 и 08:30. `crontab -e` пользователем сайта:
+Cron (время сервера — Берлин, см. пожелание выше): `--hour 11 --until 15` пропускает запуск, если в Ташкенте не
+11–15-й час или выпуск сегодня уже ушёл. Не ушёл (кончился дневной лимит Gemini — Google обновляет его в 13:00
+по Ташкенту) — повтор через полчаса, до 15:59. `crontab -e` пользователем сайта:
 
 ```
 50 * * * * cd /home/islomphone-video/htdocs/video.islomphone.uz && /home/islomphone-video/.nvm/versions/node/v24.23.0/bin/node src/send-news.js --collect >> data/news.log 2>&1
-0,30 7,8 * * * cd /home/islomphone-video/htdocs/video.islomphone.uz && /home/islomphone-video/.nvm/versions/node/v24.23.0/bin/node src/send-news.js --hour 11 >> data/news.log 2>&1
+0,30 7-12 * * * cd /home/islomphone-video/htdocs/video.islomphone.uz && /home/islomphone-video/.nvm/versions/node/v24.23.0/bin/node src/send-news.js --hour 11 --until 15 >> data/news.log 2>&1
 ```
 
 ## Речь в текст — `stt`

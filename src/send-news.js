@@ -4,6 +4,7 @@
 //   npm run news -- --collect               — только прочитать ленты (cron каждый час)
 //   npm run news -- --hour 11               — выпуск во все группы бота, если в Ташкенте 11-й час
 //                                             и сегодня ещё не отправлен
+//   npm run news -- --hour 11 --until 15    — то же с 11:00 до 15:59: не ушёл (лимит Gemini) — повтор в следующий запуск
 //   npm run news -- --chat <ID> --force     — проверка: выпуск в один чат, день не отмечается
 //   npm run news -- --chat <ID> --edit <N>  — собрать выпуск заново и заменить им текст сообщения N
 //                                             (номер — в data/news.log: «<ID> → сообщение N»)
@@ -60,7 +61,7 @@ if (opt('--edit')) {
 }
 
 const force = args.includes('--force');
-const why = skipReason(store, { onlyHour: opt('--hour') === undefined ? null : Number(opt('--hour')), force });
+const why = skipReason(store, { onlyHour: opt('--hour') === undefined ? null : Number(opt('--hour')), untilHour: opt('--until') === undefined ? null : Number(opt('--until')), force });
 if (why) {
   console.log(`${stamp()} новости: пропуск — ${why}`);
   process.exit(0);
