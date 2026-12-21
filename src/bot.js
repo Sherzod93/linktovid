@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { config, findLink, download, cleanup, cleanupAll } from './downloader.js';
 import { morningPrompt, fallbackWish } from './morning.js';
 import { transcribe, sttReady } from './transcribe.js';
+import { youtubeWatch } from './youtube-check.js';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
@@ -595,6 +596,22 @@ async function loadVideo(ctx, link, replyTo, queued) {
 
 bot.catch((err) => console.error('Ошибка бота:', err.error));
 
+// Раз в config.youtubeCheck.everyHours часов — качается ли YouTube; cookies истекли — владельцу в личку (src/youtube-check.js)
+function startYoutubeCheck() {
+  const c = config.youtubeCheck;
+  if (!c?.url || !owners.size) return;
+  const tick = youtubeWatch({
+    stateFile: fileURLToPath(new URL('../data/youtube-check.json', import.meta.url)),
+    check: async () => cleanup((await download({ url: c.url, source: 'youtube' })).dir),
+    notify: async (text) => {
+      for (const id of owners) await bot.api.sendMessage(id, text).catch((e) => console.error(new Date().toISOString(), 'проверка YouTube: не отправлено', id, e.description ?? e.message));
+    },
+  });
+  const run = () => tick().catch((e) => console.error(new Date().toISOString(), 'проверка YouTube:', e.message));
+  setTimeout(run, 60_000).unref(); // первая — через минуту после запуска (после замены cookies — перезапуск и проверка)
+  setInterval(run, (c.everyHours ?? 6) * 3600_000).unref();
+}
+
 // у игр в меню — только название (владелец, 17.12.2026); пустым описание Telegram не принимает
 const privateCommands = [
   { command: 'ai', description: 'Sunʼiy intellektga savol berish' },
@@ -641,6 +658,7 @@ bot
     onStart: (me) => {
       console.log(`Бот @${me.username} запущен. Ctrl+C — остановить.`);
       setMenus();
+      startYoutubeCheck();
     },
   })
   .catch((e) => {

@@ -27,6 +27,10 @@
     "actions": true,
     "claude": null
   },
+  "youtubeCheck": {
+    "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+    "everyHours": 6
+  },
   "stt": {
     "bin": "/home/sherzod-video-bot/stt/stt",
     "vad": "/home/sherzod-video-bot/stt/models/silero_vad.onnx",
