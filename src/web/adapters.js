@@ -471,6 +471,7 @@ const quizRoom = {
     try {
       const qs = await quizSource(room.players);
       if (!s.done) quiz.ready(s, qs);
+      else s.loading = false; // игру бросили, пока писались вопросы — не просить их снова
     } catch (e) {
       s.loading = false;
       s.error = e.message;

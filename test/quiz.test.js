@@ -258,6 +258,24 @@ test('millioner: комната в группе — набор, старт со�
   assert.deepEqual(getRoom(room.id).state.order, ['1', '2']);
 });
 
+test('millioner: вышел, пока писались вопросы, — новых запросов к ИИ нет', async () => {
+  let calls = 0;
+  let release;
+  setQuizSource(() => {
+    calls++;
+    return new Promise((res) => (release = () => res(fake())));
+  });
+  const room = createRoom({ game: 'millioner', chatId: -7 });
+  await call(room.id, 'join', 1);
+  await call(room.id, 'start', 1);
+  await waitFor(() => release);
+  assert.equal((await call(room.id, 'resign', 1)).status, 200);
+  release();
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(calls, 1, 'вопросы не запрашиваются по кругу');
+  assert.equal(room.state.loading, false);
+});
+
 test('millioner: из чата с ботом — сразу игра, без ботов', async () => {
   setQuizSource(async () => fake());
   const res = await fetch(`${base}/api/solo`, {

@@ -95,7 +95,9 @@ function changed(room, event) {
     setTimeout(() => botStep(room).catch(console.error), botDelay(room.game));
   }
   scheduleAuto(room);
-  if (a.prepare && room.state?.loading && !room.preparing) prepare(room);
+  // кончившейся игре готовить нечего: 20.12.2026 игрок вышел из «Millioner», пока писались вопросы, loading так и
+  // остался — и комната просила у Gemini новые вопросы по кругу, пока не съела весь дневной лимит (~950 запросов)
+  if (a.prepare && room.state?.loading && !room.preparing && !room.over) prepare(room);
   // фаза по времени (мафия): кончилась — итог фазы и рассылка
   const at = !room.over && room.state && a.deadline ? a.deadline(room) : null;
   if (at !== room.timerAt) {
