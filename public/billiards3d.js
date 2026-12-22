@@ -66,7 +66,7 @@ function clothTexture() {
   c.width = 128;
   c.height = 256;
   const g = c.getContext('2d');
-  g.fillStyle = '#17734a';
+  g.fillStyle = '#21a865'; // яркое сукно (владелец: «стол ярче»)
   g.fillRect(0, 0, 128, 256);
   for (let i = 0; i < 3000; i++) {
     g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},${Math.random() * 0.05})`;
@@ -223,9 +223,10 @@ export function createBilliards3d(container, { background, onShot }) {
 
   const scene = new T.Scene();
   scene.background = new T.Color(background);
-  const camera = new T.PerspectiveCamera(40, width() / height(), 0.05, 30);
-  scene.add(new T.HemisphereLight(0xffffff, 0x223322, 1.4));
-  const lamp = new T.DirectionalLight(0xfff6e0, 1.7);
+  // узкий угол обзора и камера почти сверху — меньше искажений, шары у дальнего борта не мельчают
+  const camera = new T.PerspectiveCamera(28, width() / height(), 0.05, 40);
+  scene.add(new T.HemisphereLight(0xffffff, 0x446644, 2.2));
+  const lamp = new T.DirectionalLight(0xfff6e0, 2.2);
   lamp.position.set(0.3, 4, 0.5);
   scene.add(lamp);
 
@@ -233,9 +234,10 @@ export function createBilliards3d(container, { background, onShot }) {
   const cloth = new T.Mesh(new T.PlaneGeometry(W + 0.02, L + 0.02), new T.MeshLambertMaterial({ map: clothTexture() }));
   cloth.rotation.x = -Math.PI / 2;
   scene.add(cloth);
-  const railMat = new T.MeshLambertMaterial({ color: 0x125e3c });
-  const woodMat = new T.MeshLambertMaterial({ color: 0x5a3216 });
-  const holeMat = new T.MeshBasicMaterial({ color: 0x050505 });
+  const railMat = new T.MeshLambertMaterial({ color: 0x1a8a52 });
+  const woodMat = new T.MeshLambertMaterial({ color: 0x8a5428 });
+  const holeMat = new T.MeshBasicMaterial({ color: 0x0a0a0a });
+  const rimMat = new T.MeshBasicMaterial({ color: 0xe8c66a }); // латунная окантовка лузы — видно издалека
   const box = (w, h, d, mat, x, y, z) => {
     const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
     m.position.set(x, y, z);
@@ -256,11 +258,15 @@ export function createBilliards3d(container, { background, onShot }) {
   }
   // лузы
   for (const [x, z, r] of [[-HX, -HZ, 0.06], [HX, -HZ, 0.06], [-HX, HZ, 0.06], [HX, HZ, 0.06], [0, -HZ - 0.02, 0.055], [0, HZ + 0.02, 0.055]]) {
-    const p = new T.Mesh(new T.CircleGeometry(r, 24), holeMat);
-    p.rotation.x = -Math.PI / 2;
     const v = S(x, z);
-    p.position.set(v.x, 0.001, v.z);
-    scene.add(p);
+    // поверх бортов (их верх — 4 см), иначе борт закрывает половину лузы
+    const p = new T.Mesh(new T.CircleGeometry(r, 32), holeMat);
+    p.rotation.x = -Math.PI / 2;
+    p.position.set(v.x, 0.0425, v.z);
+    const rim = new T.Mesh(new T.RingGeometry(r, r + 0.014, 32), rimMat);
+    rim.rotation.x = -Math.PI / 2;
+    rim.position.set(v.x, 0.043, v.z);
+    scene.add(p, rim);
   }
   // пол под столом, чтобы не висел в пустоте
   const floor = new T.Mesh(new T.PlaneGeometry(8, 8), new T.MeshLambertMaterial({ color: 0x1a1410 }));
@@ -541,10 +547,11 @@ export function createBilliards3d(container, { background, onShot }) {
   function fitCamera() {
     const aspect = width() / height();
     const fov = (camera.fov * Math.PI) / 180;
-    const needV = (L + 2 * (RAIL + WOOD) + 0.05) / 2 / Math.tan(fov / 2);
-    const needH = (W + 2 * (RAIL + WOOD) + 0.05) / 2 / Math.tan(fov / 2) / aspect;
-    const d = Math.max(needV, needH) * 1.02;
-    camera.position.set(0, d * 0.97, d * 0.22);
+    // кадр — по сукну с бортами, дерево по краям можно обрезать: стол на весь экран
+    const needV = (L + 2 * RAIL + 0.2) / 2 / Math.tan(fov / 2);
+    const needH = (W + 2 * RAIL + 0.08) / 2 / Math.tan(fov / 2) / aspect;
+    const d = Math.max(needV, needH);
+    camera.position.set(0, d * 0.995, d * 0.1);
     camera.lookAt(0, 0, 0.02);
   }
   fitCamera();
