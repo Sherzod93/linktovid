@@ -758,3 +758,23 @@ body.royal .tally { text-align: center; color: #f3d27a; }
 .pc .body .gold { stroke: #5a3d06; stroke-width: 1.5; }
 .pc.b .body > * { stroke: #140c08; }
 .pc.b .body .eye { fill: #fff3d6; }
+/* ===== 2D-шашки в королевском виде (владелец, 22.12.2026): слоновая кость и тёмный орех, золотой обод,
+   золотое кольцо и золотые бороздки; дамка — с золотой короной ===== */
+.disc { border: 2px solid #d9ae4a; }
+.disc::before { content: ""; position: absolute; inset: 14%; border-radius: 50%; border: 1.5px solid #e6bf5a; box-shadow: 0 0 0 1px #0002, inset 0 1px 2px #0003; pointer-events: none; }
+.disc.w {
+  background:
+    radial-gradient(circle at 35% 30%, #ffffffd8, #fff0 45%),
+    repeating-radial-gradient(circle, #f8eed8 0 9%, #d9b96a 9% 10.5%),
+    #f2e6cc;
+}
+.disc.b {
+  border-color: #e6bf5a;
+  background:
+    radial-gradient(circle at 35% 30%, #ffffff66, #fff0 45%),
+    repeating-radial-gradient(circle, #4a2f24 0 9%, #b88a2e 9% 10.5%),
+    #3d261d;
+}
+.disc.b::before { border-color: #f0c860; }
+.disc.king::after { position: relative; color: #ffd85a; text-shadow: 0 1px 0 #6a4a00, 0 0 5px #000c; }
+.sq.can .disc { outline-color: #ffe08a; }
