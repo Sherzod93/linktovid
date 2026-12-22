@@ -1598,7 +1598,7 @@ async function drawBilliards3d() {
   }
   if (!blCreating) {
     $('billiards3d').textContent = 'Stol yuklanmoqda…';
-    blCreating = import('./billiards3d.js?v=7' /* ?v= — поднять при правке модуля */)
+    blCreating = import('./billiards3d.js?v=12' /* ?v= — поднять при правке модуля */)
       .then((mod) => {
         bl = mod.createBilliards3d($('billiards3d'), {
           background: 0x15171f,
@@ -1659,8 +1659,8 @@ async function renderBilliards(v) {
     const tips = [
       v.inHand ? ['✋', v.inHand === 'kitchen' ? 'Oq sharni barmoq bilan surib, pastki chiziq ortiga qoʻying' : 'Oq sharni barmoq bilan istalgan joyga qoʻying'] : null,
       ['👆', 'Stol ustida barmoqni yurgizing — kiy oʻsha tomonga buriladi. ◀ ▶ — aniq toʻgʻrilash'],
-      ['⬇️', 'Oʻngdagi «Kuch» chizigʻini pastga torting va qoʻyib yuboring — zarba'],
-      ['⚪', 'Chapdagi doira: tepasi — shar oldinga ketadi, pasti — orqaga qaytadi'],
+      ['➡️', 'Pastdagi «Kuch» chizigʻini oʻngga torting va qoʻyib yuboring — zarba'],
+      ['⚪', 'Pastdagi oq doira: tepasini bossangiz — shar oldinga ketadi, pastini — orqaga qaytadi'],
     ].filter(Boolean);
     const box = el('div', 'bw-tips');
     if (Number(localStorage.getItem('billiardsShots') ?? 0) < 4)
@@ -1669,7 +1669,7 @@ async function renderBilliards(v) {
         row.append(el('span', 'bw-tip-i', icon), el('span', '', text));
         box.append(row);
       }
-    else box.append(el('div', 'bw-tip short', `${v.inHand ? '✋ oq sharni qoʻying · ' : ''}👆 moʻljal · ⬇️ kuch · ⚪ aylanish`));
+    else box.append(el('div', 'bw-tip short', `${v.inHand ? '✋ oq sharni qoʻying · ' : ''}👆 moʻljal · ➡️ kuch · ⚪ aylanish`));
     $('table').prepend(box);
   }
   const name = (c) => v.players.find((p) => p.side === c)?.name ?? '';

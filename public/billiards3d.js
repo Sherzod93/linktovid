@@ -213,13 +213,17 @@ function createSound() {
 
 export function createBilliards3d(container, { background, onShot }) {
   const sound = createSound();
-  const width = () => container.clientWidth || 300;
-  const height = () => container.clientHeight || 500;
+  // стол — в своей рамке (.bl-stage), управление — панелью под ним, чтобы ничего не закрывало борта и лузы
+  const stageEl = document.createElement('div');
+  stageEl.className = 'bl-stage';
+  container.replaceChildren(stageEl);
+  const width = () => stageEl.clientWidth || 300;
+  const height = () => stageEl.clientHeight || 500;
   const renderer = new T.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(width(), height());
   renderer.outputColorSpace = T.SRGBColorSpace;
-  container.replaceChildren(renderer.domElement);
+  stageEl.append(renderer.domElement);
 
   const scene = new T.Scene();
   scene.background = new T.Color(background);
@@ -342,17 +346,17 @@ export function createBilliards3d(container, { background, onShot }) {
     mesh.visible = len > 0.002;
     mesh.scale.y = Math.max(0.001, len);
     mesh.position.set((a.x + b.x) / 2, 0.0015, (a.z + b.z) / 2);
-    mesh.rotation.set(-Math.PI / 2, 0, Math.atan2(b.x - a.x, -(b.z - a.z)) + Math.PI);
+    // плоскость вытянута по своей Y; после поворота на −90° по X её Y смотрит в (−sinθ, 0, −cosθ) — это и есть a→b
+    mesh.rotation.set(-Math.PI / 2, 0, Math.atan2(-(b.x - a.x), -(b.z - a.z)));
   }
 
   // ---------- DOM: сила, винт, доводка ----------
-  container.style.position = 'relative';
   const ui = document.createElement('div');
   ui.className = 'bl-ui';
   ui.innerHTML =
-    '<div class="bl-power"><div class="bl-power-fill"></div><div class="bl-power-n">Kuch</div></div>' +
     '<div class="bl-spin" title="Biltaning qayeriga urish"><div class="bl-spin-dot"></div></div>' +
-    '<div class="bl-fine"><button type="button" data-d="-1">◀</button><button type="button" data-d="1">▶</button></div>';
+    '<div class="bl-fine"><button type="button" data-d="-1">◀</button><button type="button" data-d="1">▶</button></div>' +
+    '<div class="bl-power"><div class="bl-power-fill"></div><div class="bl-power-n">Kuch → torting</div></div>';
   container.append(ui);
   const powerEl = ui.querySelector('.bl-power');
   const fill = ui.querySelector('.bl-power-fill');
@@ -406,12 +410,13 @@ export function createBilliards3d(container, { background, onShot }) {
     e.stopPropagation();
     if (!state.canShoot) return;
     const r = powerEl.getBoundingClientRect();
-    const y0 = e.clientY;
+    const x0 = e.clientX;
     const set = (ev) => {
-      state.power = Math.max(0, Math.min(1, (ev.clientY - y0) / (r.height * 0.9)));
-      fill.style.height = `${state.power * 100}%`;
+      // тянуть вправо по полосе — сильнее; вернуть палец назад — отмена
+      state.power = Math.max(0, Math.min(1, (ev.clientX - x0) / (r.width * 0.85)));
+      fill.style.width = `${state.power * 100}%`;
       fill.style.background = `hsl(${120 - state.power * 120},85%,50%)`;
-      powerN.textContent = state.power > 0.01 ? `${Math.round(state.power * 100)}%` : 'Kuch';
+      powerN.textContent = state.power > 0.01 ? `${Math.round(state.power * 100)}%` : 'Kuch → torting';
     };
     const mv = (ev) => set(ev);
     const up = () => {
@@ -420,8 +425,8 @@ export function createBilliards3d(container, { background, onShot }) {
       removeEventListener('pointercancel', up);
       if (state.power > 0.02) shoot();
       state.power = 0;
-      fill.style.height = '0%';
-      powerN.textContent = 'Kuch';
+      fill.style.width = '0%';
+      powerN.textContent = 'Kuch → torting';
     };
     addEventListener('pointermove', mv);
     addEventListener('pointerup', up);
@@ -545,14 +550,43 @@ export function createBilliards3d(container, { background, onShot }) {
 
   // ---------- камера: над столом, чуть со стороны игрока ----------
   function fitCamera() {
-    const aspect = width() / height();
-    const fov = (camera.fov * Math.PI) / 180;
-    // кадр — по сукну с бортами, дерево по краям можно обрезать: стол на весь экран
-    const needV = (L + 2 * RAIL + 0.2) / 2 / Math.tan(fov / 2);
-    const needH = (W + 2 * RAIL + 0.08) / 2 / Math.tan(fov / 2) / aspect;
-    const d = Math.max(needV, needH);
-    camera.position.set(0, d * 0.995, d * 0.1);
-    camera.lookAt(0, 0, 0.02);
+    // Стол вдвое длиннее ширины, а экран телефона шире — сверху по бокам оставались пустые полосы.
+    // Камера смотрит со стороны игрока под наклоном: длина стола сокращается, и он встаёт на всю ширину.
+    // Наклон — сколько нужно под пропорции экрана (0…40°); расстояние — минимальное, при котором
+    // все углы стола с бортами (и лузами) в кадре.
+    camera.aspect = width() / height();
+    const ex = W / 2 + RAIL + 0.03;
+    const ez = L / 2 + RAIL + 0.04;
+    const corners = [];
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) corners.push(new T.Vector3(sx * ex, 0.05, sz * ez));
+    const tableAspect = ex / ez;
+    const tilt = Math.max(0, Math.min(0.7, Math.acos(Math.min(1, tableAspect / camera.aspect)) * 0.9));
+    let tz = 0; // куда смотрит камера вдоль стола — подбирается, чтобы поля сверху и снизу были равны
+    const fits = (d) => {
+      camera.position.set(0, d * Math.cos(tilt), tz + d * Math.sin(tilt));
+      camera.lookAt(0, 0, tz);
+      camera.updateMatrixWorld();
+      camera.updateProjectionMatrix();
+      return corners.every((c) => {
+        const p = c.clone().project(camera);
+        return Math.abs(p.x) <= 0.98 && Math.abs(p.y) <= 0.98 && p.z < 1;
+      });
+    };
+    let hi = 30;
+    for (let round = 0; round < 5; round++) {
+      let lo = 0.5;
+      hi = 30;
+      for (let k = 0; k < 30; k++) {
+        const mid = (lo + hi) / 2;
+        if (fits(mid)) hi = mid;
+        else lo = mid;
+      }
+      fits(hi);
+      const ys = corners.map((c) => c.clone().project(camera).y);
+      const mid = (Math.max(...ys) + Math.min(...ys)) / 2;
+      if (Math.abs(mid) < 0.01) break;
+      tz -= mid * ez * 0.6; // стол ниже центра кадра (mid < 0) — смотреть ближе к игроку
+    }
   }
   fitCamera();
 

@@ -606,18 +606,19 @@ body.qz-show .qz-modal-title { color: #ffd36b; }
 .bw-tip-i { width: 20px; flex: none; text-align: center; }
 .bw-tip.short { justify-content: center; color: var(--hint); }
 
-/* бильярд: стол во всю ширину, длинной стороной вдоль экрана */
-#billiards3d { position: relative; aspect-ratio: 9 / 15; max-height: 66vh; width: auto; touch-action: none; }
-.bl-ui { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .2s; }
-.bl-ui.on { opacity: 1; }
-.bl-ui.on > * { pointer-events: auto; }
-.bl-power { position: absolute; right: 6px; top: 18%; width: 30px; height: 56%; border-radius: 15px; background: rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.7); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-start; touch-action: none; }
-.bl-power-fill { width: 100%; height: 0%; }
-.bl-power-n { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; color: #fff; font-size: 10px; font-weight: 700; text-shadow: 0 1px 2px #000; }
-.bl-spin { position: absolute; left: 8px; bottom: 10px; width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff, #ddd 60%, #aaa); border: 2px solid rgba(0,0,0,.4); touch-action: none; }
-.bl-spin-dot { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #d32f2f; box-shadow: 0 0 0 2px #fff; }
-.bl-fine { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); display: flex; gap: 10px; }
-.bl-fine button { width: 46px; height: 36px; border-radius: 10px; border: none; background: rgba(0,0,0,.5); color: #fff; font-size: 18px; touch-action: none; }
+/* бильярд: стол во всю ширину и почти во всю высоту экрана, управление — панелью под столом */
+#billiards3d { width: min(100vw - 8px, 560px); aspect-ratio: auto; height: auto; touch-action: none; }
+.bl-stage { width: 100%; height: clamp(360px, calc(100vh - 250px), 900px); }
+.bl-stage canvas { display: block; width: 100% !important; height: 100% !important; border-radius: 12px; touch-action: none; }
+.bl-ui { display: flex; align-items: center; gap: 10px; margin-top: 8px; opacity: .35; transition: opacity .2s; pointer-events: none; }
+.bl-ui.on { opacity: 1; pointer-events: auto; }
+.bl-spin { position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff, #ddd 60%, #aaa); border: 2px solid rgba(0,0,0,.4); touch-action: none; }
+.bl-spin-dot { position: absolute; left: 50%; top: 50%; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: #d32f2f; box-shadow: 0 0 0 2px #fff; }
+.bl-fine { display: flex; gap: 6px; flex: none; }
+.bl-fine button { width: 42px; height: 40px; border-radius: 10px; border: none; background: var(--card); color: var(--text); font-size: 17px; touch-action: none; }
+.bl-power { position: relative; flex: 1; height: 40px; border-radius: 20px; background: var(--card); border: 2px solid var(--accent); overflow: hidden; touch-action: none; }
+.bl-power-fill { height: 100%; width: 0%; }
+.bl-power-n { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: var(--text); pointer-events: none; }
 .bl-board { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .bl-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: var(--card); }
 .bl-row.now { outline: 2px solid var(--accent); }
@@ -629,5 +630,3 @@ body.qz-show .qz-modal-title { color: #ffd36b; }
 .bl-dot.b1, .bl-dot.b9 { --c: #f2c200; } .bl-dot.b2, .bl-dot.b10 { --c: #1d4fd0; } .bl-dot.b3, .bl-dot.b11 { --c: #d8261c; }
 .bl-dot.b4, .bl-dot.b12 { --c: #5b2a86; } .bl-dot.b5, .bl-dot.b13 { --c: #f07a14; } .bl-dot.b6, .bl-dot.b14 { --c: #137a3a; } .bl-dot.b7, .bl-dot.b15 { --c: #7a1d1d; }
 .bl-dot.b1, .bl-dot.b2, .bl-dot.b3, .bl-dot.b4, .bl-dot.b5, .bl-dot.b6, .bl-dot.b7 { background: var(--c); box-shadow: inset 0 0 0 5px var(--c), inset 0 0 0 9px #fff; }
-/* бильярд шире: на всю ширину экрана, выше прежнего (владелец: «экран шире, видно хорошо») */
-#billiards3d { width: min(100vw - 8px, 560px); aspect-ratio: 10 / 17; max-height: 80vh; }
