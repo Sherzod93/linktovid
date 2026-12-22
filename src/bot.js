@@ -18,6 +18,7 @@ import { transcribe, sttReady } from './transcribe.js';
 import { youtubeWatch } from './youtube-check.js';
 import { Birthdays, parseBirthday, formatBirthday, congratulate, birthdayPrompt, fallbackBirthday } from './birthdays.js';
 import { esc } from './games/util.js';
+import { LiveLocation } from './live-location.js';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
@@ -436,6 +437,20 @@ async function askAiQuestion(ctx) {
 // «@бот ai вопрос» — так приходит текст, вставленный кнопкой «Savol yozish»: inline-результатов бот
 // не даёт, и Telegram отправляет набранное обычным сообщением.
 const aiMention = (ctx, text) => text.match(new RegExp(`^@${ctx.me.username}\\s+ai\\b\\s*([\\s\\S]*)$`, 'i'))?.[1].trim();
+// Живая геопозиция владельца в одну группу по расписанию — настройка liveLocation в config.json, null выключает.
+// Обновления приходят из лички владельца: новое сообщение с геопозицией и правки «живой» точки.
+const liveLocation = config.liveLocation?.chatId
+  ? new LiveLocation(bot.api, { ...config.liveLocation, file: fileURLToPath(new URL('../data/live-location.json', import.meta.url)) })
+  : null;
+if (liveLocation) {
+  await liveLocation.load();
+  bot.on(['message:location', 'edited_message:location'], (ctx, next) => {
+    const m = ctx.msg;
+    if (ctx.chat.type !== 'private' || ctx.from?.id !== liveLocation.userId) return next();
+    return liveLocation.onLocation(ctx.from.id, ctx.chat.type, m.location);
+  });
+}
+
 bot.on('inline_query', (ctx) => ctx.answerInlineQuery([], { cache_time: 300 }));
 bot.on('message:text', (ctx, next) => {
   const q = aiMention(ctx, ctx.message.text);
@@ -748,6 +763,7 @@ bot
       setMenus();
       startYoutubeCheck();
       startBirthdays();
+      liveLocation?.start();
     },
   })
   .catch((e) => {

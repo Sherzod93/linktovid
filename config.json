@@ -27,6 +27,13 @@
     "actions": true,
     "claude": null
   },
+  "liveLocation": {
+    "chatId": -1001754128537,
+    "userId": 1334330602,
+    "hour": 19,
+    "hours": 8,
+    "label": "📍 Sherzodning jonli joylashuvi — soat 03:00 gacha"
+  },
   "birthdays": {
     "hour": 9
   },
