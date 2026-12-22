@@ -466,8 +466,9 @@ export function createBilliards3d(container, { background, onShot }) {
       g.fillStyle = i % 2 ? 'rgba(255,160,175,0.05)' : 'rgba(0,0,0,0.09)';
       g.fillRect((i * 97) % 256, (i * 57 + ((i * i) % 31)) % 256, 2, 4);
     }
-    g.strokeStyle = 'rgba(232,193,96,0.75)';
-    g.lineWidth = 3;
+    // узор бледный (владелец, 22.12.2026): ковёр не должен отвлекать от стола
+    g.strokeStyle = 'rgba(232,193,96,0.2)';
+    g.lineWidth = 2;
     g.beginPath();
     g.moveTo(128, 0);
     g.lineTo(256, 128);
@@ -475,7 +476,7 @@ export function createBilliards3d(container, { background, onShot }) {
     g.lineTo(0, 128);
     g.closePath();
     g.stroke();
-    g.fillStyle = 'rgba(232,193,96,0.85)';
+    g.fillStyle = 'rgba(232,193,96,0.26)';
     for (const [x, y] of [[128, 128], [0, 0], [256, 0], [0, 256], [256, 256]]) {
       g.beginPath();
       g.moveTo(x, y - 14);

@@ -2,7 +2,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWebServer } from '../src/web/server.js';
-import { createRoom, getRoom } from '../src/web/rooms.js';
+import { createRoom, getRoom, tallyLines } from '../src/web/rooms.js';
 import { bura } from '../src/games/bura.js';
 import { mafia as mafiaCore } from '../src/games/mafia-core.js';
 import { quietMoves } from '../src/games/checkers.js';
@@ -501,6 +501,16 @@ test('реванш: с человеком — когда согласны оба
   assert.deepEqual(room.colors, { w: b, b: w }, 'цвета поменялись');
   assert.equal(room.state.c.history().length, 0);
   assert.equal(yes.body.rematch, null);
+  // счёт партий копится через реванш: первую выиграл w (b сдался), вторую — он же после сдачи b
+  assert.equal(room.tally.games, 1);
+  assert.equal(room.tally.wins.get(w), 1);
+  assert.deepEqual(tallyLines(room), [], 'после одной партии общий счёт в итоге не нужен');
+  assert.equal(tallyLines(room, 1).length, 3, 'на старте реванша счёт уже виден');
+  await call(room.id, 'resign', w);
+  const lines = tallyLines(room);
+  assert.match(lines[0], /2 ta oʻyin/);
+  assert.match(lines[1], new RegExp(`U${w} — <b>1</b>`));
+  assert.match(lines[2], new RegExp(`U${b} — <b>1</b>`));
 
   const solo = await fetch(`${base}/api/solo`, { method: 'POST', headers: { Authorization: `tma ${init(99)}` }, body: JSON.stringify({ game: 'checkers', level: 0 }) }).then((r) => r.json());
   const br = getRoom(solo.id);

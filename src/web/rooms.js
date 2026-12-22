@@ -459,6 +459,10 @@ function rollback(room, uid) {
   room.undo.length = i + 1;
   room.undoAsk = null;
   room.over = null; // мат или сдача — тоже отменяются
+  if (room.counted !== undefined) {
+    count(room, -1); // партия продолжается — из счёта её убираем
+    room.counted = undefined;
+  }
   settle(room, 'move');
   return null;
 }
@@ -491,16 +495,53 @@ export function undo(room, uid, answer) {
   return null;
 }
 
+// ---------- счёт партий в комнате ----------
+// Реванш начинает новую партию в той же комнате, и карточка в группе показывала только её. Счёт копится
+// через все реванши (владелец, 22.12.2026): сколько партий сыграно, кто сколько выиграл, сколько ничьих.
+/** Кто выиграл законченную партию: список id; [] — ничья; null — победителя по итогу не определить. */
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+function winnersOf(room) {
+  const st = room.over;
+  if (Array.isArray(st.winners)) return st.winners.map(Number);
+  if (!('winner' in st)) return null;
+  if (st.winner === null || st.winner === undefined) return [];
+  if (room.colors && (st.winner === 'w' || st.winner === 'b')) return [room.colors[st.winner]];
+  return room.players.includes(st.winner) ? [st.winner] : null;
+}
+function count(room, sign) {
+  const t = (room.tally ??= { games: 0, draws: 0, wins: new Map() });
+  const won = room.counted;
+  t.games += sign;
+  if (won && !won.length) t.draws += sign;
+  for (const id of won ?? []) t.wins.set(id, (t.wins.get(id) ?? 0) + sign);
+}
+/** Строки счёта для карточки в группе; пусто, пока сыграно меньше min партий. */
+export function tallyLines(room, min = 2) {
+  const t = room.tally;
+  if (!t || t.games < min) return [];
+  const rows = room.players
+    .map((id) => ({ name: room.names.get(id) ?? 'Oʻyinchi', n: t.wins.get(id) ?? 0 }))
+    .sort((a, b) => b.n - a.n)
+    .map((p) => `${esc(p.name)} — <b>${p.n}</b>`);
+  if (t.draws) rows.push(`🤝 durang — <b>${t.draws}</b>`);
+  return [`📊 <b>Umumiy hisob</b> (${t.games} ta oʻyin):`, ...rows];
+}
+
 /** После хода: партия кончилась — запомнить итог; разослать обновление. */
 function settle(room, event) {
   const st = room.over ?? rules(room).status(room);
   if (st.over) room.over = st;
+  if (st.over && room.counted === undefined) {
+    room.counted = winnersOf(room); // один раз за партию
+    count(room, 1);
+  }
   changed(room, st.over ? 'end' : event);
 }
 
 function begin(room, level, colors) {
   rules(room).begin(room, level, colors);
   room.over = null;
+  room.counted = undefined;
   room.rematch = [];
   room.undo = [];
   room.undoAsk = null;

@@ -523,7 +523,7 @@ const quizRoom = {
     const best = room.state.ps[top].prize;
     const winners = room.state.order.filter((id) => room.state.ps[id].prize === best && best > 0);
     const names = winners.map((id) => room.names.get(Number(id))).join(', ');
-    return { ...st, text: best ? `🏆 ${names} — ${quiz.money(best)}` : 'Hech kim yutmadi.' };
+    return { ...st, winners: winners.map(Number), text: best ? `🏆 ${names} — ${quiz.money(best)}` : 'Hech kim yutmadi.' };
   },
   view(room, uid, st) {
     const s = room.state;
@@ -647,8 +647,9 @@ const bowlingRoom = {
     const s = room.state;
     if (!s.done) return { over: false };
     const [best] = bowling.ranking(s);
-    const top = bowling.ranking(s).filter((r) => !r.out && r.total === best.total).map((r) => room.names.get(Number(r.id)));
-    return { over: true, kind: 'bowling', text: s.order.length > 1 ? `🏆 ${top.join(', ')} — ${best.total} ochko` : `Natija: ${best.total} ochko` };
+    const first = bowling.ranking(s).filter((r) => !r.out && r.total === best.total);
+    const top = first.map((r) => room.names.get(Number(r.id)));
+    return { over: true, kind: 'bowling', winners: s.order.length > 1 ? first.map((r) => Number(r.id)) : undefined, text: s.order.length > 1 ? `🏆 ${top.join(', ')} — ${best.total} ochko` : `Natija: ${best.total} ochko` };
   },
   view(room, uid, st) {
     const s = room.state;

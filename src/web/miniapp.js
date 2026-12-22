@@ -3,7 +3,7 @@
 // в личке кнопкой web_app (партия с ботами), в группе — комнатой со ссылкой «Oʻynash».
 import { InlineKeyboard } from 'grammy';
 import { createWebServer } from './server.js';
-import { createRoom, GAMES, summary, persistRooms, setNotifier } from './rooms.js';
+import { createRoom, GAMES, summary, tallyLines, persistRooms, setNotifier } from './rooms.js';
 import { setQuizSource } from './adapters.js';
 import path from 'node:path';
 import { quizSource } from '../games/quiz-ai.js';
@@ -114,7 +114,9 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
       const watchKb = new InlineKeyboard().url('👀 Tomosha qilish', link(r));
       const head = event === 'start' ? `<b>${GAMES[r.game]}</b> — oʻyin boshlandi` : `🏁 <b>${GAMES[r.game]}</b> — oʻyin tugadi`;
       const foot = event === 'start' ? ['', '👀 Kuzatish uchun pastdagi tugmani bosing.'] : [];
-      const text = [head, '', ...summary(r), ...foot].join('\n');
+      // счёт всех партий комнаты: после реванша карточка показывает новую партию, а прежние итоги не теряются
+      const tally = tallyLines(r, event === 'start' ? 1 : 2);
+      const text = [head, '', ...summary(r), ...(tally.length ? ['', ...tally] : []), ...foot].join('\n');
       safe(bot.api.editMessageText(r.chatId, r.msgId, text, { parse_mode: 'HTML', reply_markup: watchKb }));
     };
   }
