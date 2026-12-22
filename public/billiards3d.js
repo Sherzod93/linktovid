@@ -302,11 +302,12 @@ export function createBilliards3d(container, { background, onShot }) {
       const d = Math.hypot(dx, dz);
       if (d > 1e-5 && d < 0.5) {
         axis.set(dz, 0, -dx).normalize();
-        m.rotateOnWorldAxis(axis, d / R);
+        m.rotateOnWorldAxis(axis, d / (R * m.scale.x));
       }
     }
     m.visible = true;
     m.position.copy(v);
+    m.position.y = R * m.scale.x; // в 2D шар крупнее — стоит на сукне, а не утоплен
   }
 
   // ---------- кий и прицел ----------
@@ -555,6 +556,14 @@ export function createBilliards3d(container, { background, onShot }) {
 
   // ---------- камера: над столом, чуть со стороны игрока ----------
   function fitCamera() {
+    // 2D: шары рисуются в 1,5 раза крупнее (владелец: «шары больше в 2D»); физика та же — у сервера R не меняется
+    const bs = viewMode === '2d' ? 1.5 : 1;
+    for (const m of balls) {
+      m.scale.setScalar(bs);
+      m.position.y = R * bs;
+    }
+    ghost.scale.setScalar(bs);
+    bad.scale.setScalar(bs);
     // Стол вдвое длиннее ширины, а экран телефона шире — сверху по бокам оставались пустые полосы.
     // Камера смотрит со стороны игрока под наклоном: длина стола сокращается, и он встаёт на всю ширину.
     // Наклон — сколько нужно под пропорции экрана (0…40°); расстояние — минимальное, при котором
