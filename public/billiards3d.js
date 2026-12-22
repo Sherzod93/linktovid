@@ -229,8 +229,8 @@ export function createBilliards3d(container, { background, onShot }) {
   scene.background = new T.Color(background);
   // узкий угол обзора и камера почти сверху — меньше искажений, шары у дальнего борта не мельчают
   const camera = new T.PerspectiveCamera(28, width() / height(), 0.05, 120);
-  // вид: '2d' — строго сверху, почти без перспективы (по умолчанию, владелец 22.12.2026), '3d' — с наклона от игрока
-  let viewMode = localStorage.getItem('billiardsView') === '3d' ? '3d' : '2d';
+  // вид: '3d' — с наклона от игрока (по умолчанию, владелец 22.12.2026), '2d' — строго сверху, почти без перспективы
+  let viewMode = localStorage.getItem('billiardsView') === '2d' ? '2d' : '3d';
   scene.add(new T.HemisphereLight(0xffffff, 0x446644, 2.2));
   const lamp = new T.DirectionalLight(0xfff6e0, 2.2);
   lamp.position.set(0.3, 4, 0.5);
@@ -563,6 +563,9 @@ export function createBilliards3d(container, { background, onShot }) {
       m.position.y = R * bs;
     }
     ghost.scale.setScalar(bs);
+    // кий в 2D сверху выглядит ниткой — вдвое толще (длина та же)
+    const ct = viewMode === '2d' ? 2.2 : 1;
+    cue.scale.set(ct, ct, 1);
     bad.scale.setScalar(bs);
     // Стол вдвое длиннее ширины, а экран телефона шире — сверху по бокам оставались пустые полосы.
     // Камера смотрит со стороны игрока под наклоном: длина стола сокращается, и он встаёт на всю ширину.
@@ -766,7 +769,7 @@ export function createBilliards3d(container, { background, onShot }) {
       return viewMode;
     },
     setView(m) {
-      viewMode = m === '3d' ? '3d' : '2d';
+      viewMode = m === '2d' ? '2d' : '3d';
       localStorage.setItem('billiardsView', viewMode);
       fitCamera();
     },
