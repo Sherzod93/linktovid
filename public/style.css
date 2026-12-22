@@ -633,3 +633,5 @@ body.qz-show .qz-modal-title { color: #ffd36b; }
 .bl-balls { flex-wrap: wrap; justify-content: flex-end; flex: 1; }
 .bl-dot.b8 { --c: #111; background: #111; color: #fff; box-shadow: none; }
 .bl-count { flex: none; min-width: 22px; text-align: right; font-weight: 700; font-size: 15px; }
+/* бильярд 2D: стол вдвое длиннее ширины — рамка выше, чтобы стол встал шире */
+#billiards3d.bl-2d .bl-stage { height: clamp(380px, calc(100vh - 150px), 1000px); }

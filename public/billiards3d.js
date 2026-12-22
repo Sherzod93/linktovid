@@ -556,24 +556,28 @@ export function createBilliards3d(container, { background, onShot }) {
 
   // ---------- камера: над столом, чуть со стороны игрока ----------
   function fitCamera() {
-    // 2D: шары рисуются в 1,5 раза крупнее (владелец: «шары больше в 2D»); физика та же — у сервера R не меняется
-    const bs = viewMode === '2d' ? 1.5 : 1;
+    // 2D: шары рисуются в 1,25 раза крупнее (владелец: «шары больше в 2D»); физика та же — у сервера R не меняется
+    const bs = viewMode === '2d' ? 1.25 : 1;
     for (const m of balls) {
       m.scale.setScalar(bs);
       m.position.y = R * bs;
     }
     ghost.scale.setScalar(bs);
-    // кий в 2D сверху выглядит ниткой — вдвое толще (длина та же)
-    const ct = viewMode === '2d' ? 2.2 : 1;
+    // кий в 2D сверху выглядит ниткой — в 1,5 раза толще (длина та же)
+    const ct = viewMode === '2d' ? 1.5 : 1;
     cue.scale.set(ct, ct, 1);
     bad.scale.setScalar(bs);
     // Стол вдвое длиннее ширины, а экран телефона шире — сверху по бокам оставались пустые полосы.
     // Камера смотрит со стороны игрока под наклоном: длина стола сокращается, и он встаёт на всю ширину.
     // Наклон — сколько нужно под пропорции экрана (0…40°); расстояние — минимальное, при котором
     // все углы стола с бортами (и лузами) в кадре.
+    // 2D: рамка выше (класс bl-2d), поля вокруг сукна с бортами — минимальные: стол как можно шире
+    container.classList.toggle('bl-2d', viewMode === '2d');
+    renderer.setSize(width(), height()); // высота рамки зависит от вида
     camera.aspect = width() / height();
-    const ex = W / 2 + RAIL + 0.03;
-    const ez = L / 2 + RAIL + 0.04;
+    const flat = viewMode === '2d';
+    const ex = W / 2 + RAIL + (flat ? 0.012 : 0.03);
+    const ez = L / 2 + RAIL + (flat ? 0.02 : 0.04);
     const corners = [];
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) corners.push(new T.Vector3(sx * ex, 0.05, sz * ez));
     const tableAspect = ex / ez;
