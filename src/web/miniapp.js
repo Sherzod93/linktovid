@@ -9,6 +9,7 @@ import path from 'node:path';
 import { quizSource } from '../games/quiz-ai.js';
 import { QuizHistory } from '../games/quiz-history.js';
 import { esc, safe, isGroupChat } from '../games/util.js';
+import { TIME_CONTROLS } from '../games/chess-clock.js';
 
 const MEMBER = new Set(['creator', 'administrator', 'member', 'restricted']);
 
@@ -61,11 +62,14 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
   });
 
   // /chess, /checkers, /bura, /mafia — в личке кнопка Mini App, в группе сразу комната этой игры
+  // /chess blitz — сразу с часами: bullet, blitz (3+2), blitz5, rapid, classic
+  const TC_WORDS = { bullet: 'bullet', bullit: 'bullet', blitz: 'blitz3', blits: 'blitz3', blitz3: 'blitz3', blitz5: 'blitz5', rapid: 'rapid', tez: 'rapid', classic: 'classic', klassika: 'classic' };
   for (const game of Object.keys(GAMES)) {
     bot.command(game, async (ctx) => {
       if (!isGroupChat(ctx)) return soloButton(ctx, game);
       const m = await ctx.reply('⏳');
-      await openRoom(ctx, game, m.message_id);
+      const tc = game === 'chess' ? TC_WORDS[String(ctx.match ?? '').trim().toLowerCase()] : undefined;
+      await openRoom(ctx, game, m.message_id, tc);
     });
   }
 
@@ -77,9 +81,10 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
   });
 
   // комната игры в группе: сообщение msgId становится её карточкой со ссылкой «Oʻynash»
-  async function openRoom(ctx, game, msgId) {
+  async function openRoom(ctx, game, msgId, tc) {
     const room = createRoom({ game, chatId: ctx.chat.id });
     room.msgId = msgId;
+    if (tc) room.tc = tc;
     const kb = new InlineKeyboard().url('▶️ Oʻynash', link(room));
     attachCard(room);
     const how = game === 'bowling'
@@ -90,7 +95,8 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
       ? 'Xona ochiq: «Oʻynash»ni bosganlar (2–6 kishi) oʻyinga qoʻshiladi, xonani ochgan odam botlarni qoʻshib, oʻyinni boshlaydi.'
       : game === 'mafia'
       ? 'Xona ochiq: «Oʻynash»ni bosganlar (4–20 kishi) oʻyinga qoʻshiladi, xonani ochgan odam oʻyinni boshlaydi (kam boʻlsa — botlar bilan). Rolingizni faqat oʻzingiz koʻrasiz.'
-      : 'Xona ochiq: «Oʻynash»ni birinchi bosgan ikki kishi oʻynaydi, qolganlar tomosha qiladi. Bitta oʻyinchi bot bilan ham oʻynashi mumkin.';
+      : 'Xona ochiq: «Oʻynash»ni birinchi bosgan ikki kishi oʻynaydi, qolganlar tomosha qiladi. Bitta oʻyinchi bot bilan ham oʻynashi mumkin.' +
+        (game === 'chess' ? `\n⏱ Rejim: ${TIME_CONTROLS[room.tc ?? 'none'].label} (xonani ochgan oʻzgartira oladi; /chess blitz, /chess rapid, /chess bullet)` : '');
     await safe(ctx.api.editMessageText(room.chatId, room.msgId, `<b>${GAMES[game]}</b>\n${how}`, { parse_mode: 'HTML', reply_markup: kb }));
   }
 

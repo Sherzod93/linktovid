@@ -25,6 +25,7 @@ import { bura, points, MIN_PLAYERS, MAX_PLAYERS } from '../games/bura.js';
 import { mafia, top, ROLE, EXTEND_SEC, NIGHT_SEC, DAY_SEC, huntersCount, MIN_PLAYERS as MAFIA_MIN, MAX_PLAYERS as MAFIA_MAX } from '../games/mafia-core.js';
 import * as quiz from '../games/quiz.js';
 import * as bowling from '../games/bowling.js';
+import { TIME_CONTROLS, createClock, clockMoved, clockReset, clockDeadline, clockView, canMate } from '../games/chess-clock.js';
 import { shuffle, esc } from '../games/util.js';
 import { checkersBotMoves, checkersWinPct, CHECKERS_LEVELS } from '../games/ai.js';
 import { stockfishEval } from '../games/stockfish.js';
@@ -82,8 +83,32 @@ function duel(engine) {
   };
 }
 
+// часы (src/games/chess-clock.js): режим room.tc выбирают до начала, часы — room.clock, новые в каждой партии
+const syncClock = (room) => clockMoved(room.clock, room.state.c.turn(), room.state.c.history().length);
+const chessDuel = duel(chess);
+
 const chessRoom = {
-  ...duel(chess),
+  ...chessDuel,
+  timeControls: Object.entries(TIME_CONTROLS).map(([key, t]) => ({ key, label: t.label })),
+  begin(room, level, colors) {
+    chessDuel.begin(room, level, colors);
+    room.clock = createClock(room.tc);
+  },
+  deadline: (room) => clockDeadline(room.clock),
+  // флаг упал: проигрыш, но если у соперника не хватает фигур на мат — ничья (как в правилах FIDE)
+  timeout(room) {
+    const c = room.clock;
+    if (!c) return;
+    const now = Date.now();
+    if (c.since + c[c.turn] > now + 50) return; // часы сдвинулись (ход успел раньше)
+    c[c.turn] = 0;
+    const loser = c.turn;
+    const winner = loser === 'w' ? 'b' : 'w';
+    const name = room.names.get(room.colors[loser]);
+    room.over = canMate(room.state.c.fen(), winner)
+      ? { over: true, winner, text: `${name} vaqti tugadi.` }
+      : { over: true, winner: null, text: `${name} vaqti tugadi, lekin raqibda mot qilishga kuch yoʻq.` };
+  },
   view(room, uid, st) {
     const s = room.state;
     const me = this.colorOf(room, uid);
@@ -97,6 +122,7 @@ const chessRoom = {
       last: s.lastMove ?? null,
       history: s.c.history(),
       legal: myTurn ? s.c.moves({ verbose: true }).map((m) => ({ from: m.from, to: m.to })) : [],
+      clock: clockView(room.clock),
       status: this.statusView(st),
     };
   },
@@ -106,6 +132,7 @@ const chessRoom = {
     if (!s.c.moves({ verbose: true }).some((m) => m.from === from && m.to === to)) return 'Bunday yurib boʻlmaydi.';
     const done = s.c.move({ from, to, promotion: 'q' }); // превращение — всегда в ферзя
     s.lastMove = { from, to, san: done.san };
+    syncClock(room);
     return null;
   },
   // отмена хода в игре с ботом (rooms.undo): снимок позиции с историей ходов
@@ -116,6 +143,7 @@ const chessRoom = {
     c.loadPgn(snap.pgn);
     room.state.c = c;
     room.state.lastMove = snap.lastMove;
+    clockReset(room.clock, c.turn(), c.history().length);
   },
   async botAct(room) {
     const s = room.state;
@@ -124,6 +152,7 @@ const chessRoom = {
     if (room.over || s.c.history().length === before) return false; // пока думал, партию сдали
     const m = s.c.history({ verbose: true }).at(-1);
     s.lastMove = { from: m.from, to: m.to, san: m.san };
+    syncClock(room);
     return true;
   },
   // автопилот владельца: ход выбранного уровня (по умолчанию сильнейшего) за того, чей ход

@@ -35,7 +35,7 @@ export { BOT_ID };
 
 /** Что показать в меню Mini App: игры, их уровни ботов и сколько игроков. */
 export const gameList = () =>
-  Object.entries(ADAPTERS).map(([key, a]) => ({ key, title: a.title, levels: a.levels, min: a.min, max: a.max, soloBots: a.soloBots ?? null, noBots: Boolean(a.noBots) }));
+  Object.entries(ADAPTERS).map(([key, a]) => ({ key, title: a.title, levels: a.levels, tcs: a.timeControls ?? null, min: a.min, max: a.max, soloBots: a.soloBots ?? null, noBots: Boolean(a.noBots) }));
 
 export function createRoom({ game, chatId }) {
   if (!ADAPTERS[game]) throw new Error(`нет игры ${game}`);
@@ -71,6 +71,8 @@ export function view(room, uid) {
     autoLevel: canAuto(room, uid) ? autoLevelOf(room, uid) : null, // уровень автопилота (номер в levels)
     hint: canAuto(room, uid) && room.hint?.uid === uid && room.hint.key === rules(room).posKey(room) ? room.hint.move : null,
     levels: a.levels,
+    tcs: a.timeControls ?? null, // шахматы: режимы часов; tc — выбранный
+    tc: room.tc ?? 'none',
     min: a.min,
     max: a.max,
     noBots: Boolean(a.noBots),
@@ -500,6 +502,17 @@ function begin(room, level, colors) {
   room.undoNo = null;
   room.eval = null; // шансы прошлой партии
   changed(room, 'start');
+}
+
+/** Режим часов (шахматы): выбирает создатель до начала партии или между партиями. */
+export function setTimeControl(room, uid, tc, boss = false) {
+  const a = rules(room);
+  if (!a.timeControls?.some((t) => t.key === tc)) return 'Bunday rejim yoʻq.';
+  if (uid !== room.creator && !boss) return 'Rejimni xonani ochgan odam tanlaydi.';
+  if (room.state && !room.over) return 'Oʻyin ketyapti — rejim keyingi oʻyindan.';
+  room.tc = tc;
+  changed(room, 'tc');
+  return null;
 }
 
 /** Войти в комнату: пока есть места и игра не началась — игроком, иначе зрителем. */

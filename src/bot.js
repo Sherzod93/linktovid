@@ -180,6 +180,7 @@ const HELP =
   '/chess — shaxmat\n' +
   '/checkers — shashka\n' +
   '/bura — bura, 2–6 oʻyinchi, botlar ham qoʻshsa boʻladi\n' +
+  '/chess blitz, /chess rapid, /chess bullet — shaxmat soat bilan\n' +
   '/millioner — 15 savollik viktorina (guruhda — bir necha kishi bilan), savollarni sunʼiy intellekt tuzadi\n' +
   '/bowling — bouling, 1–6 kishi navbat bilan, 10 freym\n' +
   '/play — oʻyinni tanlash\n\n' +

@@ -581,3 +581,12 @@ body.qz-show .qz-modal-title { color: #ffd36b; }
 .bw-m span.x { color: #d23; font-weight: 700; }
 .bw-m span.s { color: var(--accent); font-weight: 700; }
 .bw-t { text-align: center; font-size: 12px; line-height: 17px; min-height: 17px; font-weight: 600; }
+
+/* шахматные часы */
+.tc-pick { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 6px 0; }
+.tc-pick button { flex: 1 1 30%; padding: 8px 4px; font-size: 13px; }
+.tc-now { text-align: center; color: var(--hint); }
+.player .clock { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 15px; padding: 2px 8px; border-radius: 6px; background: color-mix(in srgb, var(--hint) 18%, transparent); }
+.player .clock.live { background: var(--accent); color: var(--accent-text); }
+.player .clock.low { color: #fff; background: #d23; }
+.player .clock + .you { margin-left: 6px; }

@@ -365,8 +365,9 @@ function renderMenu(v) {
     setStatus(g.key === 'bowling' ? '10 freym. Sharni barmoq bilan tepaga sermab otasiz.' : '15 ta savol — oddiydan qiyiniga. Savollarni sunʼiy intellekt tuzadi.');
     box.append(button('▶️ Boshlash', () => startSolo({})));
   } else if (g.levels) {
-    setStatus('Bot kuchini tanlang:');
-    g.levels.forEach((name, level) => box.append(button(`${level + 1}. ${name}`, () => startSolo({ level }))));
+    setStatus(g.tcs ? 'Rejim va bot kuchini tanlang:' : 'Bot kuchini tanlang:');
+    if (g.tcs) box.append(tcPicker(g.tcs, menuTc, (key) => ((menuTc = key), render(v))));
+    g.levels.forEach((name, level) => box.append(button(`${level + 1}. ${name}`, () => startSolo({ level, tc: menuTc }))));
   } else {
     setStatus(g.key === 'mafia' ? 'Siz bilan nechta bot oʻynasin?' : 'Stolga nechta bot oʻtirsin?');
     const [lo, hi] = g.soloBots ?? [1, g.max - 1];
@@ -377,6 +378,54 @@ function renderMenu(v) {
 }
 
 // ---------- ожидание игроков ----------
+
+// ---------- шахматные часы ----------
+let menuTc = 'none';
+function tcPicker(tcs, current, pick) {
+  const row = el('div', 'tc-pick');
+  for (const t of tcs) {
+    const b = button(t.label, () => pick(t.key), t.key === current ? 'go' : 'ghost');
+    row.append(b);
+  }
+  return row;
+}
+const fmtClock = (ms) => {
+  const s = Math.max(0, ms) / 1000;
+  if (s < 10) return s.toFixed(1);
+  const m = Math.floor(s / 60);
+  return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+};
+// часы в строках игроков; идущие тикают у себя, сервер присылает остаток на момент отправки
+function drawClocks(v) {
+  const got = Date.now();
+  const c = v.clock;
+  const boxes = {};
+  for (const row of document.querySelectorAll('.player.side-w, .player.side-b')) {
+    const side = row.classList.contains('side-w') ? 'w' : 'b';
+    const box = el('span', 'clock');
+    row.insertBefore(box, row.querySelector('.you'));
+    boxes[side] = box;
+  }
+  let lowFelt = false;
+  const draw = () => {
+    for (const side of ['w', 'b']) {
+      const box = boxes[side];
+      if (!box) continue;
+      const live = c.running && side === c.turn && !v.status.over;
+      const ms = c[side] - (live ? Date.now() - got : 0);
+      box.textContent = fmtClock(ms);
+      box.classList.toggle('live', live);
+      box.classList.toggle('low', ms < 20_000);
+      if (live && ms < 10_000 && side === v.you.color && !lowFelt) {
+        lowFelt = true;
+        tg?.HapticFeedback?.notificationOccurred?.('warning');
+      }
+    }
+  };
+  draw();
+  clearInterval(tick);
+  if (c.running && !v.status.over) tick = setInterval(draw, 100);
+}
 
 function renderWaiting(v) {
   for (const name of v.waiting) $('players').append(playerRow(null, name, false, false));
@@ -393,6 +442,11 @@ function renderWaiting(v) {
     );
   }
   setStatus(v.waiting.length < 2 ? 'Ikkinchi oʻyinchi kutilyapti — u ham shu havolani ochsin. Yoki bot bilan oʻynang.' : 'Boshlayapmiz…');
+  if (v.tcs) {
+    // шахматы: режим часов — выбирает создатель, остальные видят выбранный
+    const cur = v.tcs.find((t) => t.key === v.tc);
+    $('table').append(v.you.creator ? tcPicker(v.tcs, v.tc, (key) => run('tc', { tc: key })) : el('p', 'tc-now', `⏱ Rejim: ${cur?.label ?? ''}`));
+  }
   if (!v.you.player) return actions();
   if (!picking) return actions(button('🤖 Bot bilan oʻynash', () => ((picking = true), render(view))));
   const box = el('div', 'choices');
@@ -468,6 +522,7 @@ function renderDuel(v) {
     bar.append(w, b);
     $('players').append(bar);
   }
+  if (v.clock) drawClocks(v);
   // кто смотрит партию
   if (v.viewers?.length) $('players-bottom').append(el('div', 'viewers', `👁 Tomosha qilyapti (${v.viewers.length}): ${v.viewers.join(', ')}`));
   const check = v.game === 'chess' && v.check;
