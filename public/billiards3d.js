@@ -86,11 +86,16 @@ function clothTexture() {
   return t;
 }
 
-// ---------- звук: стук шаров, борт, луза — синтез Web Audio ----------
+// ---------- звук: синтез Web Audio, без файлов ----------
+// Удар кия (кожаная наклейка — короткий глухой щелчок), стук шаров (фенол — звонкий короткий «клак»),
+// глухой удар о резиновый борт, падение в лузу с перекатом внутри, тихий шорох катящихся шаров по сукну.
+// Когда что звучит — пишет сервер (last.sounds: кадр, вид, сила). Браузер играет звук только после касания экрана.
 const MUTE_KEY = 'billiardsMuted';
 function createSound() {
   let ctx = null;
   let master = null;
+  let noiseBuf = null;
+  let rollGain = null;
   let muted = localStorage.getItem(MUTE_KEY) === '1';
   const init = () => {
     if (ctx) return ctx.state === 'suspended' ? ctx.resume() : null;
@@ -98,41 +103,59 @@ function createSound() {
     if (!AC) return;
     ctx = new AC();
     master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.9;
-    master.connect(ctx.destination);
+    master.gain.value = muted ? 0 : 1;
+    const comp = ctx.createDynamicsCompressor(); // разбой — десятки ударов разом, не хрипеть
+    master.connect(comp).connect(ctx.destination);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // шорох качения: шум через низкий фильтр, громкость — от суммарной скорости шаров
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 260;
+    rollGain = ctx.createGain();
+    rollGain.gain.value = 0;
+    src.connect(f).connect(rollGain).connect(master);
+    src.start();
   };
-  addEventListener('pointerdown', init, { passive: true });
-  const ready = () => ctx && ctx.state === 'running';
-  const click = (vol, freq, dur) => {
-    if (!ready()) return;
-    const t = ctx.currentTime;
+  // в фазе захвата: полоса силы и кружок винта останавливают всплытие касания — без этого звук не включался,
+  // если первым делом тянули силу. iPhone разрешает звук и на отпускании пальца
+  for (const ev of ['pointerdown', 'touchend', 'click']) addEventListener(ev, init, { passive: true, capture: true });
+  const ready = () => {
+    if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+    return ctx && ctx.state === 'running';
+  };
+  const tone = (t, freq, end, dur, vol, type = 'sine') => {
     const o = ctx.createOscillator();
     const g = ctx.createGain();
-    o.type = 'sine';
+    o.type = type;
     o.frequency.setValueAtTime(freq, t);
-    o.frequency.exponentialRampToValueAtTime(freq * 0.6, t + dur);
-    g.gain.setValueAtTime(Math.min(1, vol), t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.frequency.exponentialRampToValueAtTime(end, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g).connect(master);
     o.start(t);
     o.stop(t + dur + 0.02);
   };
-  const noise = (vol, freq, dur) => {
-    if (!ready()) return;
-    const t = ctx.currentTime;
-    const b = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate);
-    const ch = b.getChannelData(0);
-    for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / ch.length) ** 2;
+  const hiss = (t, type, freq, q, dur, vol) => {
     const src = ctx.createBufferSource();
-    src.buffer = b;
+    src.buffer = noiseBuf;
     const f = ctx.createBiquadFilter();
-    f.type = 'lowpass';
+    f.type = type;
     f.frequency.value = freq;
+    f.Q.value = q;
     const g = ctx.createGain();
-    g.gain.value = vol;
+    g.gain.setValueAtTime(Math.max(0.0002, vol), t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(f).connect(g).connect(master);
-    src.start(t);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + dur + 0.02);
   };
+  const lvl = (v, full) => Math.min(1, v / full);
   return {
     get muted() {
       return muted;
@@ -140,15 +163,50 @@ function createSound() {
     setMuted(m) {
       muted = m;
       localStorage.setItem(MUTE_KEY, m ? '1' : '0');
-      if (master) master.gain.value = m ? 0 : 0.9;
+      if (master) master.gain.value = m ? 0 : 1;
     },
     unlock: init,
-    cue: (p) => click(0.3 + p * 0.5, 900, 0.05),
-    ball: (v) => click(Math.min(1, v / 3), 2400 + Math.random() * 400, 0.04),
-    rail: (v) => noise(Math.min(0.6, v / 4), 500, 0.08),
-    pocket: () => {
-      noise(0.5, 300, 0.25);
-      setTimeout(() => click(0.25, 180, 0.12), 120);
+    // удар кия, power 0…1
+    cue(power) {
+      if (!ready()) return;
+      const t = ctx.currentTime;
+      const v = 0.25 + power * 0.75;
+      hiss(t, 'bandpass', 1800, 1.2, 0.03, v * 0.9);
+      tone(t, 520, 260, 0.06, v * 0.5, 'triangle');
+    },
+    // шар о шар, v — скорость сближения, м/с
+    ball(v, delay = 0) {
+      if (!ready()) return;
+      const t = ctx.currentTime + delay;
+      const a = lvl(v, 3) ** 0.7;
+      const f = 2900 + Math.random() * 900;
+      tone(t, f, f * 0.92, 0.035, a * 0.55);
+      tone(t, f * 1.47, f * 1.4, 0.02, a * 0.25);
+      hiss(t, 'highpass', 2500, 0.7, 0.018, a * 0.6);
+    },
+    // о резиновый борт
+    rail(v, delay = 0) {
+      if (!ready()) return;
+      const t = ctx.currentTime + delay;
+      const a = lvl(v, 3) ** 0.8;
+      tone(t, 140, 70, 0.11, a * 0.7);
+      hiss(t, 'lowpass', 700, 0.8, 0.07, a * 0.5);
+    },
+    // в лузу: удар о стенку кармана и перекат внутри
+    pocket(delay = 0) {
+      if (!ready()) return;
+      const t = ctx.currentTime + delay;
+      tone(t, 110, 55, 0.18, 0.7);
+      hiss(t, 'lowpass', 400, 1, 0.25, 0.55);
+      for (const [dt, vol] of [[0.14, 0.3], [0.23, 0.18], [0.3, 0.1]]) {
+        const f = 900 + Math.random() * 500;
+        tone(t + dt, f, f * 0.8, 0.04, vol, 'triangle');
+      }
+    },
+    // шорох: speed — суммарная скорость шаров, м/с
+    roll(speed) {
+      if (!rollGain) return;
+      rollGain.gain.setTargetAtTime(Math.min(0.35, speed * 0.06), ctx.currentTime, 0.05);
     },
   };
 }
@@ -512,7 +570,7 @@ export function createBilliards3d(container, { background, onShot }) {
     for (let n = 0; n < 16; n++) {
       const ax = A[2 * n];
       if (ax === OUT) {
-        if (balls[n].visible && a.seen[n]) sound.pocket();
+        if (balls[n].visible && a.seen[n] && !a.last.sounds) sound.pocket();
         place(n, null);
         a.seen[n] = false;
         continue;
@@ -522,10 +580,24 @@ export function createBilliards3d(container, { background, onShot }) {
       const bz = B[2 * n] === OUT ? A[2 * n + 1] : B[2 * n + 1];
       place(n, (ax + (bx - ax) * k) / 1000, (A[2 * n + 1] + (bz - A[2 * n + 1]) * k) / 1000);
     }
-    // звуки по смене кадра: соударения и борта
-    if (i !== a.i && i < a.frames.length - 1) {
+    // шорох качения — от суммарной скорости шаров между кадрами
+    let speed = 0;
+    for (let n = 0; n < 16; n++) if (A[2 * n] !== OUT && B[2 * n] !== OUT) speed += Math.hypot(B[2 * n] - A[2 * n], B[2 * n + 1] - A[2 * n + 1]) / 1000 * FPS;
+    sound.roll(i >= a.frames.length - 1 ? 0 : speed);
+    // звуки удара: сервер записал, на каком кадре что стукнуло. За кадр — не больше 4 стуков, остальное
+    // разносим на несколько миллисекунд, чтобы разбой звучал россыпью, а не одним щелчком
+    if (i !== a.i) {
+      if (a.last.sounds) {
+        const now = a.last.sounds.filter(([fr]) => fr > a.i && fr <= i);
+        now.sort((p, q) => q[2] - p[2]);
+        now.slice(0, 6).forEach(([, kind, v], k) => {
+          const delay = k * 0.006 + Math.random() * 0.004;
+          if (kind === 0) sound.ball(v / 100, delay);
+          else if (kind === 1) sound.rail(v / 100, delay);
+          else sound.pocket(delay);
+        });
+      } else if (i < a.frames.length - 1) sounds(a.frames, i);
       a.i = i;
-      sounds(a.frames, i);
     }
     if (i >= a.frames.length - 1) {
       state.anim = null;
@@ -569,6 +641,7 @@ export function createBilliards3d(container, { background, onShot }) {
     state.pos = structuredClone(list);
     if (!first && fresh) {
       state.anim = { frames: last.frames, t: 0, i: -1, last, seen: Array(16).fill(true) };
+      if (!state.shooting && last.power) sound.cue(last.power); // удар соперника или бота — свой уже прозвучал
       state.onDone = onDone;
       state.shooting = false;
       state.canShoot = false;

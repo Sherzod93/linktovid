@@ -87,18 +87,17 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
     if (tc) room.tc = tc;
     const kb = new InlineKeyboard().url('▶️ Oʻynash', link(room));
     attachCard(room);
-    const how = game === 'billiards'
-      ? 'Xona ochiq: «Oʻynash»ni birinchi bosgan ikki kishi oʻynaydi, qolganlar tomosha qiladi. Xonani ochgan odam bot qoʻshishi mumkin, keyin «Boshlash».'
-      : game === 'bowling'
-      ? 'Xona ochiq: «Oʻynash»ni bosganlar (1–6 kishi) oʻyinga qoʻshiladi, xonani ochgan odam oʻyinni boshlaydi. Hamma navbat bilan 10 freym otadi.'
-      : game === 'millioner'
-      ? 'Xona ochiq: «Oʻynash»ni bosganlar (1–20 kishi) oʻyinga qoʻshiladi, xonani ochgan odam oʻyinni boshlaydi. Hamma bir xil 15 ta savolga bir vaqtda javob beradi, xato qilgan chiqib ketadi. Savollarni sunʼiy intellekt tuzadi.'
-      : game === 'bura'
-      ? 'Xona ochiq: «Oʻynash»ni bosganlar (2–6 kishi) oʻyinga qoʻshiladi, xonani ochgan odam botlarni qoʻshib, oʻyinni boshlaydi.'
-      : game === 'mafia'
-      ? 'Xona ochiq: «Oʻynash»ni bosganlar (4–20 kishi) oʻyinga qoʻshiladi, xonani ochgan odam oʻyinni boshlaydi (kam boʻlsa — botlar bilan). Rolingizni faqat oʻzingiz koʻrasiz.'
-      : 'Xona ochiq: «Oʻynash»ni birinchi bosgan ikki kishi oʻynaydi, qolganlar tomosha qiladi. Bitta oʻyinchi bot bilan ham oʻynashi mumkin.' +
-        (game === 'chess' ? `\n⏱ Rejim: ${TIME_CONTROLS[room.tc ?? 'none'].label} (xonani ochgan oʻzgartira oladi; /chess blitz, /chess rapid, /chess bullet)` : '');
+    // карточка — списком: кто играет, как начать, что важно знать (владелец, 22.12.2026: «тексты списком»)
+    const pair = ['👥 «Oʻynash»ni birinchi bosgan ikki kishi oʻynaydi', '👀 Qolganlar tomosha qiladi'];
+    const lines = {
+      billiards: [...pair, '🤖 Xonani ochgan odam bot qoʻshishi mumkin', '▶️ Keyin «Boshlash» bosiladi', '🎱 «Sakkizlik»: oʻz sharlaringizni, oxirida 8-sharni tushiring'],
+      bowling: ['👥 «Oʻynash»ni bosganlar oʻyinga qoʻshiladi (1–6 kishi)', '▶️ Xonani ochgan odam oʻyinni boshlaydi', '🎳 Hamma navbat bilan 10 freym otadi'],
+      millioner: ['👥 «Oʻynash»ni bosganlar oʻyinga qoʻshiladi (1–20 kishi)', '▶️ Xonani ochgan odam oʻyinni boshlaydi', '❓ Hamma bir xil 15 ta savolga bir vaqtda javob beradi', '❌ Xato qilgan chiqib ketadi', '🤖 Savollarni sunʼiy intellekt tuzadi'],
+      bura: ['👥 «Oʻynash»ni bosganlar oʻyinga qoʻshiladi (2–6 kishi)', '🤖 Xonani ochgan odam botlarni qoʻshishi mumkin', '▶️ Keyin oʻyinni boshlaydi'],
+      mafia: ['👥 «Oʻynash»ni bosganlar oʻyinga qoʻshiladi (4–20 kishi)', '▶️ Xonani ochgan odam oʻyinni boshlaydi', '🤖 Kishi kam boʻlsa — botlar qoʻshiladi', '🤫 Rolingizni faqat oʻzingiz koʻrasiz'],
+    }[game] ?? [...pair, '🤖 Bitta oʻyinchi bot bilan ham oʻynashi mumkin'];
+    if (game === 'chess') lines.push(`⏱ Rejim: ${TIME_CONTROLS[room.tc ?? 'none'].label} — xonani ochgan oʻzgartira oladi`, '⚡ Soat bilan: /chess blitz, /chess rapid, /chess bullet');
+    const how = `Xona ochiq:\n${lines.join('\n')}`;
     await safe(ctx.api.editMessageText(room.chatId, room.msgId, `<b>${GAMES[game]}</b>\n${how}`, { parse_mode: 'HTML', reply_markup: kb }));
   }
 

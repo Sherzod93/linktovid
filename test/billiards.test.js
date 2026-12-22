@@ -131,3 +131,11 @@ test('комната: бот садится за стол, разбивает ч
   assert.equal(room.state.last.by, 'b');
   clearTimeout(room.timer);
 });
+
+test('звуки удара: разбой — стук шаров и борта по кадрам, забитый шар — луза', () => {
+  const r = b.simulate(b.rack(seeded()), { angle: 0, power: 0.95, spin: 0 });
+  assert.ok(r.sounds.some(([, k]) => k === 0) && r.sounds.some(([, k]) => k === 1));
+  assert.ok(r.sounds.every(([fr, k, v]) => fr >= 0 && fr < r.frames.length && [0, 1, 2].includes(k) && v > 0));
+  const { balls, shot } = straight(3);
+  assert.ok(b.simulate(balls, shot).sounds.some(([, k]) => k === 2));
+});

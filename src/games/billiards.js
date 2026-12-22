@@ -98,6 +98,11 @@ export function simulate(ballsIn, shotIn) {
   cue.wz = 1.25 * v * shot.spin * uz;
   cue.moving = true;
   const ev = { first: null, pocketed: [], rail: false, cueIn: false };
+  // звуки удара для клиента: [кадр, вид (0 — шар о шар, 1 — борт, 2 — луза), сила в см/с]
+  const sounds = [];
+  const noise = (kind, v) => {
+    if (v > 0.04 && sounds.length < 400) sounds.push([frames.length, kind, Math.round(v * 100)]);
+  };
   const frames = [];
   const record = () => {
     const f = [];
@@ -180,6 +185,7 @@ export function simulate(ballsIn, shotIn) {
           b.in = true;
           b.moving = false;
           ev.pocketed.push(b.n);
+          noise(2, Math.max(0.5, Math.hypot(b.vx, b.vz)));
           if (b.n === 0) ev.cueIn = true;
           break;
         }
@@ -208,6 +214,7 @@ export function simulate(ballsIn, shotIn) {
           c.vz += j * nz;
           a.moving = c.moving = true;
           if (ev.first === null && (a.n === 0 || c.n === 0)) ev.first = a.n === 0 ? c.n : a.n;
+          noise(0, vn);
         }
         const push = (2 * R - d) / 2;
         a.x -= nx * push;
@@ -223,6 +230,7 @@ export function simulate(ballsIn, shotIn) {
 
   function rail(b, axis) {
     // борт: нормальная скорость отражается с потерей, вдоль борта — немного трения, вращение гасится
+    noise(1, Math.abs(axis === 'x' ? b.vx : b.vz));
     if (axis === 'x') {
       b.vx = -b.vx * E_RAIL;
       b.vz *= 0.95;
@@ -235,7 +243,7 @@ export function simulate(ballsIn, shotIn) {
     if (ev.first !== null) ev.rail = true;
   }
 
-  return { frames, balls: balls.map((b) => ({ n: b.n, x: Math.round(b.x * 10000) / 10000, z: Math.round(b.z * 10000) / 10000, in: b.in })), ...ev };
+  return { frames, balls: balls.map((b) => ({ n: b.n, x: Math.round(b.x * 10000) / 10000, z: Math.round(b.z * 10000) / 10000, in: b.in })), sounds, ...ev };
 }
 
 // ---------- правила «восьмёрки» ----------
@@ -345,7 +353,7 @@ export function shoot(s, c, body, now = Date.now()) {
     if (!keep) s.turn = other(c);
   }
   s.text = text;
-  s.last = { n: s.n, by: c, frames: res.frames, pocketed, foul, first: res.first };
+  s.last = { n: s.n, by: c, frames: res.frames, sounds: res.sounds, power: shot.power, pocketed, foul, first: res.first };
   s.deadline = s.done ? null : now + TURN_SEC * 1000;
   return null;
 }
