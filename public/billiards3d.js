@@ -472,7 +472,10 @@ export function createBilliards3d(container, { background, onShot }) {
         c.in = false;
         place(0, x, z, false);
       }
-    } else if (Math.hypot(p.x - c.x, p.z - c.z) > 0.02) state.angle = Math.atan2(p.z - c.z, p.x - c.x);
+    } else if (Math.hypot(p.x - c.x, p.z - c.z) > 0.02) {
+      // игрок держит кий: палец — на кие позади битка, удар идёт от пальца через биток (владелец, 22.12.2026)
+      state.angle = Math.atan2(c.z - p.z, c.x - p.x);
+    }
   }
 
   function shoot() {
