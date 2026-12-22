@@ -1598,7 +1598,7 @@ async function drawBilliards3d() {
   }
   if (!blCreating) {
     $('billiards3d').textContent = 'Stol yuklanmoqda…';
-    blCreating = import('./billiards3d.js?v=28' /* ?v= — поднять при правке модуля */)
+    blCreating = import('./billiards3d.js?v=29' /* ?v= — поднять при правке модуля */)
       .then((mod) => {
         bl = mod.createBilliards3d($('billiards3d'), {
           background: 0x15171f,
@@ -1653,6 +1653,7 @@ async function renderBilliards(v) {
     const tips = [
       ['👆', 'Kiyni barmoq bilan ushlab, oq shar atrofida aylantiring — shar kiyning qarama-qarshi tomoniga ketadi. ◀ ▶ — aniq toʻgʻrilash'],
       ['➡️', 'Pastdagi «Kuch» chizigʻini oʻngga torting va qoʻyib yuboring — zarba'],
+      ['🔄', '3D: ↺ ↻ tugmalari yoki ikki barmoq bilan stolni aylantiring, ⌂ — joyiga qaytarish'],
       ['⚪', 'Pastdagi oq doira: tepasini bossangiz — shar oldinga ketadi, pastini — orqaga qaytadi, chap-oʻngini — bortdan oʻsha tomonga buriladi'],
     ].filter(Boolean);
     const box = el('div', 'bw-tips');
@@ -1662,7 +1663,7 @@ async function renderBilliards(v) {
         row.append(el('span', 'bw-tip-i', icon), el('span', '', text));
         box.append(row);
       }
-    else box.append(el('div', 'bw-tip short', `${v.inHand ? '✋ oq sharni qoʻying · ' : ''}👆 kiyni ushlab buring · ➡️ kuch · ⚪ aylanish`));
+    else box.append(el('div', 'bw-tip short', `${v.inHand ? '✋ oq sharni qoʻying · ' : ''}👆 kiyni ushlab buring · ➡️ kuch · ⚪ aylanish · ↺↻ stol`));
     $('table').prepend(box);
   }
   const name = (c) => v.players.find((p) => p.side === c)?.name ?? '';

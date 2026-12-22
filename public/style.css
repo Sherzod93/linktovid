@@ -607,18 +607,25 @@ body.qz-show .qz-modal-title { color: #ffd36b; }
 .bw-tip.short { justify-content: center; color: var(--hint); }
 
 /* бильярд: стол во всю ширину и почти во всю высоту экрана, управление — панелью под столом */
-#billiards3d { width: min(100vw - 8px, 560px); aspect-ratio: auto; height: auto; touch-action: none; }
-.bl-stage { width: 100%; height: clamp(360px, calc(100vh - 250px), 900px); }
+#billiards3d { width: min(100vw - 8px, 560px); margin: 0 0 0 calc((100% - min(100vw - 8px, 560px)) / 2); /* шире поля страницы — по центру, а не со сдвигом вправо */ aspect-ratio: auto; height: auto; touch-action: none; }
+.bl-stage { width: 100%; height: clamp(340px, calc(100vh - 318px), 900px); }
 .bl-stage canvas { display: block; width: 100% !important; height: 100% !important; border-radius: 12px; touch-action: none; }
-.bl-ui { display: flex; align-items: center; gap: 10px; margin-top: 8px; opacity: .35; transition: opacity .2s; pointer-events: none; }
-.bl-ui.on { opacity: 1; pointer-events: auto; }
-.bl-spin { position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff, #ddd 60%, #aaa); border: 2px solid rgba(0,0,0,.4); touch-action: none; }
-.bl-spin-dot { position: absolute; left: 50%; top: 50%; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: #d32f2f; box-shadow: 0 0 0 2px #fff; }
-.bl-fine { display: flex; gap: 6px; flex: none; }
-.bl-fine button { width: 42px; height: 40px; border-radius: 10px; border: none; background: var(--card); color: var(--text); font-size: 17px; touch-action: none; }
-.bl-power { position: relative; flex: 1; height: 40px; border-radius: 20px; background: var(--card); border: 2px solid var(--accent); overflow: hidden; touch-action: none; }
+/* управление: полоса силы во всю ширину, под ней ряд крупных кнопок (палец — от 52 точек) */
+.bl-ui { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; user-select: none; -webkit-user-select: none; }
+.bl-row2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bl-power, .bl-spin, .bl-fine { transition: opacity .2s; }
+.bl-ui:not(.on) .bl-power, .bl-ui:not(.on) .bl-spin, .bl-ui:not(.on) .bl-fine { opacity: .35; pointer-events: none; }
+.bl-spin { position: relative; flex: none; width: 58px; height: 58px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff, #ddd 60%, #aaa); border: 2px solid rgba(0,0,0,.4); touch-action: none; }
+.bl-spin-dot { position: absolute; left: 50%; top: 50%; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border-radius: 50%; background: #d32f2f; box-shadow: 0 0 0 2px #fff; }
+.bl-fine, .bl-rot { display: flex; gap: 6px; flex: none; }
+.bl-fine button, .bl-rot button { width: 54px; height: 54px; border-radius: 14px; border: none; background: var(--card); color: var(--text); font-size: 22px; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.bl-rot button { width: 44px; font-size: 21px; }
+.bl-fine button:active, .bl-rot button:active { background: var(--accent); color: #fff; }
+#billiards3d.bl-2d .bl-rot { display: none; }
+.bl-power { position: relative; height: 54px; border-radius: 27px; background: var(--card); border: 2px solid var(--accent); overflow: hidden; touch-action: none; }
+.bl-power::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(90deg, transparent 0, transparent calc(25% - 1px), rgba(128,128,128,.35) calc(25% - 1px), rgba(128,128,128,.35) 25%); }
 .bl-power-fill { height: 100%; width: 0%; }
-.bl-power-n { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: var(--text); pointer-events: none; }
+.bl-power-n { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; color: var(--text); pointer-events: none; }
 .bl-board { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .bl-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: var(--card); }
 .bl-row.now { outline: 2px solid var(--accent); }
@@ -634,4 +641,4 @@ body.qz-show .qz-modal-title { color: #ffd36b; }
 .bl-dot.b8 { --c: #111; background: #111; color: #fff; box-shadow: none; }
 .bl-count { flex: none; min-width: 22px; text-align: right; font-weight: 700; font-size: 15px; }
 /* бильярд 2D: стол вдвое длиннее ширины — рамка выше, чтобы стол встал шире */
-#billiards3d.bl-2d .bl-stage { height: clamp(380px, calc(100vh - 150px), 1000px); }
+#billiards3d.bl-2d .bl-stage { height: clamp(380px, calc(100vh - 212px), 1000px); }
