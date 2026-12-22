@@ -342,6 +342,7 @@ function render(v) {
   $('tally').hidden = !tl;
   if (tl) $('tally').textContent = `📊 ${tl.games} ta oʻyin: ` + [...tl.rows.map((r) => `${r.name} ${r.wins}`), ...(tl.draws ? [`durang ${tl.draws}`] : [])].join(' · ');
   document.body.classList.remove('mafia-night');
+  document.body.classList.toggle('royal', Boolean(v.menu) || v.phase === 'waiting'); // меню игр и зал ожидания — королевский зал
   document.body.classList.toggle('qz-show', v.game === 'millioner' && v.phase !== 'waiting'); // тёмная «студия» викторины
   $('moves').classList.remove('feed');
   if (v.menu) return renderMenu(v);

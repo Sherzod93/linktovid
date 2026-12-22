@@ -714,3 +714,37 @@ body.qz-show .qz-friend, body.qz-show .qz-note { color: #fbeed3; }
 body.qz-show .qz-step { color: #c9a58a; }
 /* заголовок игры и строка общего счёта — с золотой нитью */
 header h1 { padding-bottom: 4px; border-bottom: 2px solid #c9a24b; display: inline-block; }
+
+/* ===== Меню игр и зал ожидания — королевский зал (владелец, 22.12.2026): бордовый бархат со стёганым
+   золотым ромбом, кнопки-таблички с золотой каймой, заголовок с короной ===== */
+body.royal {
+  --bg: #2a0810; --text: #fff3da; --hint: #dcc09a; --card: #4a0f1d; --accent: #e6bf5a; --accent-text: #2a1400; --danger: #ffb3a8;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(236, 198, 106, 0.2) 0 1.6px, transparent 2.4px) 0 0 / 26px 26px,
+    repeating-linear-gradient(45deg, rgba(236, 198, 106, 0.08) 0 1px, transparent 1px 18.4px),
+    repeating-linear-gradient(-45deg, rgba(236, 198, 106, 0.08) 0 1px, transparent 1px 18.4px),
+    radial-gradient(120% 70% at 50% 0%, #8a2036 0%, #56101f 45%, #1d0509 100%) fixed;
+  color: var(--text);
+}
+body.royal header { text-align: center; padding: 10px 0 4px; }
+body.royal header h1 { font-family: Georgia, "Times New Roman", serif; font-size: 26px; letter-spacing: .5px; color: #f3d27a; border-bottom: none; padding: 0;
+  text-shadow: 0 2px 6px #0009; }
+body.royal header h1::before { content: '♛'; display: block; font-size: 34px; line-height: 1; margin-bottom: 2px; color: #f0c860; }
+body.royal header h1::after { content: ''; display: block; height: 2px; margin: 8px auto 0; width: 180px;
+  background: linear-gradient(90deg, transparent, #e6bf5a 20%, #fff1c4 50%, #e6bf5a 80%, transparent); }
+body.royal .status { color: #ecd6b0; text-align: center; font-style: italic; }
+body.royal .status.turn, body.royal .status.alert { font-style: normal; }
+body.royal .choices { max-width: 340px; gap: 10px; }
+body.royal button {
+  min-height: 50px; border-radius: 14px; font-size: 16px; letter-spacing: .2px; color: #fff3da;
+  background: linear-gradient(180deg, #7d1830, #4a0c1b);
+  border: 1.5px solid #e6bf5a;
+  box-shadow: inset 0 1px 0 #ffffff26, inset 0 0 0 3px #3a0a16, inset 0 0 0 4px #c9a24b66, 0 4px 10px #0007;
+  text-shadow: 0 1px 2px #0009;
+}
+body.royal button:active { background: linear-gradient(180deg, #e6bf5a, #c9952e); color: #2a1400; text-shadow: none; }
+body.royal button.danger, body.royal button.ghost, body.royal button.soft {
+  background: transparent; color: #ecd6b0; border: 1px solid #c9a24b88; box-shadow: none; min-height: 44px; font-size: 15px; }
+body.royal .player, body.royal .rules, body.royal .scores { background: #4a0f1dcc; border: 1px solid #c9a24b66; color: var(--text); }
+body.royal .tally { text-align: center; color: #f3d27a; }
