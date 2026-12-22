@@ -17,44 +17,67 @@ const FPS = 25;
 const OUT = 9999;
 const RAIL = 0.05; // ширина резинового борта
 const WOOD = 0.11;
-const COLORS = [0xf7f3e8, 0xf2c200, 0x1d4fd0, 0xd8261c, 0x5b2a86, 0xf07a14, 0x137a3a, 0x7a1d1d, 0x111111];
+// цвета настоящего набора для пула: жёлтый, синий, красный, фиолетовый, оранжевый, зелёный, бордовый, чёрный
+const COLORS = [0xf6f1e1, 0xf5c518, 0x1a47b8, 0xd3261d, 0x4e2a84, 0xee6f12, 0x0f7a45, 0x7d1a22, 0x0d0d0f];
 const colorOf = (n) => COLORS[n > 8 ? n - 8 : n];
 // стол → сцена
 const S = (x, z) => new T.Vector3(z, R, -x);
 
 function ballTexture(n) {
+  // холст вдвое крупнее прежнего — номера и края полос чёткие и вблизи, и при приближении стола
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 128;
+  c.width = 512;
+  c.height = 256;
   const g = c.getContext('2d');
+  g.scale(2, 2);
   const col = `#${colorOf(n).toString(16).padStart(6, '0')}`;
-  g.fillStyle = n === 0 ? col : n > 8 ? '#f7f3e8' : col;
+  const ivory = '#f6f1e1';
+  g.fillStyle = n === 0 || n > 8 ? ivory : col;
   g.fillRect(0, 0, 256, 128);
   if (n > 8) {
+    // полоса — широкий пояс, как у настоящих шаров (чуть больше половины высоты)
     g.fillStyle = col;
-    g.fillRect(0, 34, 256, 60);
+    g.fillRect(0, 30, 256, 68);
   }
+  // цвет шара не плоский: к полюсам чуть темнее — пластик кажется глубже
+  const deep = g.createLinearGradient(0, 0, 0, 128);
+  deep.addColorStop(0, 'rgba(0,0,0,0.16)');
+  deep.addColorStop(0.3, 'rgba(0,0,0,0)');
+  deep.addColorStop(0.7, 'rgba(0,0,0,0)');
+  deep.addColorStop(1, 'rgba(0,0,0,0.16)');
+  g.fillStyle = deep;
+  g.fillRect(0, 0, 256, 128);
   if (n > 0) {
-    // номер — на двух сторонах шара
+    // номер — на двух сторонах шара, в белом кружке с тонкой каймой
     for (const cx of [64, 192]) {
-      g.fillStyle = '#fff';
+      g.fillStyle = ivory;
       g.beginPath();
       g.ellipse(cx, 64, 15, 22, 0, 0, Math.PI * 2);
       g.fill();
+      g.strokeStyle = 'rgba(0,0,0,0.28)';
+      g.lineWidth = 0.8;
+      g.stroke();
       g.fillStyle = '#111';
-      g.font = `bold ${n > 9 ? 20 : 24}px sans-serif`;
+      g.font = `bold ${n > 9 ? 19 : 24}px Arial, sans-serif`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.fillText(String(n), cx, 65);
+      g.save();
+      g.translate(cx, 65);
+      g.scale(n > 9 ? 0.8 : 0.85, 1.2); // цифры вытянуты под развёртку шара — на шаре выглядят ровными
+      g.fillText(String(n), 0, 0);
+      if (n === 6 || n === 9) g.fillRect(-6, 10, 12, 1.6); // черта: шестёрку не спутать с девяткой
+      g.restore();
     }
   } else {
-    // красная точка на битке — видно вращение
+    // красные точки на битке — видно вращение (как у тренировочного битка)
     g.fillStyle = '#c62828';
-    for (const cx of [64, 192]) {
+    for (const [cx, cy] of [[64, 64], [192, 64], [0, 64], [128, 64], [256, 64]]) {
       g.beginPath();
-      g.arc(cx, 64, 6, 0, Math.PI * 2);
+      g.ellipse(cx, cy, 4, 6, 0, 0, Math.PI * 2);
       g.fill();
     }
+    g.fillRect(0, 0, 256, 5);
+    g.fillRect(0, 123, 256, 5);
   }
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
@@ -435,7 +458,7 @@ export function createBilliards3d(container, { background, onShot }) {
   // ---------- шары ----------
   const balls = [];
   for (let n = 0; n < 16; n++) {
-    const m = new T.Mesh(new T.DodecahedronGeometry(R, 3), new T.MeshLambertMaterial({ map: ballTexture(n) }));
+    const m = new T.Mesh(new T.DodecahedronGeometry(R, 5), new T.MeshLambertMaterial({ map: ballTexture(n) }));
     m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
     scene.add(m);
     balls.push(m);
@@ -446,22 +469,56 @@ export function createBilliards3d(container, { background, onShot }) {
     c.width = c.height = 64;
     const g = c.getContext('2d');
     const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grad.addColorStop(0, 'rgba(255,255,255,0.95)');
-    grad.addColorStop(0.25, 'rgba(255,255,255,0.55)');
+    // яркое маленькое ядро и широкий слабый ореол — так блестит полированный пластик под лампой
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.1, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(0.22, 'rgba(255,255,255,0.42)');
+    grad.addColorStop(0.55, 'rgba(255,255,255,0.1)');
     grad.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = grad;
     g.fillRect(0, 0, 64, 64);
     return new T.CanvasTexture(c);
   })();
   const glossMat = new T.SpriteMaterial({ map: glossTex, transparent: true, depthWrite: false });
+  // объём: к краю шар темнеет, снизу на нём зелёный отсвет сукна, сверху — слабое отражение лампы.
+  // Материал шара матовый (другого в сборке three нет), поэтому объём дорисован кружком поверх шара.
+  const rimTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.beginPath();
+    g.arc(64, 64, 62, 0, Math.PI * 2);
+    g.clip();
+    const dark = g.createRadialGradient(64, 58, 20, 64, 64, 64);
+    dark.addColorStop(0, 'rgba(0,0,0,0)');
+    dark.addColorStop(0.55, 'rgba(0,0,0,0.05)');
+    dark.addColorStop(0.85, 'rgba(0,0,0,0.26)');
+    dark.addColorStop(1, 'rgba(0,0,0,0.5)');
+    g.fillStyle = dark;
+    g.fillRect(0, 0, 128, 128);
+    const bounce = g.createRadialGradient(64, 132, 4, 64, 132, 58);
+    bounce.addColorStop(0, 'rgba(70,220,130,0.34)');
+    bounce.addColorStop(1, 'rgba(70,220,130,0)');
+    g.fillStyle = bounce;
+    g.fillRect(0, 0, 128, 128);
+    const sky = g.createRadialGradient(64, 22, 2, 64, 22, 46);
+    sky.addColorStop(0, 'rgba(255,255,255,0.2)');
+    sky.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, 128, 128);
+    return new T.CanvasTexture(c);
+  })();
+  const rimMat = new T.SpriteMaterial({ map: rimTex, transparent: true, depthWrite: false });
   // тень под шаром: лампа висит над столом, тень мягкая и лежит почти под шаром (карты теней в сборке three не работают)
   const shadeTex = (() => {
     const c = document.createElement('canvas');
     c.width = c.height = 64;
     const g = c.getContext('2d');
     const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grad.addColorStop(0, 'rgba(0,0,0,0.62)');
-    grad.addColorStop(0.55, 'rgba(0,0,0,0.42)');
+    // плотное пятно там, где шар касается сукна, и мягкая полутень вокруг
+    grad.addColorStop(0, 'rgba(0,0,0,0.78)');
+    grad.addColorStop(0.4, 'rgba(0,0,0,0.55)');
+    grad.addColorStop(0.7, 'rgba(0,0,0,0.2)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = grad;
     g.fillRect(0, 0, 64, 64);
@@ -479,20 +536,31 @@ export function createBilliards3d(container, { background, onShot }) {
     scene.add(s);
     return s;
   });
+  const rims = balls.map(() => {
+    const s = new T.Sprite(rimMat);
+    s.renderOrder = 1;
+    scene.add(s);
+    return s;
+  });
+  for (const s of gloss) s.renderOrder = 2;
   const half = new T.Vector3();
   function shine() {
     for (let n = 0; n < 16; n++) {
       const m = balls[n];
       const s = gloss[n];
       const sh = shades[n];
-      s.visible = sh.visible = m.visible && m.position.y > 0;
+      const rim = rims[n];
+      s.visible = sh.visible = rim.visible = m.visible && m.position.y > 0;
       if (!s.visible) continue;
       const r = R * m.scale.x;
       sh.position.set(m.position.x - r * 0.22, 0.0012, m.position.z + r * 0.3);
-      sh.scale.setScalar(r * 1.45);
-      half.copy(camera.position).sub(m.position).normalize().add(lampDir).normalize();
+      sh.scale.setScalar(r * 1.7);
+      half.copy(camera.position).sub(m.position).normalize();
+      rim.position.copy(m.position).addScaledVector(half, r * 1.01);
+      rim.scale.setScalar(r * 2.02);
+      half.add(lampDir).normalize();
       s.position.copy(m.position).addScaledVector(half, r * 1.03);
-      s.scale.setScalar(r * 0.85);
+      s.scale.setScalar(r * 0.95);
     }
   }
   const axis = new T.Vector3();
