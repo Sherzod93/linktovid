@@ -1,5 +1,5 @@
-// Бильярд, пул «восьмёрка» (владелец, 22.12.2026: «добавь бильярд, тоже реалистичный»). Двое, по правилам WPA,
-// упрощённо: лузу заказывать не нужно.
+// Бильярд (владелец, 22.12.2026: «добавь бильярд, тоже реалистичный»). Двое; правила — свободная игра (ниже):
+// кто забил больше шаров, тот и выиграл.
 // Удар считает сервер — своя физика на плоскости стола (метры, стол 9 футов):
 //   шар скользит и катится: после удара в центр — скольжение, трение сукна переводит в качение (5/7 скорости);
 //   накат (удар выше центра) и оттяжка (ниже) — вращение, которое после столкновения тянет биток вперёд или назад;
@@ -246,114 +246,60 @@ export function simulate(ballsIn, shotIn) {
   return { frames, balls: balls.map((b) => ({ n: b.n, x: Math.round(b.x * 10000) / 10000, z: Math.round(b.z * 10000) / 10000, in: b.in })), sounds, ...ev };
 }
 
-// ---------- правила «восьмёрки» ----------
+// ---------- правила: свободная игра ----------
+// Владелец, 22.12.2026: «убери все правила, просто показывай забитые шары». Бить можно по любому шару;
+// забил хоть один — бьёшь ещё, нет — ход сопернику. Биток в лузе — возвращается на линию дома, ход переходит.
+// Шары на столе кончились — побеждает тот, кто забил больше (поровну — ничья).
 
 export const TURN_SEC = 60;
 const other = (c) => (c === 'w' ? 'b' : 'w');
 
 /** Новая партия: w разбивает. */
 export function create(rnd = Math.random, now = Date.now()) {
-  const s = { balls: rack(rnd), turn: 'w', groups: { w: null, b: null }, breakShot: true, inHand: 'kitchen', last: null, n: 0, winner: null, done: false, text: '', deadline: null };
-  s.deadline = now + TURN_SEC * 1000;
-  return s;
+  return { balls: rack(rnd), turn: 'w', pocketed: { w: [], b: [] }, breakShot: true, inHand: null, last: null, n: 0, winner: null, done: false, text: '', deadline: now + TURN_SEC * 1000 };
 }
 
-/** Какие шары сейчас «свои» для стороны c (по ним надо попасть первым). */
-export function targets(s, c) {
-  const g = s.groups[c];
-  const on = s.balls.filter((b) => !b.in && b.n !== 0);
-  if (!g) return on.filter((b) => b.n !== 8).map((b) => b.n);
-  const mine = on.filter((b) => groupOf(b.n) === g).map((b) => b.n);
-  return mine.length ? mine : [8];
+/** По каким шарам можно бить — по любым на столе. */
+export function targets(s) {
+  return s.balls.filter((b) => !b.in && b.n !== 0).map((b) => b.n);
 }
 
-/** Можно ли поставить биток в (x, z): на столе, не на шар, на разбое — в доме. */
+/** Можно ли поставить биток в (x, z): на столе и не на шар. */
 export function canPlace(s, x, z) {
   if (![x, z].every(Number.isFinite)) return false;
   if (Math.abs(x) > HX - R || Math.abs(z) > HZ - R) return false;
-  if (s.inHand === 'kitchen' && x > HEAD_X) return false;
   return s.balls.every((b) => b.in || b.n === 0 || Math.hypot(b.x - x, b.z - z) >= 2 * R + 0.001);
 }
 
-/** Удар стороны c. body: { shot, cue? } — cue: куда поставить биток, если «шар в руке». Ошибка или null. */
+/** Удар стороны c. body: { shot }. Ошибка или null. */
 export function shoot(s, c, body, now = Date.now()) {
   if (s.done) return 'Oʻyin tugagan.';
   if (s.turn !== c) return 'Hozir sizning navbatingiz emas.';
   const shot = validShot(body?.shot);
   if (!shot) return 'Notoʻgʻri zarba.';
-  const cue = s.balls.find((b) => b.n === 0);
-  if (s.inHand) {
-    const p = body?.cue;
-    if (p && canPlace(s, Number(p.x), Number(p.z))) {
-      cue.x = Number(p.x);
-      cue.z = Number(p.z);
-      cue.in = false;
-    } else if (cue.in || !canPlace(s, cue.x, cue.z)) return 'Biltani stolga qoʻying.';
-  }
-  const mineBefore = targets(s, c);
-  const groupClearedBefore = mineBefore.length === 1 && mineBefore[0] === 8 && s.groups[c];
   const res = simulate(s.balls, shot);
   s.balls = res.balls;
   s.n++;
-  const pocketed = res.pocketed.filter((n) => n !== 0);
-  const eight = pocketed.includes(8);
-  // нарушения
-  let foul = '';
-  if (res.cueIn) foul = 'Biltta luzaga tushdi';
-  else if (res.first === null) foul = 'Biltta hech bir sharga tegmadi';
-  else if (!s.breakShot && !mineBefore.includes(res.first)) foul = `Avval oʻz sharingizga tegish kerak edi (${res.first}-shar)`;
-  else if (!s.breakShot && !pocketed.length && !res.rail) foul = 'Zarbadan keyin hech bir shar bortga tegmadi';
-  const wasBreak = s.breakShot;
   s.breakShot = false;
-  s.inHand = null;
-  let keep = false;
-  let text = '';
-  if (eight) {
-    if (wasBreak) {
-      // восьмёрка на разбое — ставится обратно на точку, игра идёт
-      const b8 = s.balls.find((b) => b.n === 8);
-      b8.in = false;
-      spot(s, b8);
-      text = '8-shar razbivkada tushdi — joyiga qoʻyildi.';
-      keep = !foul;
-    } else if (groupClearedBefore && !foul) {
-      s.done = true;
-      s.winner = c;
-      text = '8-shar tushirildi — gʻalaba!';
-    } else {
-      s.done = true;
-      s.winner = other(c);
-      text = foul ? `8-shar tushdi, lekin qoida buzildi: ${foul}.` : '8-shar vaqtidan oldin tushdi.';
-    }
+  const pocketed = res.pocketed.filter((n) => n !== 0);
+  s.pocketed[c].push(...pocketed);
+  let text = pocketed.length ? `Tushdi: ${pocketed.join(', ')}.` : '';
+  if (res.cueIn) {
+    const cue = s.balls.find((b) => b.n === 0);
+    cue.in = false;
+    spot(s, cue, HEAD_X);
+    text = `${text} Oq shar luzaga tushdi — navbat raqibga.`.trim();
   }
-  if (!s.done) {
-    // кому какие шары: первый забитый после разбоя на открытом столе
-    if (!s.groups[c] && !wasBreak && !foul) {
-      const firstIn = pocketed.find((n) => n !== 8);
-      if (firstIn) {
-        s.groups[c] = groupOf(firstIn);
-        s.groups[other(c)] = s.groups[c] === 'solids' ? 'stripes' : 'solids';
-        text = `Sizniki — ${s.groups[c] === 'solids' ? 'toʻliq rangli (1–7)' : 'chiziqli (9–15)'}.`;
-      }
-    }
-    const own = s.groups[c] ? pocketed.filter((n) => groupOf(n) === s.groups[c]) : pocketed.filter((n) => n !== 8);
-    if (wasBreak && !foul && pocketed.length) keep = true;
-    if (!wasBreak && !foul && own.length) keep = true;
-    if (foul) {
-      text = `${foul}. Raqib biltani istalgan joyga qoʻyadi.`;
-      s.inHand = 'any';
-      if (res.cueIn) {
-        const cueBall = s.balls.find((b) => b.n === 0);
-        cueBall.in = false;
-        cueBall.x = HEAD_X;
-        cueBall.z = 0;
-        spot(s, cueBall, HEAD_X);
-      }
-    }
-    if (!keep) s.turn = other(c);
+  if (!pocketed.length || res.cueIn) s.turn = other(c);
+  if (!targets(s).length) {
+    s.done = true;
+    const w = s.pocketed.w.length;
+    const b = s.pocketed.b.length;
+    s.winner = w === b ? null : w > b ? 'w' : 'b';
+    text = w === b ? `Durang: ${w}–${b}.` : `${Math.max(w, b)}–${Math.min(w, b)} hisobida gʻalaba!`;
   }
   s.text = text;
-  s.last = { n: s.n, by: c, frames: res.frames, sounds: res.sounds, power: shot.power, pocketed, foul, first: res.first };
+  s.last = { n: s.n, by: c, frames: res.frames, sounds: res.sounds, power: shot.power, pocketed, foul: res.cueIn ? 'Oq shar luzaga tushdi' : '', first: res.first };
   s.deadline = s.done ? null : now + TURN_SEC * 1000;
   return null;
 }
@@ -403,7 +349,7 @@ const aimPoint = (p) => ({ x: Math.sign(p.x) * Math.min(Math.abs(p.x), HX - 0.01
 
 function candidates(s, c, cue) {
   const out = [];
-  for (const n of targets(s, c)) {
+  for (const n of targets(s)) {
     const t = s.balls.find((b) => b.n === n);
     for (const p of POCKETS) {
       const a = aimPoint(p);
@@ -426,58 +372,35 @@ function candidates(s, c, cue) {
 }
 
 // оценка исхода удара для бота
-function grade(s, c, shot, cuePos) {
+function grade(s, c, shot) {
   const copy = structuredClone({ ...s, last: null });
-  const err = shoot(copy, c, { shot, cue: cuePos }, 0);
+  const err = shoot(copy, c, { shot }, 0);
   if (err) return -1000;
   if (copy.done) return copy.winner === c ? 1000 : -1000;
   let g = copy.turn === c ? 50 : 0;
-  if (copy.last.foul) g -= 60;
-  return g + (copy.groups[c] ? 7 - targets(copy, c).length : 0);
+  if (copy.last.foul) g -= 30;
+  return g + copy.pocketed[c].length * 10;
 }
 
 /** Удар бота уровня level: { shot, cue? }. */
 export function botShot(s, c, level = 1, rnd = Math.random) {
   const L2 = BOT[level] ?? BOT[1];
-  const cueBall = s.balls.find((b) => b.n === 0);
-  let cue = s.inHand && !cueBall.in && canPlace(s, cueBall.x, cueBall.z) ? { x: cueBall.x, z: cueBall.z } : null;
-  if (s.breakShot) {
-    const pos = { x: HEAD_X, z: (rnd() - 0.5) * 0.2 };
-    return { shot: { angle: Math.atan2(-pos.z, FOOT_X - pos.x) + gauss(rnd) * L2.noise * 0.5, power: 0.95, spin: 0 }, cue: pos };
-  }
-  let cands;
-  if (s.inHand) {
-    // шар в руке: поставить биток прямо за призрачным шаром лучшего варианта
-    const probe = { x: s.inHand === 'kitchen' ? HEAD_X - 0.2 : 0, z: 0 };
-    const all = candidates(s, c, cueBall.in ? probe : cueBall);
-    for (const k of all.length ? all : candidates(s, c, probe)) {
-      for (const back of [0.35, 0.25, 0.5, 0.18]) {
-        const x = k.gx - k.ux * back;
-        const z = k.gz - k.uz * back;
-        if (canPlace(s, x, z)) {
-          cue = { x, z };
-          break;
-        }
-      }
-      if (cue) break;
-    }
-    if (!cue) cue = { x: HEAD_X, z: 0 };
-    cands = candidates(s, c, cue);
-  } else cands = candidates(s, c, cueBall);
-  const from = cue ?? cueBall;
+  const cue = s.balls.find((b) => b.n === 0);
+  if (s.breakShot) return { shot: { angle: Math.atan2(-cue.z, FOOT_X - cue.x) + gauss(rnd) * L2.noise * 0.5, power: 0.95, spin: 0 } };
+  const cands = candidates(s, c, cue);
   if (!cands.length) {
-    // нет чистого удара: несильно в ближайший свой шар
-    const own = targets(s, c).map((n) => s.balls.find((b) => b.n === n));
-    own.sort((a, b) => Math.hypot(a.x - from.x, a.z - from.z) - Math.hypot(b.x - from.x, b.z - from.z));
+    // нет чистого удара: несильно в ближайший шар
+    const own = targets(s).map((n) => s.balls.find((b) => b.n === n));
+    own.sort((a, b) => Math.hypot(a.x - cue.x, a.z - cue.z) - Math.hypot(b.x - cue.x, b.z - cue.z));
     const t = own[0];
-    return { shot: { angle: Math.atan2(t.z - from.z, t.x - from.x) + gauss(rnd) * L2.noise, power: 0.35, spin: 0 }, cue };
+    return { shot: { angle: Math.atan2(t.z - cue.z, t.x - cue.x) + gauss(rnd) * L2.noise, power: 0.35, spin: 0 } };
   }
   let best = cands[0];
   if (L2.check) {
     let bestG = -Infinity;
     for (const k of cands.slice(0, L2.check)) {
       for (const pw of [k.power, Math.min(1, k.power * 1.35)]) {
-        const g = grade(s, c, { angle: k.angle, power: pw, spin: 0 }, cue);
+        const g = grade(s, c, { angle: k.angle, power: pw, spin: 0 });
         if (g > bestG) {
           bestG = g;
           best = { ...k, power: pw };
@@ -485,5 +408,5 @@ export function botShot(s, c, level = 1, rnd = Math.random) {
       }
     }
   }
-  return { shot: { angle: best.angle + gauss(rnd) * L2.noise, power: best.power, spin: 0 }, cue };
+  return { shot: { angle: best.angle + gauss(rnd) * L2.noise, power: best.power, spin: 0 } };
 }

@@ -682,7 +682,7 @@ const bowlingRoom = {
   },
 };
 
-// бильярд «восьмёрка»: двое; первый в комнате — 'w' (разбивает), второй — 'b'. Удар считает сервер, клиент проигрывает кадры
+// бильярд, свободная игра (кто забил больше): двое; первый в комнате — 'w' (разбивает), второй — 'b'. Удар считает сервер, клиент проигрывает кадры
 const billiardsRoom = {
   title: '🎱 Bilyard',
   min: 2,
@@ -693,7 +693,7 @@ const billiardsRoom = {
   soloBots: [1, 1],
   again: true,
   againAny: true,
-  stateOk: (s) => Array.isArray(s?.balls) && s.balls.length === 16,
+  stateOk: (s) => Array.isArray(s?.balls) && s.balls.length === 16 && Boolean(s.pocketed), // старые партии «восьмёрки» не поднимаем
   side: (room, uid) => (room.players[0] === uid ? 'w' : room.players[1] === uid ? 'b' : null),
   idOf: (room, c) => room.players[c === 'w' ? 0 : 1],
   begin(room) {
@@ -709,30 +709,29 @@ const billiardsRoom = {
   },
   deadline: (room) => room.state.deadline || null,
   timeout(room) {
-    // время вышло — ход переходит, сопернику шар в руку
+    // время вышло — ход переходит
     const s = room.state;
     s.turn = s.turn === 'w' ? 'b' : 'w';
-    s.inHand = 'any';
     s.text = 'Vaqt tugadi — navbat raqibga.';
     s.deadline = Date.now() + billiards.TURN_SEC * 1000;
   },
   status(room) {
     const s = room.state;
     if (!s.done) return { over: false };
+    if (!s.winner) return { over: true, kind: 'billiards', winner: null, text: `🤝 ${s.text}` };
     return { over: true, kind: 'billiards', winner: this.idOf(room, s.winner), text: `🏆 ${room.names.get(this.idOf(room, s.winner))} — ${s.text}` };
   },
   view(room, uid, st) {
     const s = room.state;
     const me = this.side(room, uid);
     const myTurn = !st.over && me === s.turn;
-    const group = (c) => s.groups[c];
     return {
-      players: ['w', 'b'].map((c) => ({ id: this.idOf(room, c), name: room.names.get(this.idOf(room, c)), side: c, group: group(c), left: s.groups[c] ? s.balls.filter((b) => !b.in && billiards.groupOf(b.n) === s.groups[c]).length : null })),
+      players: ['w', 'b'].map((c) => ({ id: this.idOf(room, c), name: room.names.get(this.idOf(room, c)), side: c, pocketed: s.pocketed[c] })),
       me,
       turn: s.turn,
       turnId: this.idOf(room, s.turn),
       balls: s.balls,
-      targets: billiards.targets(s, s.turn),
+      targets: billiards.targets(s),
       inHand: s.inHand,
       breakShot: s.breakShot,
       last: s.last,
@@ -761,8 +760,9 @@ const billiardsRoom = {
   summary(room) {
     const s = room.state;
     const name = (c) => esc(room.names.get(this.idOf(room, c)));
-    if (!room.over) return [`🎱 <b>${name('w')}</b> va <b>${name('b')}</b>`, '«Sakkizlik»: oʻz sharlaringizni, oxirida 8-sharni tushiring'];
-    return ['🏁 <b>Oʻyin tugadi</b>', `🏆 <b>${name(s.winner)}</b> — ${esc(s.text)}`];
+    if (!room.over) return [`🎱 <b>${name('w')}</b> va <b>${name('b')}</b>`, 'Kim koʻp shar tushirsa — oʻsha yutadi'];
+    const score = `${name('w')} ${s.pocketed.w.length} – ${s.pocketed.b.length} ${name('b')}`;
+    return ['🏁 <b>Oʻyin tugadi</b>', s.winner ? `🏆 <b>${name(s.winner)}</b> yutdi` : '🤝 Durang', `🎱 ${score}`];
   },
 };
 

@@ -630,3 +630,6 @@ body.qz-show .qz-modal-title { color: #ffd36b; }
 .bl-dot.b1, .bl-dot.b9 { --c: #f2c200; } .bl-dot.b2, .bl-dot.b10 { --c: #1d4fd0; } .bl-dot.b3, .bl-dot.b11 { --c: #d8261c; }
 .bl-dot.b4, .bl-dot.b12 { --c: #5b2a86; } .bl-dot.b5, .bl-dot.b13 { --c: #f07a14; } .bl-dot.b6, .bl-dot.b14 { --c: #137a3a; } .bl-dot.b7, .bl-dot.b15 { --c: #7a1d1d; }
 .bl-dot.b1, .bl-dot.b2, .bl-dot.b3, .bl-dot.b4, .bl-dot.b5, .bl-dot.b6, .bl-dot.b7 { background: var(--c); box-shadow: inset 0 0 0 5px var(--c), inset 0 0 0 9px #fff; }
+.bl-balls { flex-wrap: wrap; justify-content: flex-end; flex: 1; }
+.bl-dot.b8 { --c: #111; background: #111; color: #fff; box-shadow: none; }
+.bl-count { flex: none; min-width: 22px; text-align: right; font-weight: 700; font-size: 15px; }

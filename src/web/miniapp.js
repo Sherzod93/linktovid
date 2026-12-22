@@ -90,7 +90,7 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
     // карточка — списком: кто играет, как начать, что важно знать (владелец, 22.12.2026: «тексты списком»)
     const pair = ['👥 «Oʻynash»ni birinchi bosgan ikki kishi oʻynaydi', '👀 Qolganlar tomosha qiladi'];
     const lines = {
-      billiards: [...pair, '🤖 Xonani ochgan odam bot qoʻshishi mumkin', '▶️ Keyin «Boshlash» bosiladi', '🎱 «Sakkizlik»: oʻz sharlaringizni, oxirida 8-sharni tushiring'],
+      billiards: [...pair, '🤖 Xonani ochgan odam bot qoʻshishi mumkin', '▶️ Keyin «Boshlash» bosiladi', '🎱 Istalgan sharni urasiz, kim koʻp tushirsa — oʻsha yutadi'],
       bowling: ['👥 «Oʻynash»ni bosganlar oʻyinga qoʻshiladi (1–6 kishi)', '▶️ Xonani ochgan odam oʻyinni boshlaydi', '🎳 Hamma navbat bilan 10 freym otadi'],
       millioner: ['👥 «Oʻynash»ni bosganlar oʻyinga qoʻshiladi (1–20 kishi)', '▶️ Xonani ochgan odam oʻyinni boshlaydi', '❓ Hamma bir xil 15 ta savolga bir vaqtda javob beradi', '❌ Xato qilgan chiqib ketadi', '🤖 Savollarni sunʼiy intellekt tuzadi'],
       bura: ['👥 «Oʻynash»ni bosganlar oʻyinga qoʻshiladi (2–6 kishi)', '🤖 Xonani ochgan odam botlarni qoʻshishi mumkin', '▶️ Keyin oʻyinni boshlaydi'],

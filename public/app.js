@@ -370,7 +370,7 @@ function renderMenu(v) {
   } else if (g.botLevels) {
     // боулинг: одному или против бота выбранной силы; бильярд — только против бота
     const pool = g.key === 'billiards';
-    setStatus(pool ? '«Sakkizlik»: qaysi bot bilan oʻynaysiz?' : '10 freym. Yolgʻiz oʻynaysizmi yoki bot bilan?');
+    setStatus(pool ? 'Kim koʻp shar tushirsa — oʻsha yutadi. Qaysi bot bilan oʻynaysiz?' : '10 freym. Yolgʻiz oʻynaysizmi yoki bot bilan?');
     if (!pool) box.append(button('🎳 Yolgʻiz oʻynash', () => startSolo({ bots: 0 })));
     g.botLevels.forEach((name, level) => box.append(button(`🤖 ${name} bot bilan`, () => startSolo({ bots: 1, level }))));
   } else if (g.levels) {
@@ -1598,7 +1598,7 @@ async function drawBilliards3d() {
   }
   if (!blCreating) {
     $('billiards3d').textContent = 'Stol yuklanmoqda…';
-    blCreating = import('./billiards3d.js?v=12' /* ?v= — поднять при правке модуля */)
+    blCreating = import('./billiards3d.js?v=13' /* ?v= — поднять при правке модуля */)
       .then((mod) => {
         bl = mod.createBilliards3d($('billiards3d'), {
           background: 0x15171f,
@@ -1618,22 +1618,16 @@ async function drawBilliards3d() {
   return Boolean(bl);
 }
 
-const GROUP_NAME = { solids: 'toʻliq (1–7)', stripes: 'chiziqli (9–15)' };
 function billiardsBoard(v) {
   const box = el('div', 'bl-board');
   for (const p of v.players) {
     const row = el('div', `bl-row${p.side === v.turn && !v.status.over ? ' now' : ''}`);
     row.append(el('span', 'bl-name', `${p.side === 'w' ? '⚪' : '⚫'} ${p.name ?? ''}${p.id === v.you.id ? ' (siz)' : ''}`));
+    // только забитые этим игроком шары (владелец: «просто показывай забитые шары»)
     const balls = el('span', 'bl-balls');
-    if (p.group) {
-      const ns = p.group === 'solids' ? [1, 2, 3, 4, 5, 6, 7] : [9, 10, 11, 12, 13, 14, 15];
-      for (const n of ns) {
-        const on = v.balls.some((b) => b.n === n && !b.in);
-        const dot = el('span', `bl-dot b${n}${on ? '' : ' gone'}`, String(n));
-        balls.append(dot);
-      }
-    } else balls.append(el('span', 'bl-open', 'stol ochiq'));
-    row.append(balls);
+    for (const n of p.pocketed ?? []) balls.append(el('span', `bl-dot b${n}`, String(n)));
+    if (!p.pocketed?.length) balls.append(el('span', 'bl-open', 'hali yoʻq'));
+    row.append(balls, el('span', 'bl-count', String(p.pocketed?.length ?? 0)));
     box.append(row);
   }
   return box;
@@ -1657,7 +1651,6 @@ async function renderBilliards(v) {
   $('table').replaceChildren(billiardsBoard(shown));
   if (v.myTurn && !blAnim && !v.status.over) {
     const tips = [
-      v.inHand ? ['✋', v.inHand === 'kitchen' ? 'Oq sharni barmoq bilan surib, pastki chiziq ortiga qoʻying' : 'Oq sharni barmoq bilan istalgan joyga qoʻying'] : null,
       ['👆', 'Stol ustida barmoqni yurgizing — kiy oʻsha tomonga buriladi. ◀ ▶ — aniq toʻgʻrilash'],
       ['➡️', 'Pastdagi «Kuch» chizigʻini oʻngga torting va qoʻyib yuboring — zarba'],
       ['⚪', 'Pastdagi oq doira: tepasini bossangiz — shar oldinga ketadi, pastini — orqaga qaytadi'],
@@ -1673,13 +1666,12 @@ async function renderBilliards(v) {
     $('table').prepend(box);
   }
   const name = (c) => v.players.find((p) => p.side === c)?.name ?? '';
-  const mine = me && v.players.find((p) => p.side === me)?.group;
   const say = () => {
     if (blAnim) return ['🎱 Zarba…', 'wait'];
     if (v.status.over) return [v.status.text, 'turn'];
     const left = v.left !== null ? ` · ⏱ ${Math.max(0, Math.round((until - Date.now()) / 1000))}` : '';
     const note = v.text ? `${v.text} ` : '';
-    if (v.myTurn) return [`${note}🎱 Navbat sizda${v.breakShot ? ' — razbivka' : mine ? ` · sizniki: ${GROUP_NAME[mine]}` : ''}${v.targets.length === 1 && v.targets[0] === 8 && !v.breakShot ? ' · endi 8-shar!' : ''}${left}`, 'turn'];
+    if (v.myTurn) return [`${note}🎱 Navbat sizda${v.breakShot ? ' — razbivka' : ''}${left}`, 'turn'];
     return [`${note}Navbat: ${name(v.turn)}${left}`, ''];
   };
   const until = Date.now() + (v.left ?? 0) * 1000;

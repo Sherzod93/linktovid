@@ -55,49 +55,47 @@ test('физика: шар у лузы забивается, удар детер
   assert.deepEqual(b.simulate(balls, shot), r1);
 });
 
-test('правила: забил — бьёшь ещё и получаешь группу; промах — ход сопернику', () => {
-  const st = straight(3, [{ n: 12, x: 0, z: -0.4 }]);
+test('правила: забил любой шар — он твой и бьёшь ещё; промах — ход сопернику', () => {
+  const st = straight(12, [{ n: 3, x: 0, z: -0.4 }]);
   const s = game([]);
   s.balls = st.balls;
   assert.equal(b.shoot(s, 'w', { shot: st.shot }, 0), null);
-  assert.equal(s.groups.w, 'solids');
-  assert.equal(s.groups.b, 'stripes');
+  assert.deepEqual(s.pocketed.w, [12]);
   assert.equal(s.turn, 'w');
-  // теперь промах по своему: первым задет чужой — фол, сопернику шар в руку
-  s.balls = table([{ n: 5, x: 0.9, z: 0.4 }, { n: 12, x: 0, z: 0 }]);
-  assert.equal(b.shoot(s, 'w', { shot: { angle: 0, power: 0.2 } }, 0), null);
-  assert.match(s.last.foul, /oʻz sharingizga/);
+  assert.equal(b.shoot(s, 'b', { shot: st.shot }, 0), 'Hozir sizning navbatingiz emas.');
+  // мимо всего — ход сопернику, без штрафов
+  assert.equal(b.shoot(s, 'w', { shot: { angle: Math.PI, power: 0.1 } }, 0), null);
   assert.equal(s.turn, 'b');
-  assert.equal(s.inHand, 'any');
+  assert.equal(s.inHand, null);
+  assert.deepEqual(b.targets(s), [3]);
 });
 
-test('правила: биток в лузе — фол, шар в руку; чужой ход и шар в руку вне стола отклоняются', () => {
-  // биток сам катится в лузу
+test('правила: биток в лузе — возвращается на стол, ход переходит', () => {
   const st = straight(2);
   const s = game([]);
   s.balls = [{ ...st.balls[1], n: 0 }, { n: 2, x: 0, z: -0.4, in: false }];
-  assert.equal(b.shoot(s, 'b', { shot: st.shot }, 0), 'Hozir sizning navbatingiz emas.');
   assert.equal(b.shoot(s, 'w', { shot: st.shot }, 0), null);
-  assert.equal(s.last.foul, 'Biltta luzaga tushdi');
+  assert.equal(s.last.foul, 'Oq shar luzaga tushdi');
   assert.equal(s.turn, 'b');
-  assert.equal(s.inHand, 'any');
-  assert.equal(s.balls.find((q) => q.n === 0).in, false, 'биток вернулся на стол');
+  assert.equal(s.balls.find((q) => q.n === 0).in, false);
   assert.equal(b.canPlace(s, 5, 0), false);
   assert.equal(b.canPlace(s, 0, -0.4), false, 'на шар ставить нельзя');
 });
 
-test('восьмёрка: после своих — победа, раньше времени — поражение', () => {
-  const w8 = straight(8, [{ n: 12, x: 0, z: -0.4 }]);
-  const win = game([], { groups: { w: 'solids', b: 'stripes' } });
-  win.balls = w8.balls;
-  b.shoot(win, 'w', { shot: w8.shot }, 0);
-  assert.equal(win.done, true);
-  assert.equal(win.winner, 'w');
-  const l8 = straight(8, [{ n: 1, x: 0, z: -0.4 }]);
-  const lose = game([], { groups: { w: 'solids', b: 'stripes' } });
-  lose.balls = l8.balls;
-  b.shoot(lose, 'w', { shot: l8.shot }, 0);
-  assert.equal(lose.winner, 'b');
+test('конец: шары кончились — побеждает тот, кто забил больше; поровну — ничья', () => {
+  const st = straight(8);
+  const s = game([]);
+  s.balls = st.balls;
+  s.pocketed = { w: [1, 2], b: [3, 4] };
+  b.shoot(s, 'w', { shot: st.shot }, 0);
+  assert.equal(s.done, true);
+  assert.equal(s.winner, 'w');
+  const t = game([]);
+  t.balls = straight(8).balls;
+  t.pocketed = { w: [1], b: [3, 4] };
+  b.shoot(t, 'w', { shot: st.shot }, 0);
+  assert.equal(t.winner, null);
+  assert.match(t.text, /Durang/);
 });
 
 test('бот: сильный обыгрывает слабого, партия доходит до конца', () => {
