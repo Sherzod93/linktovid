@@ -662,3 +662,55 @@ body.qz-show .qz-modal-title { color: #ffd36b; }
 .bl-stage canvas, #bowling3d canvas { box-shadow: 0 0 0 2px #c9a24b, 0 4px 14px rgba(0, 0, 0, 0.3); }
 /* общий счёт партий комнаты под строкой состояния */
 .tally { margin: -4px 0 10px; font-size: 13px; font-weight: 600; color: var(--text); }
+
+/* ===== Королевский вид остальных игр (владелец, 22.12.2026): красное дерево, бордовый бархат, золото ===== */
+/* 2D-доски шахмат и шашек: клетки слоновой кости и красного дерева, двойная золотая рама */
+.sq.l { background: linear-gradient(160deg, #f8ebcd, #ecd6a6); }
+.sq.d { background: linear-gradient(160deg, #a5562f, #7a3a1e); }
+.sq.l .coord { color: #8a4a26; }
+.sq.d .coord { color: #f6e3b8; }
+.board { box-shadow: 0 0 0 2px #c9a24b, 0 0 0 6px #4a1f12, 0 0 0 7px #e6bf5a, 0 0 0 9px #2a0810; }
+.frame { background: linear-gradient(160deg, #6a2a17, #3d150b); box-shadow: inset 0 0 0 2px #c9a24b, inset 0 1px 0 #ffffff40, inset 0 -2px 0 #0006, 0 10px 24px #0006; }
+/* стол буры и карточных раскладов: бордовый бархат, борт красного дерева с золотой нитью */
+.felt {
+  background:
+    repeating-linear-gradient(45deg, rgba(236, 198, 106, 0.05) 0 1px, transparent 1px 18px),
+    repeating-linear-gradient(-45deg, rgba(236, 198, 106, 0.05) 0 1px, transparent 1px 18px),
+    radial-gradient(ellipse at 50% 35%, #8f2239, #5a1122 60%, #2f0812);
+  box-shadow: inset 0 0 0 5px #4a1f12, inset 0 0 0 7px #d2a94e, inset 0 0 0 8px #2a0810, inset 0 6px 18px #0007, 0 6px 16px #0005;
+}
+.felt .label { color: #f3e2c0; }
+.felt.quiet { background: radial-gradient(ellipse at 50% 35%, #6f1c2e, #3d0c18); }
+.felt.quiet .label { color: #e6d3b0; }
+.opp .nm { color: #fbeed3; }
+/* рубашка карт: бордовая с золотым ромбом */
+.card.back {
+  background: repeating-linear-gradient(45deg, #6a1226 0 5px, #8a1c34 5px 10px);
+  box-shadow: 0 0 0 1px #0003, 0 2px 4px #0005, inset 0 0 0 3px #f4e3b6, inset 0 0 0 5px #c9a24b, inset 0 0 0 6px #6a1226;
+}
+/* мафия: плашки фаз с золотой каймой; день — золото двора, ночь — королевский пурпур, итог — бордо */
+.phase { box-shadow: 0 0 0 2px #c9a24b, 0 8px 20px #0004; }
+.phase.day { background: linear-gradient(135deg, #e9b949, #c9822a 55%, #8f2239); }
+.phase.night { background: radial-gradient(circle at 85% 15%, #ffe9a8 0 6px, transparent 7px), radial-gradient(circle at 20% 30%, #fff8 0 1.5px, transparent 2px),
+  radial-gradient(circle at 60% 70%, #fff6 0 1px, transparent 2px), radial-gradient(circle at 40% 15%, #fff7 0 1px, transparent 2px), linear-gradient(135deg, #3a1a5e, #150826); }
+.phase.over { background: linear-gradient(135deg, #8f2239, #3d0c18); }
+body.mafia-night { background: #170a22; }
+body.mafia-night .counts span, body.mafia-night .seat, body.mafia-night .rules, body.mafia-night .moves { background: #2a1638; }
+.role { box-shadow: 0 0 0 1.5px #c9a24b, 0 6px 16px #0003; }
+/* викторина: вместо синей студии — тронный зал: бордо и золото */
+body.qz-show {
+  --bg: #1d0509; --text: #fff6e6; --hint: #d6b99a; --card: #4a0f1d; --accent: #f3b63f; --accent-text: #1a1400;
+  background: radial-gradient(120% 70% at 50% 0%, #8a2036 0%, #4a0f1d 45%, #170407 100%) fixed;
+}
+.qz-ring { background: conic-gradient(#f0c860 calc(var(--p) * 360deg), #ffffff1f 0); }
+.qz-ring::before { background: radial-gradient(circle at 35% 30%, #9a2a40, #3d0c18); }
+.qz-prize { background: linear-gradient(180deg, #6a1226, #3d0c18); }
+.qz-prize span { color: #ecd6b0; }
+body.qz-show .qz-q { background: linear-gradient(180deg, #6a1226, #360914); border: 2px solid #e6bf5acc; box-shadow: 0 0 18px #e6bf5a33, inset 0 0 20px #0006; }
+body.qz-show .qz-opt { background: linear-gradient(180deg, #6a1226, #3a0a16); border: 2px solid #e6bf5a99; box-shadow: 0 0 10px #e6bf5a22; }
+body.qz-show .qz-opt .qz-pct { color: #ecd6b0; }
+body.qz-show .qz-opt .qz-bar { background: #e6bf5a; }
+body.qz-show .qz-friend, body.qz-show .qz-note { color: #fbeed3; }
+body.qz-show .qz-step { color: #c9a58a; }
+/* заголовок игры и строка общего счёта — с золотой нитью */
+header h1 { padding-bottom: 4px; border-bottom: 2px solid #c9a24b; display: inline-block; }
