@@ -247,14 +247,15 @@ export function simulate(ballsIn, shotIn) {
           // больше μ от удара и не больше того, что гасит проскальзывание (для двух шаров — 1/7 скорости).
           const px = -nz;
           const pz = nx;
-          const slide = (a.vx - c.vx) * px + (a.vz - c.vz) * pz + a.ws + c.ws;
+          // знак вращения — как на борту: при ws > 0 (правый винт) передняя точка шара идёт влево, против p
+          const slide = (a.vx - c.vx) * px + (a.vz - c.vz) * pz - a.ws - c.ws;
           const jt = Math.sign(slide) * Math.min(MU_BALL * j, Math.abs(slide) / 7);
           a.vx -= jt * px;
           a.vz -= jt * pz;
           c.vx += jt * px;
           c.vz += jt * pz;
-          a.ws -= 2.5 * jt;
-          c.ws -= 2.5 * jt;
+          a.ws += 2.5 * jt;
+          c.ws += 2.5 * jt;
           a.x += a.vx * tb;
           a.z += a.vz * tb;
           c.x += c.vx * tb;

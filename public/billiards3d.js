@@ -869,11 +869,26 @@ export function createBilliards3d(container, { background, onShot }) {
     const nx = (target.x - gx) / (2 * R);
     const nz = (target.z - gz) / (2 * R);
     const cut = ux * nx + uz * nz;
-    segment(objLine, target.x, target.z, target.x + nx * (0.12 + cut * 0.35), target.z + nz * (0.12 + cut * 0.35));
-    const tx2 = ux - cut * nx;
-    const tz2 = uz - cut * nz;
-    const tl = Math.hypot(tx2, tz2);
-    if (tl > 0.05) segment(cueLine, gx, gz, gx + (tx2 / tl) * 0.18 * tl, gz + (tz2 / tl) * 0.18 * tl);
+    // трение шара о шар — те же числа, что у сервера (src/games/billiards.js): на резке и от бокового винта
+    // прицельный шар уводит в сторону от линии центров («отброс»), биток — в обратную
+    const v0 = 0.3 + (state.power || 0.5) * 6.7;
+    const v = v0 * 0.75;
+    let ws = 1.25 * v0 * state.side;
+    ws -= Math.sign(ws) * Math.min(Math.abs(ws), best / v);
+    const px = -nz;
+    const pz = nx;
+    const j = 0.975 * v * cut;
+    const slide = v * (ux * px + uz * pz) - ws;
+    const jt = Math.sign(slide) * Math.min(0.06 * j, Math.abs(slide) / 7);
+    const ox = j * nx + jt * px;
+    const oz = j * nz + jt * pz;
+    const ol = Math.hypot(ox, oz) || 1;
+    const len = 0.12 + cut * 0.35;
+    segment(objLine, target.x, target.z, target.x + (ox / ol) * len, target.z + (oz / ol) * len);
+    const tx2 = v * ux - j * nx - jt * px;
+    const tz2 = v * uz - j * nz - jt * pz;
+    const tl = Math.hypot(tx2, tz2) / v;
+    if (tl > 0.05) segment(cueLine, gx, gz, gx + (tx2 / v / tl) * 0.18 * tl, gz + (tz2 / v / tl) * 0.18 * tl);
   }
 
   // ---------- камера: над столом, чуть со стороны игрока ----------
