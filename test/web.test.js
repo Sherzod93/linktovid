@@ -131,7 +131,7 @@ test('Mini App: игра с ботом — бот отвечает сам', asyn
 
 test('Mini App из чата с ботом: уровни, партия с ботом только для владельца', async () => {
   const lv = await (await fetch(`${base}/api/levels`)).json();
-  assert.deepEqual(lv.games.map((g) => g.key), ['chess', 'checkers', 'bura', 'mafia', 'millioner', 'bowling']);
+  assert.deepEqual(lv.games.map((g) => g.key), ['chess', 'checkers', 'bura', 'mafia', 'millioner', 'bowling', 'billiards']);
   assert.equal(lv.games[0].levels.length, 5);
   assert.equal(lv.games[2].levels, null, 'в буре вместо уровня — число ботов');
   const solo = (id, body) =>

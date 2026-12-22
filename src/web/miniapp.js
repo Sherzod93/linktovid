@@ -42,7 +42,7 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
     const url = game ? `${web.url}${web.url.includes('?') ? '&' : '?'}game=${game}` : web.url;
     const kb = new InlineKeyboard().webApp(game ? `${GAMES[game]} — bot bilan` : '🎮 Oʻyinlar — bot bilan', url);
     return ctx.reply(
-      game ? `${GAMES[game]} Telegram oynasida ochiladi:` : 'Shaxmat, shashka, bura, mafiya, «Millioner» va boulingni Telegram oynasida oʻynang:',
+      game ? `${GAMES[game]} Telegram oynasida ochiladi:` : 'Shaxmat, shashka, bura, mafiya, «Millioner», bouling va bilyardni Telegram oynasida oʻynang:',
       { reply_markup: kb },
     );
   };
@@ -87,7 +87,9 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
     if (tc) room.tc = tc;
     const kb = new InlineKeyboard().url('▶️ Oʻynash', link(room));
     attachCard(room);
-    const how = game === 'bowling'
+    const how = game === 'billiards'
+      ? 'Xona ochiq: «Oʻynash»ni birinchi bosgan ikki kishi oʻynaydi, qolganlar tomosha qiladi. Xonani ochgan odam bot qoʻshishi mumkin, keyin «Boshlash».'
+      : game === 'bowling'
       ? 'Xona ochiq: «Oʻynash»ni bosganlar (1–6 kishi) oʻyinga qoʻshiladi, xonani ochgan odam oʻyinni boshlaydi. Hamma navbat bilan 10 freym otadi.'
       : game === 'millioner'
       ? 'Xona ochiq: «Oʻynash»ni bosganlar (1–20 kishi) oʻyinga qoʻshiladi, xonani ochgan odam oʻyinni boshlaydi. Hamma bir xil 15 ta savolga bir vaqtda javob beradi, xato qilgan chiqib ketadi. Savollarni sunʼiy intellekt tuzadi.'

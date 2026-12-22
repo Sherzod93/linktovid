@@ -25,6 +25,7 @@ import { bura, points, MIN_PLAYERS, MAX_PLAYERS } from '../games/bura.js';
 import { mafia, top, ROLE, EXTEND_SEC, NIGHT_SEC, DAY_SEC, huntersCount, MIN_PLAYERS as MAFIA_MIN, MAX_PLAYERS as MAFIA_MAX } from '../games/mafia-core.js';
 import * as quiz from '../games/quiz.js';
 import * as bowling from '../games/bowling.js';
+import * as billiards from '../games/billiards.js';
 import { TIME_CONTROLS, createClock, clockMoved, clockReset, clockDeadline, clockView, canMate } from '../games/chess-clock.js';
 import { shuffle, esc } from '../games/util.js';
 import { checkersBotMoves, checkersWinPct, CHECKERS_LEVELS } from '../games/ai.js';
@@ -681,4 +682,88 @@ const bowlingRoom = {
   },
 };
 
-export const ADAPTERS = { chess: chessRoom, checkers: checkersRoom, bura: buraRoom, mafia: mafiaRoom, millioner: quizRoom, bowling: bowlingRoom };
+// бильярд «восьмёрка»: двое; первый в комнате — 'w' (разбивает), второй — 'b'. Удар считает сервер, клиент проигрывает кадры
+const billiardsRoom = {
+  title: '🎱 Bilyard',
+  min: 2,
+  max: 2,
+  autoStart: false, // в группе: второй игрок или бот, потом «Boshlash»
+  levels: null,
+  botLevels: billiards.BOT_LEVELS,
+  soloBots: [1, 1],
+  again: true,
+  againAny: true,
+  stateOk: (s) => Array.isArray(s?.balls) && s.balls.length === 16,
+  side: (room, uid) => (room.players[0] === uid ? 'w' : room.players[1] === uid ? 'b' : null),
+  idOf: (room, c) => room.players[c === 'w' ? 0 : 1],
+  begin(room) {
+    room.state = billiards.create();
+  },
+  turnId(room) {
+    return this.idOf(room, room.state.turn);
+  },
+  async botAct(room) {
+    const s = room.state;
+    const id = this.idOf(room, s.turn);
+    return billiards.shoot(s, s.turn, billiards.botShot(s, s.turn, room.botLevel?.[id] ?? 1)) === null;
+  },
+  deadline: (room) => room.state.deadline || null,
+  timeout(room) {
+    // время вышло — ход переходит, сопернику шар в руку
+    const s = room.state;
+    s.turn = s.turn === 'w' ? 'b' : 'w';
+    s.inHand = 'any';
+    s.text = 'Vaqt tugadi — navbat raqibga.';
+    s.deadline = Date.now() + billiards.TURN_SEC * 1000;
+  },
+  status(room) {
+    const s = room.state;
+    if (!s.done) return { over: false };
+    return { over: true, kind: 'billiards', winner: this.idOf(room, s.winner), text: `🏆 ${room.names.get(this.idOf(room, s.winner))} — ${s.text}` };
+  },
+  view(room, uid, st) {
+    const s = room.state;
+    const me = this.side(room, uid);
+    const myTurn = !st.over && me === s.turn;
+    const group = (c) => s.groups[c];
+    return {
+      players: ['w', 'b'].map((c) => ({ id: this.idOf(room, c), name: room.names.get(this.idOf(room, c)), side: c, group: group(c), left: s.groups[c] ? s.balls.filter((b) => !b.in && billiards.groupOf(b.n) === s.groups[c]).length : null })),
+      me,
+      turn: s.turn,
+      turnId: this.idOf(room, s.turn),
+      balls: s.balls,
+      targets: billiards.targets(s, s.turn),
+      inHand: s.inHand,
+      breakShot: s.breakShot,
+      last: s.last,
+      text: s.text,
+      myTurn,
+      left: s.deadline && !st.over ? Math.max(0, Math.round((s.deadline - Date.now()) / 1000)) : null,
+      status: { over: st.over, text: st.text ?? '' },
+    };
+  },
+  act(room, uid, body) {
+    const c = this.side(room, uid);
+    if (!c) return 'Siz bu oʻyinda emassiz.';
+    return billiards.shoot(room.state, c, body);
+  },
+  resign(room, uid) {
+    const c = this.side(room, uid);
+    if (!c) return 'Siz bu oʻyinda emassiz.';
+    const s = room.state;
+    s.done = true;
+    s.winner = c === 'w' ? 'b' : 'w';
+    s.text = 'raqib taslim boʻldi.';
+    s.deadline = null;
+    return null;
+  },
+  posKey: (room) => `${room.state.n}|${room.state.turn}|${room.state.done}`,
+  summary(room) {
+    const s = room.state;
+    const name = (c) => esc(room.names.get(this.idOf(room, c)));
+    if (!room.over) return [`🎱 <b>${name('w')}</b> va <b>${name('b')}</b>`, '«Sakkizlik»: oʻz sharlaringizni, oxirida 8-sharni tushiring'];
+    return ['🏁 <b>Oʻyin tugadi</b>', `🏆 <b>${name(s.winner)}</b> — ${esc(s.text)}`];
+  },
+};
+
+export const ADAPTERS = { chess: chessRoom, checkers: checkersRoom, bura: buraRoom, mafia: mafiaRoom, millioner: quizRoom, bowling: bowlingRoom, billiards: billiardsRoom };

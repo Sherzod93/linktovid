@@ -1,0 +1,647 @@
+// 3D-бильярд «восьмёрка»: стол 9 футов (метры), шары 57,15 мм. Удар считает сервер (src/games/billiards.js) —
+// модуль проигрывает пришедшие кадры (25 в секунду) и даёт игроку прицелиться.
+// Управление: провести пальцем по столу — кий поворачивается за пальцем (◀ ▶ — точная доводка);
+// полоса силы справа — потянуть вниз и отпустить, это удар; кружок слева внизу — куда бить по битку
+// (выше центра — накат, ниже — оттяжка). Шар в руке — перетащить биток пальцем.
+// Сцена: стол лежит длинной стороной вдоль экрана — x стола (к пирамиде) уходит вдаль (−Z сцены), z стола — вправо (X).
+
+import * as T from './vendor/three/three-lite.js?v=1';
+
+const L = 2.54;
+const W = 1.27;
+const R = 0.028575;
+const HX = L / 2;
+const HZ = W / 2;
+const HEAD_X = -L / 4;
+const FPS = 25;
+const OUT = 9999;
+const RAIL = 0.05; // ширина резинового борта
+const WOOD = 0.11;
+const COLORS = [0xf7f3e8, 0xf2c200, 0x1d4fd0, 0xd8261c, 0x5b2a86, 0xf07a14, 0x137a3a, 0x7a1d1d, 0x111111];
+const colorOf = (n) => COLORS[n > 8 ? n - 8 : n];
+// стол → сцена
+const S = (x, z) => new T.Vector3(z, R, -x);
+
+function ballTexture(n) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext('2d');
+  const col = `#${colorOf(n).toString(16).padStart(6, '0')}`;
+  g.fillStyle = n === 0 ? col : n > 8 ? '#f7f3e8' : col;
+  g.fillRect(0, 0, 256, 128);
+  if (n > 8) {
+    g.fillStyle = col;
+    g.fillRect(0, 34, 256, 60);
+  }
+  if (n > 0) {
+    // номер — на двух сторонах шара
+    for (const cx of [64, 192]) {
+      g.fillStyle = '#fff';
+      g.beginPath();
+      g.ellipse(cx, 64, 15, 22, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#111';
+      g.font = `bold ${n > 9 ? 20 : 24}px sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(String(n), cx, 65);
+    }
+  } else {
+    // красная точка на битке — видно вращение
+    g.fillStyle = '#c62828';
+    for (const cx of [64, 192]) {
+      g.beginPath();
+      g.arc(cx, 64, 6, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  return t;
+}
+
+function clothTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#17734a';
+  g.fillRect(0, 0, 128, 256);
+  for (let i = 0; i < 3000; i++) {
+    g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},${Math.random() * 0.05})`;
+    g.fillRect(Math.random() * 128, Math.random() * 256, 1, 1);
+  }
+  // линия дома и точка пирамиды (текстура: верх — сторона пирамиды)
+  g.fillStyle = 'rgba(255,255,255,.35)';
+  g.fillRect(0, 192 - 0.5, 128, 1);
+  g.beginPath();
+  g.arc(64, 64, 1.5, 0, Math.PI * 2);
+  g.fill();
+  g.beginPath();
+  g.arc(64, 192, 1.5, 0, Math.PI * 2);
+  g.fill();
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  return t;
+}
+
+// ---------- звук: стук шаров, борт, луза — синтез Web Audio ----------
+const MUTE_KEY = 'billiardsMuted';
+function createSound() {
+  let ctx = null;
+  let master = null;
+  let muted = localStorage.getItem(MUTE_KEY) === '1';
+  const init = () => {
+    if (ctx) return ctx.state === 'suspended' ? ctx.resume() : null;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = muted ? 0 : 0.9;
+    master.connect(ctx.destination);
+  };
+  addEventListener('pointerdown', init, { passive: true });
+  const ready = () => ctx && ctx.state === 'running';
+  const click = (vol, freq, dur) => {
+    if (!ready()) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(freq, t);
+    o.frequency.exponentialRampToValueAtTime(freq * 0.6, t + dur);
+    g.gain.setValueAtTime(Math.min(1, vol), t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(master);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  };
+  const noise = (vol, freq, dur) => {
+    if (!ready()) return;
+    const t = ctx.currentTime;
+    const b = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate);
+    const ch = b.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / ch.length) ** 2;
+    const src = ctx.createBufferSource();
+    src.buffer = b;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = freq;
+    const g = ctx.createGain();
+    g.gain.value = vol;
+    src.connect(f).connect(g).connect(master);
+    src.start(t);
+  };
+  return {
+    get muted() {
+      return muted;
+    },
+    setMuted(m) {
+      muted = m;
+      localStorage.setItem(MUTE_KEY, m ? '1' : '0');
+      if (master) master.gain.value = m ? 0 : 0.9;
+    },
+    unlock: init,
+    cue: (p) => click(0.3 + p * 0.5, 900, 0.05),
+    ball: (v) => click(Math.min(1, v / 3), 2400 + Math.random() * 400, 0.04),
+    rail: (v) => noise(Math.min(0.6, v / 4), 500, 0.08),
+    pocket: () => {
+      noise(0.5, 300, 0.25);
+      setTimeout(() => click(0.25, 180, 0.12), 120);
+    },
+  };
+}
+
+export function createBilliards3d(container, { background, onShot }) {
+  const sound = createSound();
+  const width = () => container.clientWidth || 300;
+  const height = () => container.clientHeight || 500;
+  const renderer = new T.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(width(), height());
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  container.replaceChildren(renderer.domElement);
+
+  const scene = new T.Scene();
+  scene.background = new T.Color(background);
+  const camera = new T.PerspectiveCamera(40, width() / height(), 0.05, 30);
+  scene.add(new T.HemisphereLight(0xffffff, 0x223322, 1.4));
+  const lamp = new T.DirectionalLight(0xfff6e0, 1.7);
+  lamp.position.set(0.3, 4, 0.5);
+  scene.add(lamp);
+
+  // ---------- стол ----------
+  const cloth = new T.Mesh(new T.PlaneGeometry(W + 0.02, L + 0.02), new T.MeshLambertMaterial({ map: clothTexture() }));
+  cloth.rotation.x = -Math.PI / 2;
+  scene.add(cloth);
+  const railMat = new T.MeshLambertMaterial({ color: 0x125e3c });
+  const woodMat = new T.MeshLambertMaterial({ color: 0x5a3216 });
+  const holeMat = new T.MeshBasicMaterial({ color: 0x050505 });
+  const box = (w, h, d, mat, x, y, z) => {
+    const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    scene.add(m);
+  };
+  // борта: длинные — по два куска (между угловой и средней лузой), короткие — по одному
+  const CM = 0.075;
+  const SM = 0.06;
+  for (const s of [-1, 1]) {
+    const longLen = HX - CM - SM;
+    for (const k of [-1, 1]) {
+      const zc = -k * (SM + longLen / 2);
+      box(RAIL, 0.04, longLen, railMat, s * (HZ + RAIL / 2), 0.02, zc);
+    }
+    box(W - 2 * CM, 0.04, RAIL, railMat, 0, 0.02, s * (HX + RAIL / 2));
+    box(WOOD, 0.06, L + 2 * RAIL + 2 * WOOD, woodMat, s * (HZ + RAIL + WOOD / 2), 0.03, 0);
+    box(W + 2 * RAIL, 0.06, WOOD, woodMat, 0, 0.03, s * (HX + RAIL + WOOD / 2));
+  }
+  // лузы
+  for (const [x, z, r] of [[-HX, -HZ, 0.06], [HX, -HZ, 0.06], [-HX, HZ, 0.06], [HX, HZ, 0.06], [0, -HZ - 0.02, 0.055], [0, HZ + 0.02, 0.055]]) {
+    const p = new T.Mesh(new T.CircleGeometry(r, 24), holeMat);
+    p.rotation.x = -Math.PI / 2;
+    const v = S(x, z);
+    p.position.set(v.x, 0.001, v.z);
+    scene.add(p);
+  }
+  // пол под столом, чтобы не висел в пустоте
+  const floor = new T.Mesh(new T.PlaneGeometry(8, 8), new T.MeshLambertMaterial({ color: 0x1a1410 }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.75;
+  scene.add(floor);
+
+  // ---------- шары ----------
+  const balls = [];
+  for (let n = 0; n < 16; n++) {
+    const m = new T.Mesh(new T.DodecahedronGeometry(R, 3), new T.MeshLambertMaterial({ map: ballTexture(n) }));
+    m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+    scene.add(m);
+    balls.push(m);
+  }
+  const axis = new T.Vector3();
+  function place(n, x, z, roll = true) {
+    const m = balls[n];
+    if (x === null) {
+      m.visible = false;
+      return;
+    }
+    const v = S(x, z);
+    if (roll && m.visible) {
+      const dx = v.x - m.position.x;
+      const dz = v.z - m.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 1e-5 && d < 0.5) {
+        axis.set(dz, 0, -dx).normalize();
+        m.rotateOnWorldAxis(axis, d / R);
+      }
+    }
+    m.visible = true;
+    m.position.copy(v);
+  }
+
+  // ---------- кий и прицел ----------
+  const cue = new T.Group();
+  const stick = new T.Mesh(new T.CylinderGeometry(0.0065, 0.014, 1.45, 12), new T.MeshLambertMaterial({ color: 0xd9b27a }));
+  stick.rotation.x = Math.PI / 2;
+  stick.position.z = 0.725;
+  const tip = new T.Mesh(new T.CylinderGeometry(0.0066, 0.0066, 0.012, 12), new T.MeshLambertMaterial({ color: 0x2c6fd6 }));
+  tip.rotation.x = Math.PI / 2;
+  tip.position.z = 0.006;
+  const butt = new T.Mesh(new T.CylinderGeometry(0.0142, 0.0146, 0.35, 12), new T.MeshLambertMaterial({ color: 0x2a1408 }));
+  butt.rotation.x = Math.PI / 2;
+  butt.position.z = 1.28;
+  cue.add(stick, tip, butt);
+  scene.add(cue);
+  const lineMat = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 });
+  const mkLine = () => {
+    const m = new T.Mesh(new T.PlaneGeometry(0.004, 1), lineMat);
+    m.rotation.x = -Math.PI / 2;
+    scene.add(m);
+    return m;
+  };
+  const aimLine = mkLine();
+  const objLine = mkLine();
+  const cueLine = mkLine();
+  cueLine.material = new T.MeshBasicMaterial({ color: 0x9ad0ff, transparent: true, opacity: 0.55 });
+  const ghost = new T.Mesh(new T.RingGeometry(R - 0.003, R, 32), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 }));
+  ghost.rotation.x = -Math.PI / 2;
+  scene.add(ghost);
+  const bad = new T.Mesh(new T.RingGeometry(R + 0.004, R + 0.009, 32), new T.MeshBasicMaterial({ color: 0xff4d4d }));
+  bad.rotation.x = -Math.PI / 2;
+  scene.add(bad);
+
+  // положить отрезок a→b (в координатах стола) на сукно
+  function segment(mesh, ax, az, bx, bz) {
+    const a = S(ax, az);
+    const b = S(bx, bz);
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    mesh.visible = len > 0.002;
+    mesh.scale.y = Math.max(0.001, len);
+    mesh.position.set((a.x + b.x) / 2, 0.0015, (a.z + b.z) / 2);
+    mesh.rotation.set(-Math.PI / 2, 0, Math.atan2(b.x - a.x, -(b.z - a.z)) + Math.PI);
+  }
+
+  // ---------- DOM: сила, винт, доводка ----------
+  container.style.position = 'relative';
+  const ui = document.createElement('div');
+  ui.className = 'bl-ui';
+  ui.innerHTML =
+    '<div class="bl-power"><div class="bl-power-fill"></div><div class="bl-power-n">Kuch</div></div>' +
+    '<div class="bl-spin" title="Biltaning qayeriga urish"><div class="bl-spin-dot"></div></div>' +
+    '<div class="bl-fine"><button type="button" data-d="-1">◀</button><button type="button" data-d="1">▶</button></div>';
+  container.append(ui);
+  const powerEl = ui.querySelector('.bl-power');
+  const fill = ui.querySelector('.bl-power-fill');
+  const powerN = ui.querySelector('.bl-power-n');
+  const spinEl = ui.querySelector('.bl-spin');
+  const spinDot = ui.querySelector('.bl-spin-dot');
+
+  const state = {
+    pos: null, // [{n,x,z,in}] — что сейчас на столе
+    targets: [],
+    canShoot: false,
+    inHand: null,
+    angle: 0,
+    power: 0,
+    spin: 0,
+    anim: null,
+    lastN: undefined,
+    shooting: false,
+    onDone: null,
+  };
+  const live = () => (state.pos ?? []).filter((b) => !b.in);
+  const cueBall = () => state.pos?.find((b) => b.n === 0);
+
+  function setSpin(v) {
+    state.spin = Math.max(-1, Math.min(1, v));
+    spinDot.style.top = `${50 - state.spin * 38}%`;
+  }
+  setSpin(0);
+  spinEl.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    const r = spinEl.getBoundingClientRect();
+    const set = (ev) => setSpin(-((ev.clientY - r.top) / r.height - 0.5) * 2.6);
+    set(e);
+    const mv = (ev) => set(ev);
+    const up = () => (removeEventListener('pointermove', mv), removeEventListener('pointerup', up));
+    addEventListener('pointermove', mv);
+    addEventListener('pointerup', up);
+  });
+  for (const b of ui.querySelectorAll('.bl-fine button')) {
+    let timer = null;
+    const step = () => (state.angle += Number(b.dataset.d) * 0.0025);
+    b.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      step();
+      timer = setInterval(step, 70);
+    });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearInterval(timer));
+  }
+  // сила: тянуть вниз по полосе, отпустить — удар; вернуть палец наверх — отмена
+  powerEl.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    if (!state.canShoot) return;
+    const r = powerEl.getBoundingClientRect();
+    const y0 = e.clientY;
+    const set = (ev) => {
+      state.power = Math.max(0, Math.min(1, (ev.clientY - y0) / (r.height * 0.9)));
+      fill.style.height = `${state.power * 100}%`;
+      fill.style.background = `hsl(${120 - state.power * 120},85%,50%)`;
+      powerN.textContent = state.power > 0.01 ? `${Math.round(state.power * 100)}%` : 'Kuch';
+    };
+    const mv = (ev) => set(ev);
+    const up = () => {
+      removeEventListener('pointermove', mv);
+      removeEventListener('pointerup', up);
+      removeEventListener('pointercancel', up);
+      if (state.power > 0.02) shoot();
+      state.power = 0;
+      fill.style.height = '0%';
+      powerN.textContent = 'Kuch';
+    };
+    addEventListener('pointermove', mv);
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
+  });
+
+  // палец на столе: точка на сукне
+  const ray = new T.Raycaster();
+  const plane = new T.Plane(new T.Vector3(0, 1, 0), -R);
+  const hit = new T.Vector3();
+  function tablePoint(e) {
+    const r = renderer.domElement.getBoundingClientRect();
+    ray.setFromCamera(new T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    if (!ray.ray.intersectPlane(plane, hit)) return null;
+    return { x: -hit.z, z: hit.x };
+  }
+  const canPlace = (x, z) =>
+    Math.abs(x) <= HX - R && Math.abs(z) <= HZ - R && !(state.inHand === 'kitchen' && x > HEAD_X) && live().every((b) => b.n === 0 || Math.hypot(b.x - x, b.z - z) >= 2 * R + 0.001);
+  let drag = null;
+  renderer.domElement.style.touchAction = 'none';
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (!state.canShoot) return;
+    const p = tablePoint(e);
+    if (!p) return;
+    const c = cueBall();
+    drag = state.inHand && c && Math.hypot(p.x - c.x, p.z - c.z) < 0.09 ? 'place' : 'aim';
+    move(p);
+  });
+  addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const p = tablePoint(e);
+    if (p) move(p);
+  });
+  addEventListener('pointerup', () => (drag = null));
+  function move(p) {
+    const c = cueBall();
+    if (drag === 'place') {
+      const x = Math.max(-HX + R, Math.min(state.inHand === 'kitchen' ? HEAD_X : HX - R, p.x));
+      const z = Math.max(-HZ + R, Math.min(HZ - R, p.z));
+      if (canPlace(x, z)) {
+        c.x = x;
+        c.z = z;
+        c.in = false;
+        place(0, x, z, false);
+      }
+    } else if (Math.hypot(p.x - c.x, p.z - c.z) > 0.02) state.angle = Math.atan2(p.z - c.z, p.x - c.x);
+  }
+
+  function shoot() {
+    const c = cueBall();
+    if (!state.canShoot || !c) return;
+    state.canShoot = false;
+    state.shooting = { t: 0, power: state.power };
+    sound.cue(state.power);
+    const body = { shot: { angle: state.angle, power: state.power, spin: state.spin } };
+    if (state.inHand) body.cue = { x: c.x, z: c.z };
+    setTimeout(() => onShot(body), 120);
+  }
+
+  // ---------- прицел: первый шар на пути, «призрачный шар», куда пойдут оба ----------
+  function guide() {
+    const c = cueBall();
+    const show = state.canShoot && c && !c.in;
+    for (const m of [aimLine, objLine, cueLine, ghost, bad]) m.visible = false;
+    cue.visible = Boolean(show || state.shooting);
+    if (!c || c.in) return;
+    const ux = Math.cos(state.angle);
+    const uz = Math.sin(state.angle);
+    // кий: позади битка, отходит назад, пока тянут силу
+    const pull = state.shooting ? Math.max(0, 0.02 + state.shooting.power * 0.25 - state.shooting.t * 3) : 0.02 + state.power * 0.25;
+    const back = S(c.x - ux * (R + pull), c.z - uz * (R + pull));
+    cue.position.set(back.x, R + 0.012, back.z);
+    cue.rotation.set(0, Math.atan2(-uz, ux), 0); // локальная +z группы — назад от битка
+    cue.rotateX(-0.08);
+    if (!show) return;
+    let best = Infinity;
+    let target = null;
+    for (const b of live()) {
+      if (b.n === 0) continue;
+      const fx = b.x - c.x;
+      const fz = b.z - c.z;
+      const along = fx * ux + fz * uz;
+      if (along <= 0) continue;
+      const perp2 = fx * fx + fz * fz - along * along;
+      if (perp2 > 4 * R * R) continue;
+      const t = along - Math.sqrt(4 * R * R - perp2);
+      if (t < best) {
+        best = t;
+        target = b;
+      }
+    }
+    // до борта
+    const tx = ux > 0 ? (HX - R - c.x) / ux : ux < 0 ? (-HX + R - c.x) / ux : Infinity;
+    const tz = uz > 0 ? (HZ - R - c.z) / uz : uz < 0 ? (-HZ + R - c.z) / uz : Infinity;
+    const wall = Math.min(tx, tz);
+    if (!target || best > wall) {
+      segment(aimLine, c.x, c.z, c.x + ux * wall, c.z + uz * wall);
+      return;
+    }
+    const gx = c.x + ux * best;
+    const gz = c.z + uz * best;
+    segment(aimLine, c.x, c.z, gx, gz);
+    const g = S(gx, gz);
+    ghost.position.set(g.x, 0.002, g.z);
+    ghost.visible = true;
+    if (!state.targets.includes(target.n)) {
+      const t = S(target.x, target.z);
+      bad.position.set(t.x, 0.002, t.z);
+      bad.visible = true;
+    }
+    // прицельный шар уходит по линии центров, биток — по касательной
+    const nx = (target.x - gx) / (2 * R);
+    const nz = (target.z - gz) / (2 * R);
+    const cut = ux * nx + uz * nz;
+    segment(objLine, target.x, target.z, target.x + nx * (0.12 + cut * 0.35), target.z + nz * (0.12 + cut * 0.35));
+    const tx2 = ux - cut * nx;
+    const tz2 = uz - cut * nz;
+    const tl = Math.hypot(tx2, tz2);
+    if (tl > 0.05) segment(cueLine, gx, gz, gx + (tx2 / tl) * 0.18 * tl, gz + (tz2 / tl) * 0.18 * tl);
+  }
+
+  // ---------- камера: над столом, чуть со стороны игрока ----------
+  function fitCamera() {
+    const aspect = width() / height();
+    const fov = (camera.fov * Math.PI) / 180;
+    const needV = (L + 2 * (RAIL + WOOD) + 0.05) / 2 / Math.tan(fov / 2);
+    const needH = (W + 2 * (RAIL + WOOD) + 0.05) / 2 / Math.tan(fov / 2) / aspect;
+    const d = Math.max(needV, needH) * 1.02;
+    camera.position.set(0, d * 0.97, d * 0.22);
+    camera.lookAt(0, 0, 0.02);
+  }
+  fitCamera();
+
+  // ---------- проигрывание удара ----------
+  function setAll(list) {
+    for (let n = 0; n < 16; n++) {
+      const b = list.find((q) => q.n === n);
+      place(n, b && !b.in ? b.x : null, b?.z, false);
+    }
+  }
+  function frameAt(frames, i) {
+    return frames[Math.min(frames.length - 1, i)];
+  }
+  function playStep(dt) {
+    const a = state.anim;
+    a.t += dt;
+    const f = a.t * FPS;
+    const i = Math.floor(f);
+    const k = f - i;
+    const A = frameAt(a.frames, i);
+    const B = frameAt(a.frames, i + 1);
+    for (let n = 0; n < 16; n++) {
+      const ax = A[2 * n];
+      if (ax === OUT) {
+        if (balls[n].visible && a.seen[n]) sound.pocket();
+        place(n, null);
+        a.seen[n] = false;
+        continue;
+      }
+      a.seen[n] = true;
+      const bx = B[2 * n] === OUT ? ax : B[2 * n];
+      const bz = B[2 * n] === OUT ? A[2 * n + 1] : B[2 * n + 1];
+      place(n, (ax + (bx - ax) * k) / 1000, (A[2 * n + 1] + (bz - A[2 * n + 1]) * k) / 1000);
+    }
+    // звуки по смене кадра: соударения и борта
+    if (i !== a.i && i < a.frames.length - 1) {
+      a.i = i;
+      sounds(a.frames, i);
+    }
+    if (i >= a.frames.length - 1) {
+      state.anim = null;
+      const done = state.onDone;
+      state.onDone = null;
+      setAll(state.pos);
+      done?.(a.last);
+    }
+  }
+  function sounds(frames, i) {
+    if (i < 1) return;
+    const P = frames[i - 1];
+    const C = frames[i];
+    const N = frames[i + 1];
+    const vel = (F, G, n) => [(G[2 * n] - F[2 * n]) / 1000 * FPS, (G[2 * n + 1] - F[2 * n + 1]) / 1000 * FPS];
+    let ballHit = 0;
+    let railHit = 0;
+    for (let n = 0; n < 16; n++) {
+      if (C[2 * n] === OUT || N[2 * n] === OUT || P[2 * n] === OUT) continue;
+      const [vx0, vz0] = vel(P, C, n);
+      const [vx1, vz1] = vel(C, N, n);
+      const dv = Math.hypot(vx1 - vx0, vz1 - vz0);
+      if (dv < 0.25) continue;
+      const x = C[2 * n] / 1000;
+      const z = C[2 * n + 1] / 1000;
+      const nearRail = Math.abs(x) > HX - R - 0.05 || Math.abs(z) > HZ - R - 0.05;
+      if (nearRail && (Math.sign(vx1) !== Math.sign(vx0) || Math.sign(vz1) !== Math.sign(vz0))) railHit = Math.max(railHit, dv);
+      else ballHit = Math.max(ballHit, dv);
+    }
+    if (ballHit) sound.ball(ballHit);
+    if (railHit) sound.rail(railHit);
+  }
+
+  /** Новое состояние. Вернёт true, если начался показ удара; onDone(last) — когда он кончится. */
+  function update({ balls: list, last, canShoot, inHand, targets }, onDone) {
+    state.targets = targets ?? [];
+    state.inHand = inHand;
+    const first = state.lastN === undefined;
+    const fresh = last && last.n !== state.lastN;
+    state.lastN = last ? last.n : null;
+    state.pos = structuredClone(list);
+    if (!first && fresh) {
+      state.anim = { frames: last.frames, t: 0, i: -1, last, seen: Array(16).fill(true) };
+      state.onDone = onDone;
+      state.shooting = false;
+      state.canShoot = false;
+      return true;
+    }
+    if (!state.anim) {
+      setAll(state.pos);
+      // биток в руке ещё на столе не стоит (упал в лузу) — ставим в дом
+      const c = cueBall();
+      if (c && inHand && canShoot && !canPlace(c.x, c.z)) {
+        for (let dz = 0; dz < 0.6; dz += 0.03) {
+          if (canPlace(HEAD_X - 0.15, dz)) {
+            c.x = HEAD_X - 0.15;
+            c.z = dz;
+            break;
+          }
+        }
+        c.in = false;
+        place(0, c.x, c.z, false);
+      }
+      if (canShoot && !state.canShoot) {
+        // кий — на ближайший «свой» шар
+        const own = live().filter((b) => state.targets.includes(b.n));
+        if (c && own.length) {
+          own.sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z));
+          state.angle = Math.atan2(own[0].z - c.z, own[0].x - c.x);
+        }
+      }
+      state.canShoot = Boolean(canShoot);
+      if (!canShoot) state.shooting = false;
+    }
+    ui.classList.toggle('on', state.canShoot);
+    return false;
+  }
+
+  let alive = true;
+  let prev = performance.now();
+  function frame(now) {
+    if (!alive) return;
+    const raw = (now - prev) / 1000;
+    const dt = Math.min(0.05, raw);
+    prev = now;
+    if (state.shooting) state.shooting.t += dt;
+    // удар идёт по настоящим часам: свернули приложение или кадры редкие — показ не отстаёт от соперника
+    if (state.anim) playStep(Math.min(1, raw));
+    guide();
+    ui.classList.toggle('on', state.canShoot);
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  function resize() {
+    renderer.setSize(width(), height());
+    camera.aspect = width() / height();
+    camera.updateProjectionMatrix();
+    fitCamera();
+  }
+  addEventListener('resize', resize);
+
+  return {
+    update,
+    resize,
+    busy: () => Boolean(state.anim),
+    sound,
+    setBackground(c) {
+      scene.background = new T.Color(c);
+    },
+    destroy() {
+      alive = false;
+      removeEventListener('resize', resize);
+      renderer.dispose();
+      container.replaceChildren();
+    },
+  };
+}

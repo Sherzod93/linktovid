@@ -14,7 +14,9 @@ const BURA_BOT_DELAY_MS = 2200; // в буре ботов несколько —
 const MAFIA_BOT_DELAY_MS = 2500; // в мафии бот «думает», ночь не кончается мгновенно
 // боулинг: бот ждёт, пока у всех доиграет прошлый бросок (кадры по 20 в секунду, 1,3 с посмотреть, что стоит)
 const bowlingDelay = (room) => (room.state?.last ? room.state.last.frames.length * 50 + 2800 : 1500);
-const botDelay = (room) => (room.game === 'bowling' ? bowlingDelay(room) : ({ bura: BURA_BOT_DELAY_MS, mafia: MAFIA_BOT_DELAY_MS })[room.game] ?? BOT_DELAY_MS);
+// бильярд: дождаться, пока у людей доиграет анимация удара (кадры по 40 мс)
+const billiardsDelay = (room) => (room.state?.last ? room.state.last.frames.length * 40 + 1800 : 1500);
+const botDelay = (room) => (room.game === 'bowling' ? bowlingDelay(room) : room.game === 'billiards' ? billiardsDelay(room) : ({ bura: BURA_BOT_DELAY_MS, mafia: MAFIA_BOT_DELAY_MS })[room.game] ?? BOT_DELAY_MS);
 const rooms = new Map(); // id → комната
 
 // Автопилот владельца (шахматы, шашки): в его ход играет бот выбранного уровня (по умолчанию сильнейший),

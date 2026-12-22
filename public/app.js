@@ -32,8 +32,10 @@ function apply3d() {
   const real = real3d();
   $('stage').classList.toggle('d3', board3d && view?.game === 'checkers'); // без WebGL — наклон на CSS
   const bowl = view?.game === 'bowling' && !view.menu && view.phase !== 'waiting';
-  $('stage').hidden = real || bowl;
+  const pool = view?.game === 'billiards' && !view.menu && view.phase !== 'waiting';
+  $('stage').hidden = real || bowl || pool;
   $('bowling3d').hidden = !bowl;
+  $('billiards3d').hidden = !pool;
   $('board3d').hidden = !(real && view.game === 'chess');
   $('checkers3d').hidden = !(real && view.game === 'checkers');
 }
@@ -334,6 +336,7 @@ function render(v) {
   if (v.game === 'mafia') return renderMafia(v);
   if (v.game === 'millioner') return renderQuiz(v);
   if (v.game === 'bowling') return renderBowling(v);
+  if (v.game === 'billiards') return renderBilliards(v);
   return renderDuel(v);
 }
 
@@ -365,9 +368,10 @@ function renderMenu(v) {
     setStatus(g.key === 'bowling' ? '10 freym. Sharni barmoq bilan tepaga surmab otasiz.' : '15 ta savol — oddiydan qiyiniga. Savollarni sunʼiy intellekt tuzadi.');
     box.append(button('▶️ Boshlash', () => startSolo({})));
   } else if (g.botLevels) {
-    // боулинг: одному или против бота выбранной силы
-    setStatus('10 freym. Yolgʻiz oʻynaysizmi yoki bot bilan?');
-    box.append(button('🎳 Yolgʻiz oʻynash', () => startSolo({ bots: 0 })));
+    // боулинг: одному или против бота выбранной силы; бильярд — только против бота
+    const pool = g.key === 'billiards';
+    setStatus(pool ? '«Sakkizlik»: qaysi bot bilan oʻynaysiz?' : '10 freym. Yolgʻiz oʻynaysizmi yoki bot bilan?');
+    if (!pool) box.append(button('🎳 Yolgʻiz oʻynash', () => startSolo({ bots: 0 })));
     g.botLevels.forEach((name, level) => box.append(button(`🤖 ${name} bot bilan`, () => startSolo({ bots: 1, level }))));
   } else if (g.levels) {
     setStatus(g.tcs ? 'Rejim va bot kuchini tanlang:' : 'Bot kuchini tanlang:');
@@ -1577,6 +1581,115 @@ async function renderBowling(v) {
   const soundBtn = snd ? button(snd.muted ? '🔇 Ovoz' : '🔊 Ovoz', () => (snd.setMuted(!snd.muted), snd.unlock(), render(view)), 'ghost') : null;
   if (v.status.over) return actions(v.rematch ? button('🔄 Yana oʻynash', () => run('rematch'), 'go') : againBtn(), soundBtn);
   return actions(me && !v.status.over ? button('Chiqish', () => run('resign'), 'danger') : null, tiltBtn, soundBtn);
+}
+
+// ---------- бильярд: 3D-стол — public/billiards3d.js, удар считает сервер ----------
+
+let bl = null;
+let blCreating = null;
+let blAnim = false;
+let blPrev = null;
+
+async function drawBilliards3d() {
+  if (bl) return true;
+  if (!webgl()) {
+    $('billiards3d').textContent = 'Bu qurilmada 3D ishlamaydi.';
+    return false;
+  }
+  if (!blCreating) {
+    $('billiards3d').textContent = 'Stol yuklanmoqda…';
+    blCreating = import('./billiards3d.js?v=3' /* ?v= — поднять при правке модуля */)
+      .then((mod) => {
+        bl = mod.createBilliards3d($('billiards3d'), {
+          background: 0x15171f,
+          onShot: async (body) => {
+            localStorage.setItem('billiardsShots', String(Number(localStorage.getItem('billiardsShots') ?? 0) + 1));
+            if (!(await run('move', body))) render(view);
+          },
+        });
+      })
+      .catch((e) => {
+        console.error(e);
+        $('billiards3d').textContent = 'Stol yuklanmadi.';
+      })
+      .finally(() => (blCreating = null));
+  }
+  await blCreating;
+  return Boolean(bl);
+}
+
+const GROUP_NAME = { solids: 'toʻliq (1–7)', stripes: 'chiziqli (9–15)' };
+function billiardsBoard(v) {
+  const box = el('div', 'bl-board');
+  for (const p of v.players) {
+    const row = el('div', `bl-row${p.side === v.turn && !v.status.over ? ' now' : ''}`);
+    row.append(el('span', 'bl-name', `${p.side === 'w' ? '⚪' : '⚫'} ${p.name ?? ''}${p.id === v.you.id ? ' (siz)' : ''}`));
+    const balls = el('span', 'bl-balls');
+    if (p.group) {
+      const ns = p.group === 'solids' ? [1, 2, 3, 4, 5, 6, 7] : [9, 10, 11, 12, 13, 14, 15];
+      for (const n of ns) {
+        const on = v.balls.some((b) => b.n === n && !b.in);
+        const dot = el('span', `bl-dot b${n}${on ? '' : ' gone'}`, String(n));
+        balls.append(dot);
+      }
+    } else balls.append(el('span', 'bl-open', 'stol ochiq'));
+    row.append(balls);
+    box.append(row);
+  }
+  return box;
+}
+
+async function renderBilliards(v) {
+  const ok = await drawBilliards3d();
+  if (view !== v) return;
+  const me = v.me;
+  if (ok) {
+    const started = bl.update({ balls: v.balls, last: v.last, canShoot: v.myTurn && !blAnim, inHand: v.myTurn ? v.inHand : null, targets: v.targets }, (last) => {
+      blAnim = false;
+      if (last.foul) toast(`⚠️ ${last.foul}`);
+      else if (last.pocketed.length) toast(`🎱 Tushdi: ${last.pocketed.join(', ')}`);
+      render(view);
+    });
+    if (started) blAnim = true;
+  }
+  const shown = blAnim && blPrev ? blPrev : v;
+  if (!blAnim) blPrev = v;
+  $('table').replaceChildren(billiardsBoard(shown));
+  if (v.myTurn && !blAnim && !v.status.over) {
+    const tips = [
+      v.inHand ? ['✋', v.inHand === 'kitchen' ? 'Oq sharni barmoq bilan surib, pastki chiziq ortiga qoʻying' : 'Oq sharni barmoq bilan istalgan joyga qoʻying'] : null,
+      ['👆', 'Stol ustida barmoqni yurgizing — kiy oʻsha tomonga buriladi. ◀ ▶ — aniq toʻgʻrilash'],
+      ['⬇️', 'Oʻngdagi «Kuch» chizigʻini pastga torting va qoʻyib yuboring — zarba'],
+      ['⚪', 'Chapdagi doira: tepasi — shar oldinga ketadi, pasti — orqaga qaytadi'],
+    ].filter(Boolean);
+    const box = el('div', 'bw-tips');
+    if (Number(localStorage.getItem('billiardsShots') ?? 0) < 4)
+      for (const [icon, text] of tips) {
+        const row = el('div', 'bw-tip');
+        row.append(el('span', 'bw-tip-i', icon), el('span', '', text));
+        box.append(row);
+      }
+    else box.append(el('div', 'bw-tip short', `${v.inHand ? '✋ oq sharni qoʻying · ' : ''}👆 moʻljal · ⬇️ kuch · ⚪ aylanish`));
+    $('table').prepend(box);
+  }
+  const name = (c) => v.players.find((p) => p.side === c)?.name ?? '';
+  const mine = me && v.players.find((p) => p.side === me)?.group;
+  const say = () => {
+    if (blAnim) return ['🎱 Zarba…', 'wait'];
+    if (v.status.over) return [v.status.text, 'turn'];
+    const left = v.left !== null ? ` · ⏱ ${Math.max(0, Math.round((until - Date.now()) / 1000))}` : '';
+    const note = v.text ? `${v.text} ` : '';
+    if (v.myTurn) return [`${note}🎱 Navbat sizda${v.breakShot ? ' — razbivka' : mine ? ` · sizniki: ${GROUP_NAME[mine]}` : ''}${v.targets.length === 1 && v.targets[0] === 8 && !v.breakShot ? ' · endi 8-shar!' : ''}${left}`, 'turn'];
+    return [`${note}Navbat: ${name(v.turn)}${left}`, ''];
+  };
+  const until = Date.now() + (v.left ?? 0) * 1000;
+  setStatus(...say());
+  clearInterval(tick);
+  if (v.left !== null && !v.status.over) tick = setInterval(() => view === v && setStatus(...say()), 1000);
+  const snd = bl?.sound;
+  const soundBtn = snd ? button(snd.muted ? '🔇 Ovoz' : '🔊 Ovoz', () => (snd.setMuted(!snd.muted), snd.unlock(), render(view)), 'ghost') : null;
+  if (v.status.over) return actions(v.rematch ? button('🔄 Yana oʻynash', () => run('rematch'), 'go') : againBtn(), soundBtn);
+  return actions(me ? button('Taslim boʻlish', () => run('resign'), 'danger') : null, soundBtn);
 }
 
 function rowOfBacks(n) {
