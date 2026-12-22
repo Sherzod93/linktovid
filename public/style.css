@@ -754,3 +754,7 @@ body.royal .tally { text-align: center; color: #f3d27a; }
 .pc.w .body > * { stroke: #5a4326; }
 .pc.b .body > * { stroke: #050302; }
 .pc .gloss .gold { display: none; }
+/* владелец, 22.12.2026: чёрные фигуры светлее, золото заметнее */
+.pc .body .gold { stroke: #5a3d06; stroke-width: 1.5; }
+.pc.b .body > * { stroke: #140c08; }
+.pc.b .body .eye { fill: #fff3d6; }

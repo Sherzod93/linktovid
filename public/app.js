@@ -23,15 +23,15 @@ const solo = !roomId;
 // Фигуры — рисунки SVG (viewBox 100×100, основание внизу): классический стаунтон, как в 3D —
 // двухступенчатое основание, точёная ножка, золотой воротник; у короля золотой крест, у ферзя золотые бусины.
 // Белые — слоновая кость, чёрные — чёрное дерево; градиент поперёк фигуры даёт «точёный» объём (index.html).
-const BASE = '<path d="M20 92v-4c0-3 2-5 5-5h50c3 0 5 2 5 5v4z"/><path d="M27 83c0-5 4-8 9-8h28c5 0 9 3 9 8z"/>';
-const collar = (y, rx) => `<ellipse class="gold" cx="50" cy="${y}" rx="${rx}" ry="3.6"/>`;
+const BASE = '<path d="M20 92v-4c0-3 2-5 5-5h50c3 0 5 2 5 5v4z"/><path class="gold" d="M22 85.2h56v3.6H22z"/><path d="M27 83c0-5 4-8 9-8h28c5 0 9 3 9 8z"/>';
+const collar = (y, rx) => `<ellipse class="gold" cx="50" cy="${y}" rx="${rx}" ry="5"/>`;
 const PIECE = {
   p: BASE + '<path d="M39 75c5-9 7-17 7-25h8c0 8 2 16 7 25z"/>' + collar(50, 12) + '<circle cx="50" cy="36" r="12"/>',
   r: BASE + '<path d="M35 75c3-10 4-22 4-32h22c0 10 1 22 4 32z"/><path d="M31 42V22h8v6h7v-6h8v6h7v-6h8v20z"/>' + collar(43, 17),
-  b: BASE + '<path d="M38 75c5-10 7-17 7-25h10c0 8 2 15 7 25z"/><path d="M50 18c-13 10-14 24-8 32h16c6-8 5-22-8-32z"/><path d="M54 27l-8 11" fill="none" stroke-width="3"/>' + collar(50, 13) + '<circle class="gold" cx="50" cy="14" r="4.5"/>',
+  b: BASE + '<path d="M38 75c5-10 7-17 7-25h10c0 8 2 15 7 25z"/><path d="M50 18c-13 10-14 24-8 32h16c6-8 5-22-8-32z"/><path d="M54 27l-8 11" fill="none" stroke-width="3"/>' + collar(50, 13) + '<circle class="gold" cx="50" cy="14" r="5.4"/>',
   n: BASE + '<g transform="translate(0 -4)"><path d="M33 80c0-13 9-19 13-27-6 3-12 5-17 1-5-4-2-10 4-15 7-6 10-15 18-20l2-7 5 8c13 4 18 22 14 37-2 8-4 14-4 23z"/><circle cx="47" cy="32" r="2.6" class="eye"/><path d="M63 28c4 8 5 18 3 28" fill="none" stroke-width="2.5" class="mane"/></g>' + collar(76, 18),
-  q: BASE + '<path d="M35 75c6-12 8-20 8-27h14c0 7 2 15 8 27z"/><path d="M36 47l-8-24 11 12 4-18 7 16 7-16 4 18 11-12-8 24z"/>' + collar(48, 15) + '<circle class="gold" cx="28" cy="21" r="3.8"/><circle class="gold" cx="43" cy="15" r="3.8"/><circle class="gold" cx="57" cy="15" r="3.8"/><circle class="gold" cx="72" cy="21" r="3.8"/>',
-  k: BASE + '<path d="M35 75c6-12 8-19 8-25h14c0 6 2 13 8 25z"/><path d="M36 50c-6-14 3-21 14-19 11-2 20 5 14 19z"/>' + collar(50, 15) + '<path class="gold" d="M47.2 8h5.6v6.5h6.5v5.6h-6.5v11h-5.6v-11h-6.5v-5.6h6.5z"/>',
+  q: BASE + '<path d="M35 75c6-12 8-20 8-27h14c0 7 2 15 8 27z"/><path d="M36 47l-8-24 11 12 4-18 7 16 7-16 4 18 11-12-8 24z"/>' + collar(48, 15) + '<circle class="gold" cx="28" cy="21" r="4.8"/><circle class="gold" cx="43" cy="15" r="4.8"/><circle class="gold" cx="57" cy="15" r="4.8"/><circle class="gold" cx="72" cy="21" r="4.8"/>',
+  k: BASE + '<path d="M35 75c6-12 8-19 8-25h14c0 6 2 13 8 25z"/><path d="M36 50c-6-14 3-21 14-19 11-2 20 5 14 19z"/>' + collar(50, 15) + '<path class="gold" d="M46.4 6h7.2v6.4h6.8v7.2h-6.8v11.4h-7.2V19.6h-6.8v-7.2h6.8z"/>',
 };
 const pieceSvg = (color, type) =>
   `<svg viewBox="14 6 72 88" class="pc ${color}" aria-hidden="true"><g class="body">${PIECE[type]}</g><g class="gloss">${PIECE[type]}</g></svg>`;
