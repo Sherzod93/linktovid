@@ -235,11 +235,13 @@ export function createBilliards3d(container, { background, onShot }) {
   const lamp = new T.DirectionalLight(0xfff6e0, 2.2);
   lamp.position.set(0.3, 4, 0.5);
   scene.add(lamp);
+  const lampDir = lamp.position.clone().normalize();
 
   // ---------- стол ----------
   const cloth = new T.Mesh(new T.PlaneGeometry(W + 0.02, L + 0.02), new T.MeshLambertMaterial({ map: clothTexture() }));
   cloth.rotation.x = -Math.PI / 2;
   scene.add(cloth);
+  const pocketPts = [];
   const railMat = new T.MeshLambertMaterial({ color: 0x1a8a52 });
   const woodMat = new T.MeshLambertMaterial({ color: 0x8a5428 });
   const holeMat = new T.MeshBasicMaterial({ color: 0x0a0a0a });
@@ -265,6 +267,7 @@ export function createBilliards3d(container, { background, onShot }) {
   // лузы
   for (const [x, z, r] of [[-HX, -HZ, 0.06], [HX, -HZ, 0.06], [-HX, HZ, 0.06], [HX, HZ, 0.06], [0, -HZ - 0.02, 0.055], [0, HZ + 0.02, 0.055]]) {
     const v = S(x, z);
+    pocketPts.push(v);
     // поверх бортов (их верх — 4 см), иначе борт закрывает половину лузы
     const p = new T.Mesh(new T.CircleGeometry(r, 32), holeMat);
     p.rotation.x = -Math.PI / 2;
@@ -287,6 +290,61 @@ export function createBilliards3d(container, { background, onShot }) {
     m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
     scene.add(m);
     balls.push(m);
+  }
+  // блик лампы на каждом шаре — шары фенольные, блестят; материал без зеркального отражения, поэтому блик — спрайт
+  const glossTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(0.25, 'rgba(255,255,255,0.55)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    return new T.CanvasTexture(c);
+  })();
+  const glossMat = new T.SpriteMaterial({ map: glossTex, transparent: true, depthWrite: false });
+  // тень под шаром: лампа висит над столом, тень мягкая и лежит почти под шаром (карты теней в сборке three не работают)
+  const shadeTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(0,0,0,0.62)');
+    grad.addColorStop(0.55, 'rgba(0,0,0,0.42)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    return new T.CanvasTexture(c);
+  })();
+  const shadeMat = new T.MeshBasicMaterial({ map: shadeTex, transparent: true, depthWrite: false });
+  const shades = balls.map(() => {
+    const s = new T.Mesh(new T.PlaneGeometry(2, 2), shadeMat);
+    s.rotation.x = -Math.PI / 2;
+    scene.add(s);
+    return s;
+  });
+  const gloss = balls.map(() => {
+    const s = new T.Sprite(glossMat);
+    scene.add(s);
+    return s;
+  });
+  const half = new T.Vector3();
+  function shine() {
+    for (let n = 0; n < 16; n++) {
+      const m = balls[n];
+      const s = gloss[n];
+      const sh = shades[n];
+      s.visible = sh.visible = m.visible && m.position.y > 0;
+      if (!s.visible) continue;
+      const r = R * m.scale.x;
+      sh.position.set(m.position.x - r * 0.22, 0.0012, m.position.z + r * 0.3);
+      sh.scale.setScalar(r * 1.45);
+      half.copy(camera.position).sub(m.position).normalize().add(lampDir).normalize();
+      s.position.copy(m.position).addScaledVector(half, r * 1.03);
+      s.scale.setScalar(r * 0.85);
+    }
   }
   const axis = new T.Vector3();
   function place(n, x, z, roll = true) {
@@ -563,8 +621,8 @@ export function createBilliards3d(container, { background, onShot }) {
       m.position.y = R * bs;
     }
     ghost.scale.setScalar(bs);
-    // кий в 2D сверху выглядит ниткой — в 1,5 раза толще (длина та же)
-    const ct = viewMode === '2d' ? 1.5 : 1;
+    // кий в 2D — тонкий, насколько ещё виден на телефоне (владелец: «как можно тоньше»)
+    const ct = viewMode === '2d' ? 0.6 : 1;
     cue.scale.set(ct, ct, 1);
     bad.scale.setScalar(bs);
     // Стол вдвое длиннее ширины, а экран телефона шире — сверху по бокам оставались пустые полосы.
@@ -634,8 +692,25 @@ export function createBilliards3d(container, { background, onShot }) {
       const ax = A[2 * n];
       if (ax === OUT) {
         if (balls[n].visible && a.seen[n] && !a.last.sounds) sound.pocket();
-        place(n, null);
+        // шар не исчезает, а скатывается в лузу: к её центру и вниз
+        if (a.seen[n] && balls[n].visible) {
+          const m = balls[n];
+          let best = pocketPts[0];
+          for (const p of pocketPts) if (Math.hypot(p.x - m.position.x, p.z - m.position.z) < Math.hypot(best.x - m.position.x, best.z - m.position.z)) best = p;
+          a.sink[n] = { t: 0, x: m.position.x, z: m.position.z, px: best.x, pz: best.z };
+        }
         a.seen[n] = false;
+        const s = a.sink[n];
+        if (s) {
+          s.t += dt;
+          const q = Math.min(1, s.t / 0.2);
+          const m = balls[n];
+          m.position.set(s.x + (s.px - s.x) * q, R * m.scale.x * (1 - 2.2 * q * q), s.z + (s.pz - s.z) * q);
+          if (q >= 1) {
+            m.visible = false;
+            a.sink[n] = null;
+          }
+        } else place(n, null);
         continue;
       }
       a.seen[n] = true;
@@ -703,7 +778,7 @@ export function createBilliards3d(container, { background, onShot }) {
     state.lastN = last ? last.n : null;
     state.pos = structuredClone(list);
     if (!first && fresh) {
-      state.anim = { frames: last.frames, t: 0, i: -1, last, seen: Array(16).fill(true) };
+      state.anim = { frames: last.frames, t: 0, i: -1, last, seen: Array(16).fill(true), sink: [] };
       if (!state.shooting && last.power) sound.cue(last.power); // удар соперника или бота — свой уже прозвучал
       state.onDone = onDone;
       state.shooting = false;
@@ -751,6 +826,7 @@ export function createBilliards3d(container, { background, onShot }) {
     // удар идёт по настоящим часам: свернули приложение или кадры редкие — показ не отстаёт от соперника
     if (state.anim) playStep(Math.min(1, raw));
     guide();
+    shine();
     ui.classList.toggle('on', state.canShoot);
     renderer.render(scene, camera);
     requestAnimationFrame(frame);

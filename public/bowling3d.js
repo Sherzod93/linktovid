@@ -238,9 +238,15 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
   pinLight.position.set(0, 3, -HEAD_Z + 3);
   pinLight.target.position.set(0, 0, -HEAD_Z - 0.5);
   scene.add(pinLight, pinLight.target);
+  const sunDir = sun.position.clone().normalize();
 
   // ---------- дорожка ----------
-  const lane = new T.Mesh(new T.PlaneGeometry(LANE_HALF * 2, HEAD_Z + 1.2), new T.MeshLambertMaterial({ map: laneTexture() }));
+  // дорожка покрыта лаком и маслом — в ней отражаются кегли и шар: дорожка полупрозрачная, под ней — зеркальные копии
+  const lane = new T.Mesh(new T.PlaneGeometry(LANE_HALF * 2, HEAD_Z + 1.2), new T.MeshLambertMaterial({ map: laneTexture(), transparent: true, opacity: 0.84 }));
+  const under = new T.Mesh(new T.PlaneGeometry(9, HEAD_Z + 1.2), new T.MeshBasicMaterial({ color: 0x2a1c0e }));
+  under.rotation.x = -Math.PI / 2;
+  under.position.set(0, -0.6, -(HEAD_Z + 1.2) / 2);
+  scene.add(under);
   lane.rotation.x = -Math.PI / 2;
   lane.position.set(0, 0, -(HEAD_Z + 1.2) / 2 + 0.0);
   scene.add(lane);
@@ -284,11 +290,67 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
   });
   const ball = makeBall(0x1f5fbf);
   scene.add(ball);
+  // мягкая тень под каждой кеглей
+  const pinShadeMat = new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false });
+  const pinShades = pins.map(() => {
+    const s = new T.Mesh(new T.CircleGeometry(0.075, 20), pinShadeMat);
+    s.rotation.x = -Math.PI / 2;
+    s.renderOrder = 2;
+    scene.add(s);
+    return s;
+  });
+  // отражение в дорожке: копии кеглей и шара, перевёрнутые под её плоскость
+  const mirror = new T.Group();
+  mirror.scale.y = -1;
+  scene.add(mirror);
+  const pinsM = pins.map(() => {
+    const p = makePin();
+    mirror.add(p);
+    return p;
+  });
+  const ballM = makeBall(0x1f5fbf);
+  mirror.add(ballM);
+  // блик ламп на шаре — шар полированный
+  const glossCanvas = document.createElement('canvas');
+  glossCanvas.width = glossCanvas.height = 64;
+  {
+    const g = glossCanvas.getContext('2d');
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+    grad.addColorStop(0.3, 'rgba(255,255,255,0.45)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+  }
+  const gloss = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(glossCanvas), transparent: true, depthWrite: false }));
+  gloss.scale.setScalar(BALL_R * 0.9);
+  scene.add(gloss);
+  const half = new T.Vector3();
+  function reflect() {
+    pins.forEach((p, i) => {
+      const m = pinsM[i];
+      m.visible = p.visible;
+      m.position.copy(p.position);
+      m.quaternion.copy(p.quaternion);
+      const s = pinShades[i];
+      s.visible = p.visible && Math.abs(p.position.x) < LANE_HALF && -p.position.z < HEAD_Z + 1.1;
+      s.position.set(p.position.x + 0.02, 0.0025, p.position.z + 0.02);
+    });
+    // в жёлобе шар ниже дорожки — отражения нет
+    ballM.visible = ball.visible && ball.position.y > BALL_R - 0.01 && ball.position.z < 0;
+    ballM.position.copy(ball.position);
+    ballM.quaternion.copy(ball.quaternion);
+    gloss.visible = ball.visible;
+    half.copy(camera.position).sub(ball.position).normalize().add(sunDir).normalize();
+    gloss.position.copy(ball.position).addScaledVector(half, BALL_R * 1.03);
+  }
   const shadow = new T.Mesh(new T.CircleGeometry(BALL_R * 0.95, 20), new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25 }));
   shadow.rotation.x = -Math.PI / 2;
+  shadow.renderOrder = 2;
   scene.add(shadow);
   const aim = new T.Mesh(new T.PlaneGeometry(0.02, 6), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 }));
   aim.rotation.x = -Math.PI / 2;
+  aim.renderOrder = 2;
   scene.add(aim);
 
   const Y = new T.Vector3(0, 1, 0);
@@ -562,6 +624,7 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
         setCamera({ z: L.z - 2.6, y: 0.9, lookZ: L.z + 8, x: L.x * 0.5 }, Math.min(1, dt * 3));
       } else setCamera(aimCam(), Math.min(1, dt * 2.5));
     }
+    reflect();
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }
