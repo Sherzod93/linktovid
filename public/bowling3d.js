@@ -81,7 +81,137 @@ function makeBall(color) {
   return ball;
 }
 
+// ---------- звук: синтез Web Audio, без файлов ----------
+// Гул катящегося шара (шум через фильтр, громче и выше на скорости, глуше в жёлобе), удар шара по кеглям,
+// стук падающих кеглей, звон на страйк и спэр. Браузер даёт играть звук только после касания экрана.
+const MUTE_KEY = 'bowlingMuted';
+function createSound() {
+  let ctx = null;
+  let master = null;
+  let noise = null;
+  let roll = null;
+  let muted = localStorage.getItem(MUTE_KEY) === '1';
+  const init = () => {
+    if (ctx) return ctx.state === 'suspended' ? ctx.resume() : null;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = muted ? 0 : 0.9;
+    master.connect(ctx.destination);
+    // 2 секунды «коричневого» шума — основа гула и стука
+    noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = noise.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < d.length; i++) {
+      last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+      d[i] = last * 3.5;
+    }
+  };
+  addEventListener('pointerdown', init, { passive: true });
+  const ready = () => ctx && ctx.state === 'running';
+  const burst = (dur, freq, q, vol, type = 'bandpass', white = false) => {
+    const src = ctx.createBufferSource();
+    if (white) {
+      const b = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate);
+      const ch = b.getChannelData(0);
+      for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+      src.buffer = b;
+    } else src.buffer = noise;
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = ctx.createGain();
+    const t = ctx.currentTime;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(f).connect(g).connect(master);
+    src.start(t, Math.random());
+    src.stop(t + dur + 0.05);
+  };
+  const tone = (freq, at, dur, vol, type = 'sine') => {
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.value = freq;
+    const g = ctx.createGain();
+    const t = ctx.currentTime + at;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(master);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  };
+  return {
+    unlock: init,
+    get muted() {
+      return muted;
+    },
+    setMuted(m) {
+      muted = m;
+      localStorage.setItem(MUTE_KEY, m ? '1' : '0');
+      if (master) master.gain.setTargetAtTime(m ? 0 : 0.9, ctx.currentTime, 0.05);
+    },
+    // гул шара: speed — м/с (0 — тишина), gutter — глухой металлический жёлоб
+    roll(speed, gutter) {
+      if (!ready()) return;
+      if (!roll && speed > 0.2) {
+        const src = ctx.createBufferSource();
+        src.buffer = noise;
+        src.loop = true;
+        const f = ctx.createBiquadFilter();
+        f.type = 'lowpass';
+        const g = ctx.createGain();
+        g.gain.value = 0;
+        src.connect(f).connect(g).connect(master);
+        src.start();
+        roll = { src, f, g };
+      }
+      if (!roll) return;
+      const t = ctx.currentTime;
+      roll.g.gain.setTargetAtTime(Math.min(0.9, speed / 9) * (gutter ? 0.6 : 1), t, 0.05);
+      roll.f.frequency.setTargetAtTime(gutter ? 260 : 140 + speed * 45, t, 0.05);
+      if (speed <= 0.2) {
+        const r = roll;
+        roll = null;
+        r.g.gain.setTargetAtTime(0, t, 0.08);
+        r.src.stop(t + 0.5);
+      }
+    },
+    // шар врезался в кегли: глухой удар и треск дерева
+    crash(power) {
+      if (!ready()) return;
+      tone(90, 0, 0.25, 0.6 * power, 'triangle');
+      burst(0.35, 1800, 0.8, 0.9 * power, 'bandpass', true);
+      burst(0.5, 600, 0.7, 0.6 * power);
+    },
+    // кегли падают и стучат друг о друга: n — сколько сразу
+    clatter(n) {
+      if (!ready() || !n) return;
+      for (let i = 0; i < Math.min(n, 4); i++) {
+        setTimeout(() => ready() && burst(0.09, 2200 + Math.random() * 1800, 4, 0.35, 'bandpass', true), i * 35 + Math.random() * 25);
+      }
+    },
+    thud() {
+      if (!ready()) return;
+      tone(55, 0, 0.3, 0.4, 'sine');
+    },
+    // итог броска: страйк — фанфара, спэр — два звона, жёлоб — грустная нота
+    result(mark) {
+      if (!ready()) return;
+      if (mark === 'strike') [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.11, 0.5, 0.25, 'triangle'));
+      else if (mark === 'spare') [659, 988].forEach((f, i) => tone(f, i * 0.13, 0.45, 0.22, 'triangle'));
+      else if (mark === 'gutter') [330, 247].forEach((f, i) => tone(f, i * 0.22, 0.4, 0.18, 'sine'));
+    },
+    stop() {
+      if (roll) this.roll(0);
+    },
+  };
+}
+
 export function createBowling3d(container, { background, onThrow, onAim }) {
+  const sound = createSound();
   const width = () => container.clientWidth || 300;
   const height = () => container.clientHeight || 400;
   const renderer = new T.WebGLRenderer({ antialias: true });
@@ -208,7 +338,7 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
     else if (last && last.n !== state.lastN) {
       state.lastN = last.n;
       if (last.frames?.length) {
-        state.anim = { last, t: 0 };
+        state.anim = { last, t: 0, hit: false, gutter: false, tilt: new Map(), pit: false };
         state.onDone = onDone;
         aim.visible = false;
         return true;
@@ -300,12 +430,37 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
         const o = 4 + j * 4;
         placePin(p, lerp(o), lerp(o + 1), (lerp(o + 2) * Math.PI) / 180, (a[o + 3] * Math.PI) / 180, shown.has(n) && lerp(o + 1) < PIT_Z);
       });
-      // камера идёт за шаром, у кеглей останавливается
+      // звук: гул по скорости шара, удар о кегли, стук падающих
       const bz = lerp(1);
+      const gutter = a[3] === 1;
+      const speed = bz < PIT_Z ? (Math.hypot(b[0] - a[0], b[1] - a[1]) * FPS) : 0;
+      sound.roll(speed, gutter);
+      if (gutter && !A.gutter) {
+        A.gutter = true;
+        sound.thud();
+      }
+      let fell = 0;
+      A.last.pins.forEach((n, j) => {
+        const tilt = a[4 + j * 4 + 2];
+        const was = A.tilt.get(n) ?? 0;
+        if (tilt > 4 && was <= 4) fell++;
+        A.tilt.set(n, tilt);
+      });
+      if (fell && !A.hit && !gutter) {
+        A.hit = true;
+        sound.crash(Math.min(1, 0.4 + speed / 12 + fell / 10));
+      } else if (fell) sound.clatter(fell);
+      if (bz > PIT_Z && !A.pit) {
+        A.pit = true;
+        sound.thud();
+      }
+      // камера идёт за шаром, у кеглей останавливается
       const near = bz > HEAD_Z - 6;
       setCamera(near ? { z: HEAD_Z - 4.4, y: 0.85, lookZ: HEAD_Z + 0.4, x: 0 } : { z: bz - 2.6, y: 0.9, lookZ: bz + 8, x: lerp(0) * 0.5 }, Math.min(1, dt * 3));
       if (f >= fr.length - 1) {
         state.anim = null;
+        sound.stop();
+        sound.result(A.last.mark);
         state.hold = 1.3; // посмотреть, что осталось стоять
         const done = state.onDone;
         state.onDone = null;
@@ -335,6 +490,7 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
     update,
     resize,
     busy: () => Boolean(state.anim || state.hold),
+    sound,
     setBackground(c) {
       scene.background = new T.Color(c);
       scene.fog.color = new T.Color(c);

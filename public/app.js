@@ -1424,7 +1424,7 @@ async function drawBowling3d() {
   }
   if (!bwCreating) {
     $('bowling3d').textContent = 'Yoʻlak yuklanmoqda…';
-    bwCreating = import('./bowling3d.js?v=2' /* ?v= — поднять при правке модуля */)
+    bwCreating = import('./bowling3d.js?v=3' /* ?v= — поднять при правке модуля */)
       .then((mod) => {
         bw = mod.createBowling3d($('bowling3d'), {
           background: 0x15171f,
@@ -1500,8 +1500,11 @@ async function renderBowling(v) {
   setStatus(...say());
   clearInterval(tick);
   if (v.left !== null && !v.status.over) tick = setInterval(() => view === v && setStatus(...say()), 1000);
-  if (v.status.over) return actions(v.rematch ? button('🔄 Yana oʻynash', () => run('rematch'), 'go') : againBtn());
-  return actions(me && !v.status.over ? button('Chiqish', () => run('resign'), 'danger') : null);
+  // звук: вкл/выкл, выбор помнится на телефоне
+  const snd = bw?.sound;
+  const soundBtn = snd ? button(snd.muted ? '🔇 Ovoz' : '🔊 Ovoz', () => (snd.setMuted(!snd.muted), snd.unlock(), render(view)), 'ghost') : null;
+  if (v.status.over) return actions(v.rematch ? button('🔄 Yana oʻynash', () => run('rematch'), 'go') : againBtn(), soundBtn);
+  return actions(me && !v.status.over ? button('Chiqish', () => run('resign'), 'danger') : null, soundBtn);
 }
 
 function rowOfBacks(n) {
