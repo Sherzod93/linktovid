@@ -61,6 +61,38 @@ function ballTexture(n) {
   return t;
 }
 
+// луза сверху: глубина уходит в черноту, стенка чуть светлее, кожаная обкладка, латунное кольцо с бликом
+function pocketTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const ring = (r0, r1, stops) => {
+    const grad = g.createRadialGradient(128, 128, r0 * 128, 128, 128, r1 * 128);
+    stops.forEach(([at, col]) => grad.addColorStop(at, col));
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(128, 128, r1 * 128, 0, Math.PI * 2);
+    g.arc(128, 128, r0 * 128, 0, Math.PI * 2, true);
+    g.fill();
+  };
+  ring(0, 0.8, [[0, '#000'], [0.6, '#020202'], [0.85, '#141210'], [1, '#262019']]);
+  ring(0.79, 0.9, [[0, '#0d0a08'], [0.5, '#2e251d'], [1, '#17120e']]);
+  ring(0.89, 0.985, [[0, '#7a5c1e'], [0.35, '#e9c873'], [0.6, '#f6e3a4'], [1, '#8f6d27']]);
+  // блик лампы на латуни — сверху справа
+  const hl = g.createLinearGradient(60, 200, 200, 50);
+  hl.addColorStop(0, 'rgba(0,0,0,0.25)');
+  hl.addColorStop(0.5, 'rgba(0,0,0,0)');
+  hl.addColorStop(1, 'rgba(255,255,255,0.35)');
+  g.fillStyle = hl;
+  g.beginPath();
+  g.arc(128, 128, 0.985 * 128, 0, Math.PI * 2);
+  g.arc(128, 128, 0.89 * 128, 0, Math.PI * 2, true);
+  g.fill();
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  return t;
+}
+
 function clothTexture() {
   const c = document.createElement('canvas');
   c.width = 128;
@@ -244,8 +276,7 @@ export function createBilliards3d(container, { background, onShot }) {
   const pocketPts = [];
   const railMat = new T.MeshLambertMaterial({ color: 0x1a8a52 });
   const woodMat = new T.MeshLambertMaterial({ color: 0x8a5428 });
-  const holeMat = new T.MeshBasicMaterial({ color: 0x0a0a0a });
-  const rimMat = new T.MeshBasicMaterial({ color: 0xe8c66a }); // латунная окантовка лузы — видно издалека
+  const pocketMat = new T.MeshBasicMaterial({ map: pocketTexture(), transparent: true, depthWrite: false });
   const box = (w, h, d, mat, x, y, z) => {
     const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
     m.position.set(x, y, z);
@@ -268,14 +299,23 @@ export function createBilliards3d(container, { background, onShot }) {
   for (const [x, z, r] of [[-HX, -HZ, 0.06], [HX, -HZ, 0.06], [-HX, HZ, 0.06], [HX, HZ, 0.06], [0, -HZ - 0.02, 0.055], [0, HZ + 0.02, 0.055]]) {
     const v = S(x, z);
     pocketPts.push(v);
-    // поверх бортов (их верх — 4 см), иначе борт закрывает половину лузы
-    const p = new T.Mesh(new T.CircleGeometry(r, 32), holeMat);
+    // поверх бортов (их верх — 4 см), иначе борт закрывает половину лузы. Луза — одна нарисованная текстура:
+    // чёрная глубина, тёмная кожаная обкладка, латунное кольцо; край сглажен прозрачностью, а не гранями круга
+    const p = new T.Mesh(new T.PlaneGeometry(2 * (r + 0.016), 2 * (r + 0.016)), pocketMat);
     p.rotation.x = -Math.PI / 2;
-    p.position.set(v.x, 0.0425, v.z);
-    const rim = new T.Mesh(new T.RingGeometry(r, r + 0.014, 32), rimMat);
-    rim.rotation.x = -Math.PI / 2;
-    rim.position.set(v.x, 0.043, v.z);
-    scene.add(p, rim);
+    p.position.set(v.x, 0.0428, v.z);
+    scene.add(p);
+  }
+  // концы бортов у луз скруглены — как резиновые губки настоящего стола
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      for (const [x, z] of [[sx * (HX - CM), sz * (HZ + RAIL / 2)], [sx * (HX + RAIL / 2), sz * (HZ - CM)], [sx * SM, sz * (HZ + RAIL / 2)]]) {
+        const cap = new T.Mesh(new T.CylinderGeometry(RAIL / 2, RAIL / 2, 0.04, 24), railMat);
+        const v = S(x, z);
+        cap.position.set(v.x, 0.02, v.z);
+        scene.add(cap);
+      }
+    }
   }
   // пол под столом, чтобы не висел в пустоте
   const floor = new T.Mesh(new T.PlaneGeometry(8, 8), new T.MeshLambertMaterial({ color: 0x1a1410 }));
@@ -391,6 +431,7 @@ export function createBilliards3d(container, { background, onShot }) {
   const aimLine = mkLine();
   const objLine = mkLine();
   const cueLine = mkLine();
+  const bankLine = mkLine(); // отскок битка от борта — с учётом бокового винта
   cueLine.material = new T.MeshBasicMaterial({ color: 0x9ad0ff, transparent: true, opacity: 0.55 });
   const ghost = new T.Mesh(new T.RingGeometry(R - 0.003, R, 32), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 }));
   ghost.rotation.x = -Math.PI / 2;
@@ -565,7 +606,7 @@ export function createBilliards3d(container, { background, onShot }) {
   function guide() {
     const c = cueBall();
     const show = state.canShoot && c && !c.in;
-    for (const m of [aimLine, objLine, cueLine, ghost, bad]) m.visible = false;
+    for (const m of [aimLine, objLine, cueLine, bankLine, ghost, bad]) m.visible = false;
     cue.visible = Boolean(show || state.shooting);
     if (!c || c.in) return;
     const ux = Math.cos(state.angle);
@@ -598,7 +639,36 @@ export function createBilliards3d(container, { background, onShot }) {
     const tz = uz > 0 ? (HZ - R - c.z) / uz : uz < 0 ? (-HZ + R - c.z) / uz : Infinity;
     const wall = Math.min(tx, tz);
     if (!target || best > wall) {
-      segment(aimLine, c.x, c.z, c.x + ux * wall, c.z + uz * wall);
+      const wx = c.x + ux * wall;
+      const wz = c.z + uz * wall;
+      segment(aimLine, c.x, c.z, wx, wz);
+      // куда биток пойдёт от борта: те же числа, что у сервера (rail в src/games/billiards.js). Скорость к борту
+      // берём примерно — после проскальзывания остаётся около 3/4, боковое вращение гаснет на 1 м/с за секунду
+      const v0 = 0.3 + (state.power || 0.5) * 6.7;
+      const v = v0 * 0.75;
+      let ws = 1.25 * v0 * state.side;
+      ws -= Math.sign(ws) * Math.min(Math.abs(ws), wall / v);
+      let rx = ux * v;
+      let rz = uz * v;
+      if (tx <= tz) {
+        rx = -rx * 0.75;
+        rz = rz * 0.95 + 0.22 * ws * Math.sign(wx);
+      } else {
+        rz = -rz * 0.75;
+        rx = rx * 0.95 - 0.22 * ws * Math.sign(wz);
+      }
+      const rl = Math.hypot(rx, rz);
+      // в проёме лузы отскока нет
+      const inMouth = (Math.abs(wx) > HX - 0.09 && Math.abs(wz) > HZ - 0.09) || (tz < tx && Math.abs(wx) < 0.06);
+      if (rl > 0.01 && !inMouth) {
+        let len = 0.45;
+        // не рисуем за пределами стола
+        if (rx > 0) len = Math.min(len, (HX - R - wx) / (rx / rl));
+        if (rx < 0) len = Math.min(len, (-HX + R - wx) / (rx / rl));
+        if (rz > 0) len = Math.min(len, (HZ - R - wz) / (rz / rl));
+        if (rz < 0) len = Math.min(len, (-HZ + R - wz) / (rz / rl));
+        if (len > 0.02) segment(bankLine, wx, wz, wx + (rx / rl) * len, wz + (rz / rl) * len);
+      }
       return;
     }
     const gx = c.x + ux * best;
