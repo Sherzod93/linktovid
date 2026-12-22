@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyInitData } from './auth.js';
-import { getRoom, view, broadcast, join, act, resign, undo, rematch, setAuto, suggest, addBot, start, createRoom, GAMES, gameList } from './rooms.js';
+import { getRoom, view, broadcast, seen, join, act, resign, undo, rematch, setAuto, suggest, addBot, start, createRoom, GAMES, gameList } from './rooms.js';
 
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8' };
@@ -150,6 +150,7 @@ export function createWebServer({ botToken, checkMember, isOwner, admin = null }
         res.writeHead(200, { ...SECURITY, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' });
         const sub = { uid, send: (v) => res.write(`data: ${JSON.stringify(v)}\n\n`) };
         room.subs.add(sub);
+        seen(room, uid); // вернулся — следующее уведомление снова можно
         broadcast(room); // остальные видят нового зрителя
         const ping = setInterval(() => res.write(': ping\n\n'), 25_000); // чтобы прокси не рвал соединение
         req.on('close', () => {

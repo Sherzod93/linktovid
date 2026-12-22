@@ -87,10 +87,59 @@ export function view(room, uid) {
 /** Строки для сообщения комнаты в группе: игроки и итог. */
 export const summary = (room) => rules(room).summary(room);
 
+// ---------- уведомления в личку тем, кого нет в комнате (владелец, 22.12.2026) ----------
+// «Нет в комнате» — нет открытого потока: Mini App закрыт или свёрнут (app.js рвёт поток, когда страница скрыта).
+// Создателю — когда кто-то зашёл в его комнату (пора начинать); игроку — когда игра началась и когда настал его ход.
+// Одно уведомление, пока человек не вернётся: room.pinged[uid] снимает seen() при открытии потока.
+let notifier = null;
+/** fn(room, uid, kind: 'join' | 'start' | 'turn', who) — отправить; ошибки — забота fn. */
+export function setNotifier(fn) {
+  notifier = fn;
+}
+const online = (room, uid) => [...room.subs].some((s) => s.uid === uid);
+export function seen(room, uid) {
+  if (room.pinged) delete room.pinged[uid];
+}
+// через PING_MS: только что зашедший (или сходивший) игрок успевает открыть поток — ему писать не нужно
+export const PING_MS = { value: 4000 };
+function ping(room, uid, kind, who) {
+  if (!notifier || isBot(uid)) return;
+  const t = setTimeout(() => {
+    if (online(room, uid) || room.over) return;
+    if (kind === 'turn' && rules(room).turnId(room) !== uid) return; // уже сходил
+    room.pinged ??= {};
+    if (room.pinged[uid]) return;
+    room.pinged[uid] = kind;
+    saveSoon();
+    try {
+      notifier(room, uid, kind, who);
+    } catch (e) {
+      console.error('уведомление:', e.message);
+    }
+  }, PING_MS.value);
+  t.unref?.();
+}
+function notifyAway(room, event) {
+  const a = rules(room);
+  if (event === 'join' && !room.state && room.creator) {
+    const newcomer = room.players.at(-1);
+    if (newcomer !== room.creator) ping(room, room.creator, 'join', newcomer);
+    return;
+  }
+  if (!room.state || room.over || humans(room).length < 2) return;
+  if (event === 'start') for (const id of humans(room)) ping(room, id, 'start');
+  if (a.simultaneous) return;
+  const id = a.turnId(room);
+  if (id === null || id === undefined || id === room.turnWas) return;
+  room.turnWas = id;
+  ping(room, id, 'turn');
+}
+
 function changed(room, event) {
   room.touched = Date.now();
   saveSoon();
   noteTurn(room);
+  notifyAway(room, event);
   for (const sub of room.subs) sub.send(view(room, sub.uid));
   room.onChange?.(room, event);
   const a = rules(room);

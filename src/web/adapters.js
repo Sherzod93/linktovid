@@ -24,6 +24,7 @@ import { checkers, captures, quietMoves, mustCapture } from '../games/checkers.j
 import { bura, points, MIN_PLAYERS, MAX_PLAYERS } from '../games/bura.js';
 import { mafia, top, ROLE, EXTEND_SEC, NIGHT_SEC, DAY_SEC, huntersCount, MIN_PLAYERS as MAFIA_MIN, MAX_PLAYERS as MAFIA_MAX } from '../games/mafia-core.js';
 import * as quiz from '../games/quiz.js';
+import * as bowling from '../games/bowling.js';
 import { shuffle, esc } from '../games/util.js';
 import { checkersBotMoves, checkersWinPct, CHECKERS_LEVELS } from '../games/ai.js';
 import { stockfishEval } from '../games/stockfish.js';
@@ -588,4 +589,61 @@ const quizRoom = {
   },
 };
 
-export const ADAPTERS = { chess: chessRoom, checkers: checkersRoom, bura: buraRoom, mafia: mafiaRoom, millioner: quizRoom };
+// ---------- боулинг: 1–6 игроков по очереди, бросок считает сервер (src/games/bowling.js) ----------
+
+const bowlingRoom = {
+  title: '🎳 Bouling',
+  min: 1,
+  max: bowling.MAX_PLAYERS,
+  autoStart: false, // в группе набираются игроки, начинает открывший комнату
+  levels: null,
+  noBots: true,
+  again: true,
+  againAny: true,
+  stateOk: (s) => Array.isArray(s?.order) && Array.isArray(s?.rack),
+  begin(room) {
+    room.state = bowling.create(room.players);
+  },
+  turnId: (room) => bowling.current(room.state),
+  deadline: (room) => room.state.deadline || null,
+  timeout: (room) => bowling.autoRoll(room.state),
+  status(room) {
+    const s = room.state;
+    if (!s.done) return { over: false };
+    const [best] = bowling.ranking(s);
+    const top = bowling.ranking(s).filter((r) => !r.out && r.total === best.total).map((r) => room.names.get(Number(r.id)));
+    return { over: true, kind: 'bowling', text: s.order.length > 1 ? `🏆 ${top.join(', ')} — ${best.total} ochko` : `Natija: ${best.total} ochko` };
+  },
+  view(room, uid, st) {
+    const s = room.state;
+    const me = s.order.includes(uid) && !s.out.includes(uid);
+    return {
+      players: s.order.map((id) => ({ id, name: room.names.get(id), out: s.out.includes(id), ...bowling.score(s.rolls[id]) })),
+      turn: bowling.current(s),
+      frame: s.frame,
+      ball: bowling.ballNo(s),
+      rack: s.rack,
+      last: s.last,
+      myTurn: !st.over && me && bowling.current(s) === uid,
+      left: s.deadline ? Math.max(0, Math.round((s.deadline - Date.now()) / 1000)) : null,
+      status: { over: st.over, text: st.text ?? '' },
+    };
+  },
+  act(room, uid, body) {
+    return bowling.roll(room.state, uid, body?.throw);
+  },
+  resign: (room, uid) => bowling.leave(room.state, uid),
+  posKey: (room) => `${room.state.n}|${room.state.cur}|${room.state.out.length}`,
+  summary(room) {
+    const s = room.state;
+    const name = (id) => esc(room.names.get(Number(id)));
+    if (!room.over) {
+      const who = room.players.map((id) => esc(room.names.get(id))).join(', ');
+      return [`🎯 ${room.players.length > 1 ? 'Oʻyinchilar' : 'Oʻyinchi'}: <b>${who}</b>`, '🎳 10 freym, navbat bilan'];
+    }
+    const medal = ['🥇', '🥈', '🥉'];
+    return ['🏁 <b>Oʻyin tugadi</b>', ...bowling.ranking(s).map((r, k) => `${r.out ? '🚪' : medal[k] ?? `${k + 1}.`} <b>${name(r.id)}</b> — ${r.total} ochko${r.out ? ' (chiqib ketdi)' : ''}`)];
+  },
+};
+
+export const ADAPTERS = { chess: chessRoom, checkers: checkersRoom, bura: buraRoom, mafia: mafiaRoom, millioner: quizRoom, bowling: bowlingRoom };

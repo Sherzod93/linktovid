@@ -3,7 +3,7 @@
 // в личке кнопкой web_app (партия с ботами), в группе — комнатой со ссылкой «Oʻynash».
 import { InlineKeyboard } from 'grammy';
 import { createWebServer } from './server.js';
-import { createRoom, GAMES, summary, persistRooms } from './rooms.js';
+import { createRoom, GAMES, summary, persistRooms, setNotifier } from './rooms.js';
 import { setQuizSource } from './adapters.js';
 import path from 'node:path';
 import { quizSource } from '../games/quiz-ai.js';
@@ -41,7 +41,7 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
     const url = game ? `${web.url}${web.url.includes('?') ? '&' : '?'}game=${game}` : web.url;
     const kb = new InlineKeyboard().webApp(game ? `${GAMES[game]} — bot bilan` : '🎮 Oʻyinlar — bot bilan', url);
     return ctx.reply(
-      game ? `${GAMES[game]} Telegram oynasida ochiladi:` : 'Shaxmat, shashka, bura, mafiya va «Millioner»ni Telegram oynasida oʻynang:',
+      game ? `${GAMES[game]} Telegram oynasida ochiladi:` : 'Shaxmat, shashka, bura, mafiya, «Millioner» va boulingni Telegram oynasida oʻynang:',
       { reply_markup: kb },
     );
   };
@@ -82,7 +82,9 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
     room.msgId = msgId;
     const kb = new InlineKeyboard().url('▶️ Oʻynash', link(room));
     attachCard(room);
-    const how = game === 'millioner'
+    const how = game === 'bowling'
+      ? 'Xona ochiq: «Oʻynash»ni bosganlar (1–6 kishi) oʻyinga qoʻshiladi, xonani ochgan odam oʻyinni boshlaydi. Hamma navbat bilan 10 freym otadi.'
+      : game === 'millioner'
       ? 'Xona ochiq: «Oʻynash»ni bosganlar (1–20 kishi) oʻyinga qoʻshiladi, xonani ochgan odam oʻyinni boshlaydi. Hamma bir xil 15 ta savolga bir vaqtda javob beradi, xato qilgan chiqib ketadi. Savollarni sunʼiy intellekt tuzadi.'
       : game === 'bura'
       ? 'Xona ochiq: «Oʻynash»ni bosganlar (2–6 kishi) oʻyinga qoʻshiladi, xonani ochgan odam botlarni qoʻshib, oʻyinni boshlaydi.'
@@ -111,6 +113,19 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
   }
 
   if (roomsFile) persistRooms(roomsFile, attachCard);
+
+  // кого нет в комнате — в личку: зашёл игрок (создателю), игра началась, ваш ход. Не писал боту — Telegram не даст, молчим.
+  setNotifier((room, uid, kind, who) => {
+    const game = GAMES[room.game];
+    const text =
+      kind === 'join'
+        ? `👋 <b>${esc(room.names.get(who) ?? 'Oʻyinchi')}</b> «${game}» xonangizga kirdi. Oʻyinni boshlash uchun oching.`
+        : kind === 'start'
+          ? `▶️ «${game}» oʻyini boshlandi.`
+          : `⏰ «${game}»: navbat sizda!`;
+    const kb = new InlineKeyboard().url(kind === 'join' ? '▶️ Xonani ochish' : '🎮 Oʻyinga qaytish', link(room));
+    bot.api.sendMessage(uid, text, { parse_mode: 'HTML', reply_markup: kb }).catch((e) => console.error(`уведомление ${uid}: ${e.description ?? e.message}`));
+  });
   return server;
 }
 

@@ -181,6 +181,7 @@ const HELP =
   '/checkers — shashka\n' +
   '/bura — bura, 2–6 oʻyinchi, botlar ham qoʻshsa boʻladi\n' +
   '/millioner — 15 savollik viktorina (guruhda — bir necha kishi bilan), savollarni sunʼiy intellekt tuzadi\n' +
+  '/bowling — bouling, 1–6 kishi navbat bilan, 10 freym\n' +
   '/play — oʻyinni tanlash\n\n' +
   'Tugʻilgan kuningizni yozing — shu kuni guruhda tabriklayman: /birthday 15.03';
 
@@ -699,6 +700,7 @@ const privateCommands = [
   { command: 'bura', description: 'Bura' },
   { command: 'mafia', description: 'Mafiya' },
   { command: 'millioner', description: 'Millioner' },
+  { command: 'bowling', description: 'Bouling' },
   { command: 'play', description: 'Oʻyinlar' },
   { command: 'birthday', description: 'Tugʻilgan kun: /birthday 15.03' },
   { command: 'limit', description: 'Gemini limiti: bugun qancha ishlatildi' },
@@ -722,6 +724,7 @@ async function setMenus() {
       { command: 'checkers', description: 'Shashka' },
       { command: 'bura', description: 'Bura' },
       { command: 'millioner', description: 'Millioner' },
+      { command: 'bowling', description: 'Bouling' },
       { command: 'play', description: 'Oʻyinlar' },
       { command: 'birthday', description: 'Tugʻilgan kun: /birthday 15.03' },
       { command: 'help', description: 'Bot nima qila oladi' },

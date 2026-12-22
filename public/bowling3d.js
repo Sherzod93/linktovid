@@ -1,0 +1,349 @@
+// 3D-боулинг: дорожка по размерам USBC (метры), кегли и шар. Бросок считает сервер (src/games/bowling.js) —
+// модуль проигрывает пришедшие кадры (frames, 20 в секунду) и ловит свайп игрока.
+// Свайп: провести по шару влево-вправо — встать на дорожке; резко вверх — бросок.
+// Сила — скорость свайпа, направление — его наклон, изгиб пальца — закрутка (хук).
+// Координаты сервера: x — поперёк, z — от линии заступа вдаль. В сцене z идёт в минус.
+
+import * as T from './vendor/three/three-lite.js?v=1';
+
+const LANE_HALF = 0.527;
+const GUTTER = 0.235;
+const HEAD_Z = 18.29;
+const PIT_Z = HEAD_Z + 0.95;
+const BALL_R = 0.109;
+const FPS = 20;
+const LIMITS = { x: [-0.45, 0.45], angle: [-0.06, 0.06], speed: [3, 10], spin: [-1, 1] };
+const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
+
+// профиль кегли (высота, радиус) — по чертежу USBC; красные полосы на шейке
+const PROFILE = [[0, 0.026], [0.03, 0.042], [0.07, 0.056], [0.114, 0.0605], [0.16, 0.055], [0.2, 0.04], [0.235, 0.025], [0.245, 0.0235], [0.255, 0.0225], [0.265, 0.023], [0.275, 0.025], [0.31, 0.03], [0.34, 0.032], [0.36, 0.028], [0.375, 0.018], [0.381, 0.004]];
+const RED = new Set([7, 9]);
+
+function laneTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 2048;
+  const g = c.getContext('2d');
+  for (let i = 0; i < 39; i++) {
+    const tone = 200 + ((i * 37) % 23) - 11;
+    g.fillStyle = `rgb(${tone},${Math.round(tone * 0.78)},${Math.round(tone * 0.52)})`;
+    g.fillRect((i * 256) / 39, 0, 256 / 39 + 1, 2048);
+    g.fillStyle = 'rgba(80,50,20,.25)';
+    g.fillRect((i * 256) / 39, 0, 1, 2048);
+  }
+  // прицельные стрелки (15 футов) и точки (7 футов): текстура — 18,29 м на 2048 пикселей, низ — линия заступа
+  const yAt = (m) => 2048 - (m / HEAD_Z) * 2048;
+  g.fillStyle = '#5a2a12';
+  for (let k = -3; k <= 3; k++) {
+    const x = 128 + (k * 5 * 256) / 39;
+    const y = yAt(4.57 + Math.abs(k) * 0.3);
+    g.beginPath();
+    g.moveTo(x, y - 30);
+    g.lineTo(x - 5, y + 10);
+    g.lineTo(x + 5, y + 10);
+    g.fill();
+    g.beginPath();
+    g.arc(x, yAt(2.13), 3, 0, Math.PI * 2);
+    g.fill();
+  }
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  return t;
+}
+
+function makePin() {
+  const pin = new T.Group();
+  const white = new T.MeshLambertMaterial({ color: 0xfbfbf7 });
+  const red = new T.MeshLambertMaterial({ color: 0xc8102e });
+  for (let i = 0; i < PROFILE.length - 1; i++) {
+    const [y0, r0] = PROFILE[i];
+    const [y1, r1] = PROFILE[i + 1];
+    const m = new T.Mesh(new T.CylinderGeometry(r1, r0, y1 - y0, 18), RED.has(i) ? red : white);
+    m.position.y = (y0 + y1) / 2;
+    pin.add(m);
+  }
+  return pin;
+}
+
+function makeBall(color) {
+  const ball = new T.Group();
+  const body = new T.Mesh(new T.DodecahedronGeometry(BALL_R, 4), new T.MeshLambertMaterial({ color }));
+  ball.add(body);
+  // три отверстия для пальцев — по ним видно, как шар катится и крутится
+  const hole = new T.MeshBasicMaterial({ color: 0x111111 });
+  for (const [a, b, r] of [[0.35, -0.18, 0.013], [0.35, 0.18, 0.013], [0.0, 0, 0.016]]) {
+    const h = new T.Mesh(new T.CircleGeometry(r, 12), hole);
+    const dir = new T.Vector3(Math.sin(b), Math.cos(a) * 0.3 + 0.7, Math.sin(a) + 0.4).normalize();
+    h.position.copy(dir.clone().multiplyScalar(BALL_R + 0.0005));
+    h.lookAt(dir.clone().multiplyScalar(2));
+    ball.add(h);
+  }
+  return ball;
+}
+
+export function createBowling3d(container, { background, onThrow, onAim }) {
+  const width = () => container.clientWidth || 300;
+  const height = () => container.clientHeight || 400;
+  const renderer = new T.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(width(), height());
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  container.replaceChildren(renderer.domElement);
+
+  const scene = new T.Scene();
+  scene.background = new T.Color(background);
+  scene.fog = new T.Fog(background, 24, 40);
+  const camera = new T.PerspectiveCamera(42, width() / height(), 0.05, 60);
+  scene.add(new T.HemisphereLight(0xfff4e0, 0x3a2a1a, 1.5));
+  const sun = new T.DirectionalLight(0xffffff, 1.6);
+  sun.position.set(0.5, 6, 2);
+  scene.add(sun);
+  const pinLight = new T.DirectionalLight(0xffffff, 1.4);
+  pinLight.position.set(0, 3, -HEAD_Z + 3);
+  pinLight.target.position.set(0, 0, -HEAD_Z - 0.5);
+  scene.add(pinLight, pinLight.target);
+
+  // ---------- дорожка ----------
+  const lane = new T.Mesh(new T.PlaneGeometry(LANE_HALF * 2, HEAD_Z + 1.2), new T.MeshLambertMaterial({ map: laneTexture() }));
+  lane.rotation.x = -Math.PI / 2;
+  lane.position.set(0, 0, -(HEAD_Z + 1.2) / 2 + 0.0);
+  scene.add(lane);
+  const approach = new T.Mesh(new T.PlaneGeometry(3, 4.6), new T.MeshLambertMaterial({ color: 0xc9a26b }));
+  approach.rotation.x = -Math.PI / 2;
+  approach.position.set(0, -0.001, 2.3);
+  scene.add(approach);
+  const foul = new T.Mesh(new T.PlaneGeometry(LANE_HALF * 2 + GUTTER * 2, 0.02), new T.MeshBasicMaterial({ color: 0x222222 }));
+  foul.rotation.x = -Math.PI / 2;
+  foul.position.set(0, 0.001, 0);
+  scene.add(foul);
+  const dark = new T.MeshLambertMaterial({ color: 0x2b2b30 });
+  for (const s of [-1, 1]) {
+    // жёлоб — ниже дорожки, за ним разделитель
+    const gutter = new T.Mesh(new T.BoxGeometry(GUTTER, 0.02, HEAD_Z + 1.2), new T.MeshLambertMaterial({ color: 0x8d939c }));
+    gutter.position.set(s * (LANE_HALF + GUTTER / 2), -0.06, -(HEAD_Z + 1.2) / 2);
+    const cap = new T.Mesh(new T.BoxGeometry(0.12, 0.06, HEAD_Z + 1.2), dark);
+    cap.position.set(s * (LANE_HALF + GUTTER + 0.06), 0.0, -(HEAD_Z + 1.2) / 2);
+    const kick = new T.Mesh(new T.BoxGeometry(0.03, 0.55, 2.6), new T.MeshLambertMaterial({ color: 0x1b1d24 }));
+    kick.position.set(s * (LANE_HALF + GUTTER + 0.015), 0.27, -HEAD_Z - 0.6);
+    scene.add(gutter, cap, kick);
+  }
+  const pit = new T.Mesh(new T.BoxGeometry(2, 1.2, 0.05), new T.MeshBasicMaterial({ color: 0x050505 }));
+  pit.position.set(0, 0.5, -PIT_Z - 0.6);
+  const mask = new T.Mesh(new T.BoxGeometry(2, 0.5, 0.05), new T.MeshLambertMaterial({ color: 0x1d3a8a }));
+  mask.position.set(0, 0.95, -HEAD_Z - 0.3);
+  scene.add(pit, mask);
+  // соседние дорожки по бокам — алле не пустое
+  for (const s of [-1, 1]) {
+    const other = new T.Mesh(new T.PlaneGeometry(LANE_HALF * 2, HEAD_Z + 1.2), lane.material);
+    other.rotation.x = -Math.PI / 2;
+    other.position.set(s * (LANE_HALF * 2 + GUTTER * 2 + 0.24), -0.002, lane.position.z);
+    scene.add(other);
+  }
+
+  // ---------- кегли и шар ----------
+  const pins = Array.from({ length: 10 }, () => {
+    const p = makePin();
+    scene.add(p);
+    return p;
+  });
+  const ball = makeBall(0x1f5fbf);
+  scene.add(ball);
+  const shadow = new T.Mesh(new T.CircleGeometry(BALL_R * 0.95, 20), new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25 }));
+  shadow.rotation.x = -Math.PI / 2;
+  scene.add(shadow);
+  const aim = new T.Mesh(new T.PlaneGeometry(0.02, 6), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 }));
+  aim.rotation.x = -Math.PI / 2;
+  scene.add(aim);
+
+  const Y = new T.Vector3(0, 1, 0);
+  const axis = new T.Vector3();
+  function placePin(p, x, z, tilt, dir, visible = true) {
+    p.visible = visible;
+    p.position.set(x, 0, -z);
+    p.quaternion.set(0, 0, 0, 1);
+    if (tilt) {
+      const D = new T.Vector3(Math.cos(dir), 0, -Math.sin(dir));
+      axis.crossVectors(Y, D).normalize();
+      p.rotateOnAxis(axis, tilt);
+    }
+  }
+  function placeBall(x, z, rot, gutter) {
+    ball.position.set(x, gutter ? BALL_R - 0.05 : BALL_R, -z);
+    ball.rotation.set(-rot, 0, 0);
+    shadow.position.set(x, gutter ? -0.048 : 0.002, -z);
+    ball.visible = shadow.visible = z < PIT_Z + 0.3;
+  }
+
+  // ---------- камера ----------
+  const cam = { z: -2.2, y: 1.1, lookZ: 10, x: 0 };
+  function setCamera(target, k = 1) {
+    for (const key of Object.keys(target)) cam[key] += (target[key] - cam[key]) * k;
+    camera.position.set(cam.x, cam.y, -cam.z);
+    camera.lookAt(cam.x * 0.3, 0.05, -cam.lookZ);
+  }
+  const aimCam = () => ({ z: -2.3, y: 1.15, lookZ: 11, x: state.x * 0.6 });
+
+  // ---------- состояние ----------
+  const state = { x: 0, rack: [], canThrow: false, anim: null, onDone: null, lastN: null, hold: 0 };
+  function showRack(rack) {
+    const up = new Map(rack.map((p) => [p.i, p]));
+    pins.forEach((p, i) => {
+      const s = up.get(i);
+      if (s) placePin(p, s.x, s.z, 0, 0);
+      else p.visible = false;
+    });
+  }
+  function showAim() {
+    placeBall(state.x, 0.4, 0, false);
+    aim.visible = state.canThrow;
+    aim.position.set(state.x, 0.003, -3.4);
+  }
+
+  /** Новое состояние: rack — стоящие кегли, last — последний бросок (проиграть, если ещё не видели). */
+  function update({ rack, last, canThrow }, onDone) {
+    state.rack = rack;
+    state.canThrow = canThrow;
+    // первое состояние после открытия — броски до него не проигрываем
+    if (state.lastN === null) state.lastN = last?.n ?? 0;
+    else if (last && last.n !== state.lastN) {
+      state.lastN = last.n;
+      if (last.frames?.length) {
+        state.anim = { last, t: 0 };
+        state.onDone = onDone;
+        aim.visible = false;
+        return true;
+      }
+    }
+    if (!state.anim && !state.hold) {
+      showRack(rack);
+      showAim();
+    }
+    return false;
+  }
+
+  // ---------- свайп ----------
+  let pts = null;
+  let throwing = false;
+  const el = renderer.domElement;
+  el.style.touchAction = 'none';
+  el.addEventListener('pointerdown', (e) => {
+    if (!state.canThrow || state.anim) return;
+    pts = [{ x: e.clientX, y: e.clientY, t: e.timeStamp }];
+    throwing = false;
+    el.setPointerCapture?.(e.pointerId);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!pts) return;
+    const p = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+    const prev = pts.at(-1);
+    pts.push(p);
+    if (!throwing && pts[0].y - p.y > 35) {
+      throwing = true;
+      pts = pts.slice(-3); // бросок начинается здесь
+    }
+    if (!throwing) {
+      // перемещение по линии заступа
+      state.x = clamp(state.x + ((p.x - prev.x) / width()) * 1.1, LIMITS.x);
+      showAim();
+      onAim?.();
+    }
+  });
+  const finish = () => {
+    const path = pts;
+    pts = null;
+    if (!throwing || !path || path.length < 3) return;
+    throwing = false;
+    const a = path[0];
+    const b = path.at(-1);
+    const dy = a.y - b.y;
+    if (dy < 40) return;
+    // скорость — по последним 120 мс свайпа
+    const tail = path.filter((p) => p.t >= b.t - 120);
+    const t0 = tail[0];
+    const pxms = (t0.y - b.y) / Math.max(16, b.t - t0.t);
+    const speed = clamp(3 + ((pxms - 0.3) / 2.4) * 7, LIMITS.speed);
+    const angle = clamp(((b.x - a.x) / dy) * 0.045, LIMITS.angle);
+    // изгиб: насколько середина пути отходит от прямой
+    const mid = path[Math.floor(path.length / 2)];
+    const lineX = a.x + ((b.x - a.x) * (a.y - mid.y)) / dy;
+    const spin = clamp(((lineX - mid.x) / dy) * 4, LIMITS.spin);
+    state.canThrow = false;
+    aim.visible = false;
+    onThrow({ x: Math.round(state.x * 1000) / 1000, angle: Math.round(angle * 10000) / 10000, speed: Math.round(speed * 100) / 100, spin: Math.round(spin * 100) / 100 });
+  };
+  el.addEventListener('pointerup', finish);
+  el.addEventListener('pointercancel', () => (pts = null));
+
+  // ---------- цикл ----------
+  let last = performance.now();
+  let alive = true;
+  setCamera(aimCam(), 1);
+  function frame(now) {
+    if (!alive) return;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (state.anim) {
+      const A = state.anim;
+      A.t += dt;
+      const fr = A.last.frames;
+      const f = Math.min(fr.length - 1, A.t * FPS);
+      const i = Math.floor(f);
+      const k = f - i;
+      const a = fr[i];
+      const b = fr[Math.min(fr.length - 1, i + 1)];
+      const lerp = (j) => a[j] + (b[j] - a[j]) * k;
+      placeBall(lerp(0), lerp(1), a[2] + (b[2] - a[2] >= 0 ? (b[2] - a[2]) * k : 0), a[3] === 1);
+      const shown = new Set(A.last.pins);
+      pins.forEach((p, n) => {
+        const j = A.last.pins.indexOf(n);
+        if (j < 0) return (p.visible = false);
+        const o = 4 + j * 4;
+        placePin(p, lerp(o), lerp(o + 1), (lerp(o + 2) * Math.PI) / 180, (a[o + 3] * Math.PI) / 180, shown.has(n) && lerp(o + 1) < PIT_Z);
+      });
+      // камера идёт за шаром, у кеглей останавливается
+      const bz = lerp(1);
+      const near = bz > HEAD_Z - 6;
+      setCamera(near ? { z: HEAD_Z - 4.4, y: 0.85, lookZ: HEAD_Z + 0.4, x: 0 } : { z: bz - 2.6, y: 0.9, lookZ: bz + 8, x: lerp(0) * 0.5 }, Math.min(1, dt * 3));
+      if (f >= fr.length - 1) {
+        state.anim = null;
+        state.hold = 1.3; // посмотреть, что осталось стоять
+        const done = state.onDone;
+        state.onDone = null;
+        done?.(A.last);
+      }
+    } else if (state.hold > 0) {
+      state.hold -= dt;
+      if (state.hold <= 0) {
+        state.hold = 0;
+        showRack(state.rack);
+        showAim();
+      }
+    } else setCamera(aimCam(), Math.min(1, dt * 2.5));
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  function resize() {
+    renderer.setSize(width(), height());
+    camera.aspect = width() / height();
+    camera.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize);
+
+  return {
+    update,
+    resize,
+    busy: () => Boolean(state.anim || state.hold),
+    setBackground(c) {
+      scene.background = new T.Color(c);
+      scene.fog.color = new T.Color(c);
+    },
+    destroy() {
+      alive = false;
+      removeEventListener('resize', resize);
+      renderer.dispose();
+      container.replaceChildren();
+    },
+  };
+}

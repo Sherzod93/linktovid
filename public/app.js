@@ -31,7 +31,9 @@ localStorage.removeItem('board3d'); // прежний запомненный в�
 function apply3d() {
   const real = real3d();
   $('stage').classList.toggle('d3', board3d && view?.game === 'checkers'); // без WebGL — наклон на CSS
-  $('stage').hidden = real;
+  const bowl = view?.game === 'bowling' && !view.menu && view.phase !== 'waiting';
+  $('stage').hidden = real || bowl;
+  $('bowling3d').hidden = !bowl;
   $('board3d').hidden = !(real && view.game === 'chess');
   $('checkers3d').hidden = !(real && view.game === 'checkers');
 }
@@ -218,10 +220,22 @@ async function run(action, body) {
 }
 
 /** Поток обновлений: fetch, чтобы передать заголовок авторизации (EventSource так не умеет). */
+// Страница скрыта (Telegram свёрнут) — поток рвём: сервер считает, что игрока нет, и шлёт уведомление в личку.
+// Вернулся — подключаемся снова, сервер сразу присылает текущее состояние.
+let streamAbort = null;
+document.addEventListener('visibilitychange', () => document.hidden && streamAbort?.abort());
+const visible = () =>
+  new Promise((ok) => {
+    if (!document.hidden) return ok();
+    const on = () => !document.hidden && (document.removeEventListener('visibilitychange', on), ok());
+    document.addEventListener('visibilitychange', on);
+  });
 async function listen() {
   for (let delay = 1000; ; delay = Math.min(delay * 2, 15000)) {
     try {
-      const res = await fetch(`/api/room/${roomId}/stream`, { headers: { Authorization: `tma ${initData}` } });
+      await visible();
+      streamAbort = new AbortController();
+      const res = await fetch(`/api/room/${roomId}/stream`, { headers: { Authorization: `tma ${initData}` }, signal: streamAbort.signal });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         return fail(data.error ?? 'Oʻyin bilan aloqa yoʻq.');
@@ -244,6 +258,10 @@ async function listen() {
       }
     } catch {
       /* обрыв — переподключаемся */
+    }
+    if (document.hidden) {
+      delay = 1000;
+      continue; // скрыта — ждём возврата, без паузы
     }
     await new Promise((r) => setTimeout(r, delay));
   }
@@ -315,6 +333,7 @@ function render(v) {
   if (v.game === 'bura') return renderBura(v);
   if (v.game === 'mafia') return renderMafia(v);
   if (v.game === 'millioner') return renderQuiz(v);
+  if (v.game === 'bowling') return renderBowling(v);
   return renderDuel(v);
 }
 
@@ -343,7 +362,7 @@ function renderMenu(v) {
   const box = el('div', 'choices');
   if (g.noBots) {
     // викторина: бот не нужен, сразу начинаем
-    setStatus('15 ta savol — oddiydan qiyiniga. Savollarni sunʼiy intellekt tuzadi.');
+    setStatus(g.key === 'bowling' ? '10 freym. Sharni barmoq bilan tepaga sermab otasiz.' : '15 ta savol — oddiydan qiyiniga. Savollarni sunʼiy intellekt tuzadi.');
     box.append(button('▶️ Boshlash', () => startSolo({})));
   } else if (g.levels) {
     setStatus('Bot kuchini tanlang:');
@@ -1332,6 +1351,102 @@ function renderQuiz(v) {
     return actions(go, walk);
   }
   return actions(button('➡️ Keyingi savol', () => run('move', { next: true }), 'go'), walk);
+}
+
+// ---------- боулинг: 3D-дорожка — public/bowling3d.js, бросок считает сервер ----------
+
+let bw = null;
+let bwCreating = null;
+let bwAnim = false; // идёт бросок: табло показывает счёт до него, чтобы не выдать результат раньше кеглей
+let bwPrev = null;
+const BW_SAY = { strike: '🎳 STRIKE!', spare: '✨ Spare!', gutter: '😬 Jo‘yakka ketdi' };
+
+async function drawBowling3d() {
+  if (bw) return true;
+  if (!webgl()) {
+    $('bowling3d').textContent = 'Bu qurilmada 3D ishlamaydi.';
+    return false;
+  }
+  if (!bwCreating) {
+    $('bowling3d').textContent = 'Yoʻlak yuklanmoqda…';
+    bwCreating = import('./bowling3d.js?v=2' /* ?v= — поднять при правке модуля */)
+      .then((mod) => {
+        bw = mod.createBowling3d($('bowling3d'), {
+          background: 0x15171f,
+          onThrow: async (t) => {
+            tg?.HapticFeedback?.impactOccurred?.('medium');
+            if (!(await run('move', { throw: t }))) render(view);
+          },
+        });
+      })
+      .catch((e) => {
+        console.error(e);
+        $('bowling3d').textContent = 'Yoʻlak yuklanmadi.';
+      })
+      .finally(() => (bwCreating = null));
+  }
+  await bwCreating;
+  return Boolean(bw);
+}
+
+function bowlingBoard(v) {
+  const box = el('div', 'bw-board');
+  for (const p of v.players) {
+    const row = el('div', 'bw-row' + (p.id === v.turn && !v.status.over ? ' now' : '') + (p.out ? ' out' : ''));
+    const name = el('div', 'bw-name', p.name + (p.id === v.you.id ? ' (siz)' : ''));
+    row.append(name);
+    const grid = el('div', 'bw-frames');
+    for (let f = 0; f < 10; f++) {
+      const fr = p.frames[f];
+      const cell = el('div', 'bw-f' + (f === 9 ? ' last' : '') + (p.id === v.turn && f === v.frame && !v.status.over ? ' cur' : ''));
+      const marks = el('div', 'bw-m');
+      const n = f === 9 ? 3 : 2;
+      for (let k = 0; k < n; k++) {
+        let m = fr?.marks[k] ?? '';
+        if (f < 9 && m === 'X') m = k === 0 ? '' : 'X'; // страйк — во второй клетке, как на табло
+        if (f < 9 && fr?.marks[0] === 'X' && k === 1) m = 'X';
+        marks.append(el('span', m === 'X' ? 'x' : m === '/' ? 's' : '', m));
+      }
+      cell.append(marks, el('div', 'bw-t', fr?.total ?? ''));
+      grid.append(cell);
+    }
+    row.append(grid, el('div', 'bw-sum', String(p.total)));
+    box.append(row);
+  }
+  return box;
+}
+
+async function renderBowling(v) {
+  const ok = await drawBowling3d();
+  if (view !== v) return; // пока грузился модуль, пришло новое состояние
+  const me = v.players.find((p) => p.id === v.you.id && !p.out);
+  if (ok) {
+    const started = bw.update({ rack: v.rack, last: v.last, canThrow: v.myTurn && !bwAnim }, (last) => {
+      bwAnim = false;
+      const turnName = v.players.find((p) => p.id === last.by)?.name ?? '';
+      toast(BW_SAY[last.mark] ?? `${turnName}: ${last.count} ta kegli`);
+      if (last.mark === 'strike' && last.by === v.you.id) tg?.HapticFeedback?.notificationOccurred?.('success');
+      render(view);
+    });
+    if (started) bwAnim = true;
+  }
+  const shown = bwAnim && bwPrev ? bwPrev : v;
+  if (!bwAnim) bwPrev = v;
+  $('table').replaceChildren(bowlingBoard(shown));
+  const turnName = v.players.find((p) => p.id === v.turn)?.name ?? '';
+  const say = () => {
+    if (bwAnim) return ['🎳 Shar ketdi…', 'wait'];
+    if (v.status.over) return [v.status.text, 'turn'];
+    const left = v.left !== null ? ` · ⏱ ${Math.max(0, Math.round((bowlUntil - Date.now()) / 1000))}` : '';
+    if (v.myTurn) return [`Navbat sizda: ${v.frame + 1}-freym, ${v.ball}-otish. Sharni chap-oʻngga suring, keyin tepaga tez sermang (egri sermasangiz — aylanadi)${left}`, 'turn'];
+    return [`Navbat: ${turnName} — ${v.frame + 1}-freym${left}`, ''];
+  };
+  const bowlUntil = Date.now() + (v.left ?? 0) * 1000;
+  setStatus(...say());
+  clearInterval(tick);
+  if (v.left !== null && !v.status.over) tick = setInterval(() => view === v && setStatus(...say()), 1000);
+  if (v.status.over) return actions(v.rematch ? button('🔄 Yana oʻynash', () => run('rematch'), 'go') : againBtn());
+  return actions(me && !v.status.over ? button('Chiqish', () => run('resign'), 'danger') : null);
 }
 
 function rowOfBacks(n) {
