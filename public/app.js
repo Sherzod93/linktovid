@@ -1440,6 +1440,7 @@ async function drawBowling3d() {
         bw = mod.createBowling3d($('bowling3d'), {
           background: 0x15171f,
           onThrow: async (t, steer) => {
+            localStorage.setItem('bowlingThrows', String(Number(localStorage.getItem('bowlingThrows') ?? 0) + 1));
             if (!(await run('move', { throw: t, steer }))) render(view);
           },
         });
@@ -1539,12 +1540,29 @@ async function renderBowling(v) {
   const shown = bwAnim && bwPrev ? bwPrev : v;
   if (!bwAnim) bwPrev = v;
   $('table').replaceChildren(bowlingBoard(shown));
+  // как бросать — по шагам; новичку (меньше 3 своих бросков) — полностью, дальше — одной строкой
+  if (v.myTurn && !bwAnim && !v.status.over) {
+    const tips = [
+      ['👆', 'Sharni chapga yoki oʻngga suring — joyini tanlang'],
+      ['⬆️', 'Barmoqni tepaga tez suring — shar otiladi. Qancha tez boʻlsa, shuncha kuchli'],
+      ['↪️', 'Barmoqni yoy qilib yurgizsangiz, shar burilib boradi'],
+      tiltOn ? ['📱', 'Shar dumalayotganda telefonni chapga-oʻngga egib, uni boshqaring'] : null,
+    ].filter(Boolean);
+    const box = el('div', 'bw-tips');
+    if (Number(localStorage.getItem('bowlingThrows') ?? 0) < 3) for (const [icon, text] of tips) {
+      const row = el('div', 'bw-tip');
+      row.append(el('span', 'bw-tip-i', icon), el('span', '', text));
+      box.append(row);
+    }
+    else box.append(el('div', 'bw-tip short', tiltOn ? '👆 joy tanlang · ⬆️ tez suring · 📱 egib boshqaring' : '👆 joy tanlang · ⬆️ tez suring · ↪️ yoy — burilish'));
+    $('table').prepend(box);
+  }
   const turnName = v.players.find((p) => p.id === v.turn)?.name ?? '';
   const say = () => {
     if (bwAnim) return ['🎳 Shar ketdi…', 'wait'];
     if (v.status.over) return [v.status.text, 'turn'];
     const left = v.left !== null ? ` · ⏱ ${Math.max(0, Math.round((bowlUntil - Date.now()) / 1000))}` : '';
-    if (v.myTurn) return [`Navbat sizda: ${v.frame + 1}-freym, ${v.ball}-otish. Sharni chap-oʻngga suring, keyin tepaga tez surmang (egri surmasangiz — aylanadi). Shar ketgach telefonni egib, uni yoʻnaltiring${left}`, 'turn'];
+    if (v.myTurn) return [`🎳 Navbat sizda: ${v.frame + 1}-freym, ${v.ball}-otish${left}`, 'turn'];
     return [`Navbat: ${turnName} — ${v.frame + 1}-freym${left}`, ''];
   };
   const bowlUntil = Date.now() + (v.left ?? 0) * 1000;
