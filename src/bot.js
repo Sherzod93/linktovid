@@ -561,11 +561,15 @@ async function loadVideo(ctx, link, replyTo, queued) {
     ctx.replyWithChatAction('upload_video').catch(() => {});
     result = await job;
     const downloaded = Date.now();
+    // ссылку YouTube после удачной отправки бот удаляет (владелец, 22.12.2026) — вместе с ней пропадёт и цитата
+    // в ответе, поэтому в группе под видео — кто его прислал
+    const dropLink = link.source === 'youtube';
+    const by = dropLink && isGroup(ctx) ? { caption: `👤 ${userName(ctx.from)}` } : {};
     let sent = 0;
     for (const f of result.files) {
       if (f.sizeMb > config.maxFileMb) continue;
       const file = new InputFile(f.path);
-      const extra = { ...replyTo };
+      const extra = { ...replyTo, ...by };
       if (f.kind === 'video') {
         await ctx.replyWithVideo(file, { ...extra, supports_streaming: true });
       } else {
@@ -581,6 +585,8 @@ async function loadVideo(ctx, link, replyTo, queued) {
         `номер ${t.phones?.toFixed(1)} с, отправить ${((Date.now() - downloaded) / 1000).toFixed(1)} с, ${mb.toFixed(1)} МБ`,
     );
     await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
+    // в группе удалить чужое сообщение бот может, только если он админ с правом удалять
+    if (dropLink) await ctx.deleteMessage().catch((e) => console.error(new Date().toISOString(), 'ссылка не удалена:', e.description ?? e.message));
   } catch (err) {
     const msg = err instanceof GrammyError ? `Telegram rad etdi: ${err.description}` : err.message;
     console.error(new Date().toISOString(), link.url, msg);
