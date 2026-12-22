@@ -5,6 +5,16 @@
 const tg = window.Telegram?.WebApp;
 tg?.ready();
 tg?.expand();
+// Видимая высота окна: 100vh в Telegram больше видимого, и стол бильярда уводил управление за край экрана —
+// до него приходилось листать, а листать поверх стола нельзя. Высота сцен считается от --vh.
+const setVh = () => document.documentElement.style.setProperty('--vh', `${tg?.viewportStableHeight || innerHeight}px`);
+setVh();
+addEventListener('resize', setVh);
+tg?.onEvent?.('viewportChanged', (e) => {
+  if (e && e.isStateStable === false) return;
+  setVh();
+  dispatchEvent(new Event('resize')); // сцены пересчитывают размер холста
+});
 
 const $ = (id) => document.getElementById(id);
 const initData = tg?.initData ?? '';
@@ -327,6 +337,10 @@ function render(v) {
   $('moves').textContent = '';
   clearInterval(tick);
   setWide(false);
+  // общий счёт партий комнаты (копится через реванши) — под строкой состояния, в любой игре
+  const tl = v.tally;
+  $('tally').hidden = !tl;
+  if (tl) $('tally').textContent = `📊 ${tl.games} ta oʻyin: ` + [...tl.rows.map((r) => `${r.name} ${r.wins}`), ...(tl.draws ? [`durang ${tl.draws}`] : [])].join(' · ');
   document.body.classList.remove('mafia-night');
   document.body.classList.toggle('qz-show', v.game === 'millioner' && v.phase !== 'waiting'); // тёмная «студия» викторины
   $('moves').classList.remove('feed');
@@ -757,7 +771,10 @@ function setWide(on) {
   // Повёрнутый стол «листают» вертикальным для экрана жестом — Telegram от него сворачивает
   // окно до половины экрана. За альбомным столом сворачивание свайпом выключено, а свёрнутое
   // окно разворачивается обратно.
-  if (turned) {
+  // То же в играх, где по сцене водят пальцем (бильярд, боулинг, 3D-доски): движение вниз по столу
+  // Telegram принимал за жест «свернуть окно». Страница при этом листается как обычно.
+  const drag = ['billiards', 'bowling'].includes(view?.game) || real3d();
+  if (turned || drag) {
     tg?.disableVerticalSwipes?.();
     if (tg && tg.isExpanded === false) tg.expand();
   } else tg?.enableVerticalSwipes?.();

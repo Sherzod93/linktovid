@@ -509,8 +509,10 @@ test('реванш: с человеком — когда согласны оба
   await call(room.id, 'resign', w);
   const lines = tallyLines(room);
   assert.match(lines[0], /2 ta oʻyin/);
-  assert.match(lines[1], new RegExp(`U${w} — <b>1</b>`));
-  assert.match(lines[2], new RegExp(`U${b} — <b>1</b>`));
+  const seen = (await call(room.id, 'join', w)).body.tally;
+  assert.equal(seen.games, 2);
+  assert.deepEqual(seen.rows.map((r) => r.wins), [1, 1], 'счёт виден и на странице игры');
+  assert.deepEqual(lines.slice(1).sort(), ['U1 — <b>1</b>', 'U2 — <b>1</b>'], 'по победе у каждого; при равном счёте порядок не важен');
 
   const solo = await fetch(`${base}/api/solo`, { method: 'POST', headers: { Authorization: `tma ${init(99)}` }, body: JSON.stringify({ game: 'checkers', level: 0 }) }).then((r) => r.json());
   const br = getRoom(solo.id);

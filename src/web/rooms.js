@@ -71,6 +71,7 @@ export function view(room, uid) {
     undoAsk: room.undoAsk ? { by: room.names.get(room.undoAsk.by), mine: room.undoAsk.by === uid } : null,
     undoNo: room.undoNo?.by === uid,
     rematch: rematchView(room, uid),
+    tally: tallyView(room), // общий счёт партий комнаты: null, пока не сыграно ни одной
     auto: canAuto(room, uid) ? autoUsers.has(uid) : null, // null — кнопки автопилота нет
     autoLevel: canAuto(room, uid) ? autoLevelOf(room, uid) : null, // уровень автопилота (номер в levels)
     hint: canAuto(room, uid) && room.hint?.uid === uid && room.hint.key === rules(room).posKey(room) ? room.hint.move : null,
@@ -514,6 +515,13 @@ function count(room, sign) {
   t.games += sign;
   if (won && !won.length) t.draws += sign;
   for (const id of won ?? []) t.wins.set(id, (t.wins.get(id) ?? 0) + sign);
+}
+/** Счёт для страницы игры: партий, ничьих и победы каждого игрока (по убыванию). */
+function tallyView(room) {
+  const t = room.tally;
+  if (!t || t.games < 1) return null;
+  const rows = room.players.map((id) => ({ id, name: room.names.get(id) ?? 'Oʻyinchi', wins: t.wins.get(id) ?? 0 })).sort((a, b) => b.wins - a.wins);
+  return { games: t.games, draws: t.draws, rows };
 }
 /** Строки счёта для карточки в группе; пусто, пока сыграно меньше min партий. */
 export function tallyLines(room, min = 2) {
