@@ -61,35 +61,149 @@ function ballTexture(n) {
   return t;
 }
 
-// луза сверху: глубина уходит в черноту, стенка чуть светлее, кожаная обкладка, латунное кольцо с бликом
-function pocketTexture() {
+// Верх стола одной картинкой: деревянная рама со скруглёнными углами, выемки под лузы, резиновые борта со
+// скруглёнными концами, лузы с глубиной и кожаной обкладкой, ромбики-метки. Середина прозрачная — там сукно.
+// Всё рисуется кривыми на холсте, поэтому ни одного острого угла: грани брусков остаются под картинкой.
+const FRAME_W = W + 2 * (RAIL + WOOD);
+const FRAME_L = L + 2 * (RAIL + WOOD);
+const FRAME_R = 0.12; // радиус внешнего угла рамы
+const CM = 0.075; // от угла вдоль борта — проём угловой лузы
+const SM = 0.06; // полпроёма средней лузы
+// лузы в координатах сцены (X — поперёк стола, Z — вдоль): центр и радиус отверстия
+const HOLES = [];
+for (const sx of [-1, 1]) {
+  for (const sz of [-1, 1]) HOLES.push({ x: sx * (HZ + 0.014), z: sz * (HX + 0.014), r: 0.06 });
+  HOLES.push({ x: sx * (HZ + 0.024), z: 0, r: 0.055 });
+}
+function frameTexture() {
+  const K = 700; // точек на метр
   const c = document.createElement('canvas');
-  c.width = c.height = 256;
+  c.width = Math.round(FRAME_W * K);
+  c.height = Math.round(FRAME_L * K);
   const g = c.getContext('2d');
-  const ring = (r0, r1, stops) => {
-    const grad = g.createRadialGradient(128, 128, r0 * 128, 128, 128, r1 * 128);
-    stops.forEach(([at, col]) => grad.addColorStop(at, col));
-    g.fillStyle = grad;
+  g.translate(c.width / 2, c.height / 2);
+  g.scale(K, K);
+  const rr = (w, h, r) => {
     g.beginPath();
-    g.arc(128, 128, r1 * 128, 0, Math.PI * 2);
-    g.arc(128, 128, r0 * 128, 0, Math.PI * 2, true);
+    g.moveTo(-w / 2 + r, -h / 2);
+    g.arcTo(w / 2, -h / 2, w / 2, h / 2, r);
+    g.arcTo(w / 2, h / 2, -w / 2, h / 2, r);
+    g.arcTo(-w / 2, h / 2, -w / 2, -h / 2, r);
+    g.arcTo(-w / 2, -h / 2, w / 2, -h / 2, r);
+    g.closePath();
+  };
+  // дерево: тёплый орех, волокна вдоль бортов, по краям темнее — фаска
+  rr(FRAME_W, FRAME_L, FRAME_R);
+  g.save();
+  g.clip();
+  g.fillStyle = '#7a4a22';
+  g.fillRect(-FRAME_W / 2, -FRAME_L / 2, FRAME_W, FRAME_L);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 900; i++) {
+    const along = rnd() < 0.62; // длинные борта — волокна вдоль стола
+    g.strokeStyle = rnd() < 0.5 ? `rgba(40,20,6,${0.05 + rnd() * 0.12})` : `rgba(210,150,90,${0.04 + rnd() * 0.1})`;
+    g.lineWidth = 0.0008 + rnd() * 0.0022;
+    g.beginPath();
+    if (along) {
+      const x = (rnd() < 0.5 ? -1 : 1) * (HZ + RAIL + rnd() * WOOD);
+      const z = (rnd() - 0.5) * FRAME_L;
+      g.moveTo(x, z);
+      g.lineTo(x + (rnd() - 0.5) * 0.006, z + 0.1 + rnd() * 0.5);
+    } else {
+      const z = (rnd() < 0.5 ? -1 : 1) * (HX + RAIL + rnd() * WOOD);
+      const x = (rnd() - 0.5) * FRAME_W;
+      g.moveTo(x, z);
+      g.lineTo(x + 0.1 + rnd() * 0.4, z + (rnd() - 0.5) * 0.006);
+    }
+    g.stroke();
+  }
+  g.restore();
+  rr(FRAME_W - 0.006, FRAME_L - 0.006, FRAME_R - 0.003);
+  g.strokeStyle = 'rgba(30,14,4,0.55)';
+  g.lineWidth = 0.008;
+  g.stroke();
+  rr(FRAME_W - 0.026, FRAME_L - 0.026, FRAME_R - 0.013);
+  g.strokeStyle = 'rgba(255,214,160,0.16)';
+  g.lineWidth = 0.004;
+  g.stroke();
+  // ромбики-метки на раме: по три между лузами
+  g.fillStyle = '#f3ead2';
+  const dot = (x, z) => {
+    g.beginPath();
+    g.arc(x, z, 0.0065, 0, Math.PI * 2);
     g.fill();
   };
-  ring(0, 0.8, [[0, '#000'], [0.6, '#020202'], [0.85, '#141210'], [1, '#262019']]);
-  ring(0.79, 0.9, [[0, '#0d0a08'], [0.5, '#2e251d'], [1, '#17120e']]);
-  ring(0.89, 0.985, [[0, '#7a5c1e'], [0.35, '#e9c873'], [0.6, '#f6e3a4'], [1, '#8f6d27']]);
-  // блик лампы на латуни — сверху справа
-  const hl = g.createLinearGradient(60, 200, 200, 50);
-  hl.addColorStop(0, 'rgba(0,0,0,0.25)');
-  hl.addColorStop(0.5, 'rgba(0,0,0,0)');
-  hl.addColorStop(1, 'rgba(255,255,255,0.35)');
-  g.fillStyle = hl;
-  g.beginPath();
-  g.arc(128, 128, 0.985 * 128, 0, Math.PI * 2);
-  g.arc(128, 128, 0.89 * 128, 0, Math.PI * 2, true);
+  for (const s of [-1, 1]) {
+    for (let i = 1; i <= 3; i++) {
+      dot(s * (HZ + RAIL + WOOD * 0.5), (i * HX) / 4);
+      dot(s * (HZ + RAIL + WOOD * 0.5), (-i * HX) / 4);
+      dot(((i - 2) * W) / 4, s * (HX + RAIL + WOOD * 0.5));
+    }
+  }
+  // вырез под игровое поле с бортами и выемки под лузы — дерево плавно обходит каждую лузу
+  g.globalCompositeOperation = 'destination-out';
+  g.fillStyle = '#000';
+  rr(W + 2 * RAIL, L + 2 * RAIL, 0.05);
   g.fill();
+  for (const h of HOLES) {
+    g.beginPath();
+    g.arc(h.x, h.z, h.r + 0.02, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.globalCompositeOperation = 'source-over';
+  // тень рамы на бортах — у дерева борт темнее
+  // борта: резина под сукном, концы у луз скруглены
+  const cushion = (x0, z0, x1, z1) => {
+    g.lineCap = 'round';
+    g.strokeStyle = '#147443';
+    g.lineWidth = RAIL;
+    g.beginPath();
+    g.moveTo(x0, z0);
+    g.lineTo(x1, z1);
+    g.stroke();
+    g.strokeStyle = '#1f9a5c';
+    g.lineWidth = RAIL * 0.42;
+    g.beginPath();
+    g.moveTo(x0, z0);
+    g.lineTo(x1, z1);
+    g.stroke();
+  };
+  for (const s of [-1, 1]) {
+    cushion(s * (HZ + RAIL / 2), SM, s * (HZ + RAIL / 2), HX - CM);
+    cushion(s * (HZ + RAIL / 2), -SM, s * (HZ + RAIL / 2), -(HX - CM));
+    cushion(-(HZ - CM), s * (HX + RAIL / 2), HZ - CM, s * (HX + RAIL / 2));
+  }
+  // лузы: кожаная обкладка, стенка, чернота; тонкий блик по краю обкладки
+  for (const h of HOLES) {
+    const R1 = h.r + 0.02;
+    let grad = g.createRadialGradient(h.x, h.z, h.r * 0.9, h.x, h.z, R1);
+    grad.addColorStop(0, '#0c0907');
+    grad.addColorStop(0.45, '#3a2d22');
+    grad.addColorStop(0.8, '#231a13');
+    grad.addColorStop(1, '#120d09');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(h.x, h.z, R1, 0, Math.PI * 2);
+    g.fill();
+    grad = g.createRadialGradient(h.x, h.z, 0, h.x, h.z, h.r);
+    grad.addColorStop(0, '#000');
+    grad.addColorStop(0.6, '#030303');
+    grad.addColorStop(0.9, '#15120f');
+    grad.addColorStop(1, '#221b15');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(h.x, h.z, h.r, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = 'rgba(255,225,180,0.22)';
+    g.lineWidth = 0.0025;
+    g.beginPath();
+    g.arc(h.x, h.z, R1 - 0.003, -2.4, -0.6);
+    g.stroke();
+  }
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
+  t.anisotropy = 8;
   return t;
 }
 
@@ -270,53 +384,46 @@ export function createBilliards3d(container, { background, onShot }) {
   const lampDir = lamp.position.clone().normalize();
 
   // ---------- стол ----------
-  const cloth = new T.Mesh(new T.PlaneGeometry(W + 0.02, L + 0.02), new T.MeshLambertMaterial({ map: clothTexture() }));
+  // сукно — под бортами и выемками луз тоже: в проёмах оно видно до самой лузы
+  const cloth = new T.Mesh(new T.PlaneGeometry(W + 2 * RAIL + 0.06, L + 2 * RAIL + 0.06), new T.MeshLambertMaterial({ map: clothTexture() }));
   cloth.rotation.x = -Math.PI / 2;
   scene.add(cloth);
-  const pocketPts = [];
-  const railMat = new T.MeshLambertMaterial({ color: 0x1a8a52 });
-  const woodMat = new T.MeshLambertMaterial({ color: 0x8a5428 });
-  const pocketMat = new T.MeshBasicMaterial({ map: pocketTexture(), transparent: true, depthWrite: false });
-  const box = (w, h, d, mat, x, y, z) => {
-    const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
+  const pocketPts = HOLES.map((h) => new T.Vector3(h.x, 0, h.z));
+  const railMat = new T.MeshLambertMaterial({ color: 0x178049 });
+  const woodMat = new T.MeshLambertMaterial({ color: 0x6e411d });
+  const TOP = 0.042; // верх бортов и рамы
+  const add = (geo, mat, x, y, z) => {
+    const m = new T.Mesh(geo, mat);
     m.position.set(x, y, z);
     scene.add(m);
+    return m;
   };
-  // борта: длинные — по два куска (между угловой и средней лузой), короткие — по одному
-  const CM = 0.075;
-  const SM = 0.06;
+  // борта: длинные — по два куска (между угловой и средней лузой), короткие — по одному; концы — полукруглые губки
   for (const s of [-1, 1]) {
     const longLen = HX - CM - SM;
     for (const k of [-1, 1]) {
-      const zc = -k * (SM + longLen / 2);
-      box(RAIL, 0.04, longLen, railMat, s * (HZ + RAIL / 2), 0.02, zc);
+      add(new T.BoxGeometry(RAIL, TOP, longLen), railMat, s * (HZ + RAIL / 2), TOP / 2, -k * (SM + longLen / 2));
+      for (const z of [SM, HX - CM]) add(new T.CylinderGeometry(RAIL / 2, RAIL / 2, TOP, 28), railMat, s * (HZ + RAIL / 2), TOP / 2, k * z);
     }
-    box(W - 2 * CM, 0.04, RAIL, railMat, 0, 0.02, s * (HX + RAIL / 2));
-    box(WOOD, 0.06, L + 2 * RAIL + 2 * WOOD, woodMat, s * (HZ + RAIL + WOOD / 2), 0.03, 0);
-    box(W + 2 * RAIL, 0.06, WOOD, woodMat, 0, 0.03, s * (HX + RAIL + WOOD / 2));
+    add(new T.BoxGeometry(W - 2 * CM, TOP, RAIL), railMat, 0, TOP / 2, s * (HX + RAIL / 2));
+    for (const k of [-1, 1]) add(new T.CylinderGeometry(RAIL / 2, RAIL / 2, TOP, 28), railMat, k * (HZ - CM), TOP / 2, s * (HX + RAIL / 2));
   }
-  // лузы
-  for (const [x, z, r] of [[-HX, -HZ, 0.06], [HX, -HZ, 0.06], [-HX, HZ, 0.06], [HX, HZ, 0.06], [0, -HZ - 0.02, 0.055], [0, HZ + 0.02, 0.055]]) {
-    const v = S(x, z);
-    pocketPts.push(v);
-    // поверх бортов (их верх — 4 см), иначе борт закрывает половину лузы. Луза — одна нарисованная текстура:
-    // чёрная глубина, тёмная кожаная обкладка, латунное кольцо; край сглажен прозрачностью, а не гранями круга
-    const p = new T.Mesh(new T.PlaneGeometry(2 * (r + 0.016), 2 * (r + 0.016)), pocketMat);
-    p.rotation.x = -Math.PI / 2;
-    p.position.set(v.x, 0.0428, v.z);
-    scene.add(p);
+  // рама: прямые стенки и четверти цилиндра на углах — внешний контур без единого острого угла
+  const SKIRT = 0.2; // высота стенки рамы вниз от верха
+  const wy = TOP - SKIRT / 2;
+  for (const s of [-1, 1]) {
+    add(new T.BoxGeometry(WOOD, SKIRT, FRAME_L - 2 * FRAME_R), woodMat, s * (FRAME_W / 2 - WOOD / 2), wy, 0);
+    add(new T.BoxGeometry(FRAME_W - 2 * FRAME_R, SKIRT, WOOD), woodMat, 0, wy, s * (FRAME_L / 2 - WOOD / 2));
   }
-  // концы бортов у луз скруглены — как резиновые губки настоящего стола
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      for (const [x, z] of [[sx * (HX - CM), sz * (HZ + RAIL / 2)], [sx * (HX + RAIL / 2), sz * (HZ - CM)], [sx * SM, sz * (HZ + RAIL / 2)]]) {
-        const cap = new T.Mesh(new T.CylinderGeometry(RAIL / 2, RAIL / 2, 0.04, 24), railMat);
-        const v = S(x, z);
-        cap.position.set(v.x, 0.02, v.z);
-        scene.add(cap);
-      }
-    }
-  }
+  [[1, 1, 0], [1, -1, Math.PI / 2], [-1, -1, Math.PI], [-1, 1, 1.5 * Math.PI]].forEach(([sx, sz, a]) => {
+    add(new T.CylinderGeometry(FRAME_R, FRAME_R, SKIRT, 24, 1, false, a, Math.PI / 2), woodMat, sx * (FRAME_W / 2 - FRAME_R), wy, sz * (FRAME_L / 2 - FRAME_R));
+  });
+  // верх стола — нарисованная картинка (дерево, борта, лузы): лежит чуть выше брусков и закрывает их грани
+  const top = new T.Mesh(new T.PlaneGeometry(FRAME_W, FRAME_L), new T.MeshBasicMaterial({ map: frameTexture(), transparent: true, depthWrite: false }));
+  top.rotation.x = -Math.PI / 2;
+  top.position.y = TOP + 0.0008;
+  top.renderOrder = 3;
+  scene.add(top);
   // пол под столом, чтобы не висел в пустоте
   const floor = new T.Mesh(new T.PlaneGeometry(8, 8), new T.MeshLambertMaterial({ color: 0x1a1410 }));
   floor.rotation.x = -Math.PI / 2;
@@ -715,8 +822,8 @@ export function createBilliards3d(container, { background, onShot }) {
     renderer.setSize(width(), height()); // высота рамки зависит от вида
     camera.aspect = width() / height();
     const flat = viewMode === '2d';
-    const ex = W / 2 + RAIL + (flat ? 0.012 : 0.03);
-    const ez = L / 2 + RAIL + (flat ? 0.02 : 0.04);
+    const ex = FRAME_W / 2 + (flat ? 0.004 : 0.01);
+    const ez = FRAME_L / 2 + (flat ? 0.006 : 0.012);
     const corners = [];
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) corners.push(new T.Vector3(sx * ex, 0.05, sz * ez));
     const tableAspect = ex / ez;
