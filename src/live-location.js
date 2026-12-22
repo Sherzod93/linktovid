@@ -39,7 +39,7 @@ export class LiveLocation {
     if (!this.file) return;
     try {
       const j = JSON.parse(await fs.readFile(this.file, 'utf8'));
-      if (Number.isInteger(j?.id) && j.end > this.now()) this.msg = { id: j.id, end: j.end };
+      if (Number.isInteger(j?.id) && j.end) this.msg = { id: j.id, end: j.end, labelId: j.labelId }; // погасшую точку уберёт tick
     } catch {
       /* файла нет — точки нет */
     }
@@ -64,9 +64,17 @@ export class LiveLocation {
     try {
       const now = this.now();
       const win = windowAt(now, this.hour, this.hours);
-      if (this.msg && (!win || this.msg.end !== win.end)) {
-        this.msg = null; // окно кончилось — Telegram сам гасит точку по live_period
+      // окно укоротили в настройке, пока точка уже идёт, — та же точка живёт до нового конца (второй не шлём)
+      if (this.msg && win && this.msg.end > win.end) {
+        this.msg.end = win.end;
         await this.save();
+      }
+      if (this.msg && (!win || this.msg.end !== win.end)) {
+        // окно кончилось: точку и подпись к ней убираем из группы (владелец, 22.12.2026)
+        const { id, labelId } = this.msg;
+        this.msg = null;
+        await this.save();
+        for (const mid of [labelId, id]) if (mid) await this.api.deleteMessage(this.chatId, mid).catch((e) => this.log('live-location: не удалено', e.description ?? e.message));
       }
       if (!win) return;
       if (!this.last) {
@@ -89,7 +97,13 @@ export class LiveLocation {
         this.msg = { id: m.message_id, end: win.end };
         this.sent = this.last.at;
         await this.save();
-        if (this.label) await this.api.sendMessage(this.chatId, this.label, { reply_parameters: { message_id: m.message_id } }).catch(() => {});
+        if (this.label) {
+          const l = await this.api.sendMessage(this.chatId, this.label, { reply_parameters: { message_id: m.message_id } }).catch(() => null);
+          if (l?.message_id) {
+            this.msg.labelId = l.message_id;
+            await this.save();
+          }
+        }
         return;
       }
       if (this.sent === this.last.at || now - this.editedAt < 10_000) return; // нового нет или правили только что

@@ -18,7 +18,8 @@ function fake() {
   const api = {
     sendLocation: async (...a) => (calls.push(['send', ...a]), { message_id: 77 }),
     editMessageLiveLocation: async (...a) => (calls.push(['edit', ...a]), true),
-    sendMessage: async (...a) => (calls.push(['msg', ...a]), {}),
+    sendMessage: async (...a) => (calls.push(['msg', ...a]), { message_id: 78 }),
+    deleteMessage: async (...a) => (calls.push(['del', ...a]), true),
   };
   return { api, calls };
 }
@@ -46,8 +47,21 @@ test('геопозиция уходит только в заданную гру�
 
   now = T('2026-03-10T22:00:10Z'); // 03:00:10 — окно кончилось
   await live.onLocation(42, 'private', { latitude: 41.4, longitude: 69.3 });
-  assert.equal(calls.length, 3, 'после окна точка не двигается');
+  assert.deepEqual(calls.slice(3), [['del', -100500, 78], ['del', -100500, 77]], 'по окончании окна подпись и точка удалены из группы');
   assert.equal(live.msg, null);
+});
+
+test('окно укоротили при идущей точке: вторая точка не отправляется, прежняя гаснет в новый конец', async () => {
+  const { api, calls } = fake();
+  let now = T('2026-03-10T14:30:00Z'); // 19:30
+  const live = new LiveLocation(api, { chatId: -100500, userId: 42, hours: 3, now: () => now, log: () => {} });
+  live.msg = { id: 77, end: T('2026-03-10T22:00:00Z') }; // точка, отправленная при окне до 03:00
+  await live.onLocation(42, 'private', { latitude: 41.3, longitude: 69.2 });
+  assert.deepEqual(calls.map((c) => c[0]), ['edit']);
+  assert.equal(live.msg.end, T('2026-03-10T17:00:00Z'));
+  now = T('2026-03-10T17:00:05Z'); // 22:00:05
+  await live.tick();
+  assert.deepEqual(calls[1], ['del', -100500, 77]);
 });
 
 test('в начале окна без известной геопозиции — одно напоминание владельцу, в группу ничего', async () => {
