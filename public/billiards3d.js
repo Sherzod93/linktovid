@@ -433,6 +433,7 @@ export function createBilliards3d(container, { background, onShot }) {
     angle: 0,
     power: 0,
     spin: 0,
+    side: 0,
     anim: null,
     lastN: undefined,
     shooting: false,
@@ -441,15 +442,25 @@ export function createBilliards3d(container, { background, onShot }) {
   const live = () => (state.pos ?? []).filter((b) => !b.in);
   const cueBall = () => state.pos?.find((b) => b.n === 0);
 
-  function setSpin(v) {
-    state.spin = Math.max(-1, Math.min(1, v));
+  // точка удара по битку: вверх-вниз — накат и оттяжка, влево-вправо — боковой винт; за край шара не выходит
+  function setSpin(v, s = state.side) {
+    const off = Math.hypot(v, s);
+    const k = off > 1 ? 1 / off : 1;
+    state.spin = v * k;
+    state.side = s * k;
     spinDot.style.top = `${50 - state.spin * 38}%`;
+    spinDot.style.left = `${50 + state.side * 38}%`;
   }
-  setSpin(0);
+  setSpin(0, 0);
   spinEl.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
     const r = spinEl.getBoundingClientRect();
-    const set = (ev) => setSpin(-((ev.clientY - r.top) / r.height - 0.5) * 2.6);
+    const set = (ev) => {
+      const v = -((ev.clientY - r.top) / r.height - 0.5) * 2.6;
+      const s = ((ev.clientX - r.left) / r.width - 0.5) * 2.6;
+      // у самого центра — ровно центр: случайный боковой винт от неточного касания не нужен
+      setSpin(Math.abs(v) < 0.15 ? 0 : v, Math.abs(s) < 0.15 ? 0 : s);
+    };
     set(e);
     const mv = (ev) => set(ev);
     const up = () => (removeEventListener('pointermove', mv), removeEventListener('pointerup', up));
@@ -545,7 +556,7 @@ export function createBilliards3d(container, { background, onShot }) {
     state.canShoot = false;
     state.shooting = { t: 0, power: state.power };
     sound.cue(state.power);
-    const body = { shot: { angle: state.angle, power: state.power, spin: state.spin } };
+    const body = { shot: { angle: state.angle, power: state.power, spin: state.spin, side: state.side } };
     if (state.inHand) body.cue = { x: c.x, z: c.z };
     setTimeout(() => onShot(body), 120);
   }

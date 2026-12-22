@@ -137,3 +137,22 @@ test('звуки удара: разбой — стук шаров и борта 
   const { balls, shot } = straight(3);
   assert.ok(b.simulate(balls, shot).sounds.some(([, k]) => k === 2));
 });
+
+test('бильярд: боковой винт уводит биток вдоль борта, без винта отскок прямой', () => {
+  const lay = [{ n: 0, x: 0, z: 0, in: false }];
+  const end = (side) => b.simulate(lay, { angle: 0, power: 0.3, spin: 0, side }).balls[0];
+  const plain = end(0);
+  const right = end(0.8);
+  const left = end(-0.8);
+  assert.ok(Math.abs(plain.z) < 0.001, `без винта ушёл вбок: ${plain.z}`);
+  assert.ok(right.z > 0.1, `правый винт не увёл вправо: ${right.z}`);
+  assert.ok(left.z < -0.1, `левый винт не увёл влево: ${left.z}`);
+  assert.ok(Math.abs(right.z + left.z) < 0.001, 'винты несимметричны');
+});
+
+test('бильярд: точка удара не выходит за край битка', () => {
+  const s = b.validShot({ angle: 0, power: 0.5, spin: 1, side: 1 });
+  assert.ok(Math.hypot(s.spin, s.side) <= 1.000001);
+  assert.equal(b.validShot({ angle: 0, power: 0.5 }).side, 0);
+  assert.equal(b.validShot({ angle: 0, power: 0.5, side: 'x' }), null);
+});

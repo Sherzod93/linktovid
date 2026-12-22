@@ -34,6 +34,8 @@ const MU_SLIDE = 0.2;
 const MU_ROLL = 0.012;
 const E_BALL = 0.95;
 const E_RAIL = 0.75;
+const SIDE_DECAY = 1; // м/с² в единицах ωR — боковое вращение гаснет медленно
+const SIDE_GRIP = 0.22; // какая доля бокового вращения уходит в скорость вдоль борта
 const DT = 1 / 1000;
 const FPS = 25;
 const OUT = 9999; // в кадре: шар в лузе
@@ -66,14 +68,24 @@ export function rack(rnd = Math.random) {
   return balls.sort((a, b) => a.n - b.n);
 }
 
-/** Удар: angle — направление (рад), power 0…1, spin −1…1 (плюс — накат, минус — оттяжка). */
+/**
+ * Удар: angle — направление (рад), power 0…1, spin −1…1 (плюс — накат, минус — оттяжка),
+ * side −1…1 — боковой винт (плюс — удар правее центра битка, если смотреть вдоль кия).
+ * Точка удара не выходит за круг: spin² + side² ≤ 1.
+ */
 export function validShot(s) {
   if (!s || typeof s !== 'object') return null;
   const angle = Number(s.angle);
   const power = Number(s.power);
-  const spin = Number(s.spin ?? 0);
-  if (![angle, power, spin].every(Number.isFinite)) return null;
-  return { angle: Math.atan2(Math.sin(angle), Math.cos(angle)), power: Math.min(1, Math.max(0.02, power)), spin: Math.min(1, Math.max(-1, spin)) };
+  let spin = Number(s.spin ?? 0);
+  let side = Number(s.side ?? 0);
+  if (![angle, power, spin, side].every(Number.isFinite)) return null;
+  const off = Math.hypot(spin, side);
+  if (off > 1) {
+    spin /= off;
+    side /= off;
+  }
+  return { angle: Math.atan2(Math.sin(angle), Math.cos(angle)), power: Math.min(1, Math.max(0.02, power)), spin, side };
 }
 export const speedOf = (power) => 0.3 + power * (MAX_SPEED - 0.3);
 
@@ -85,7 +97,7 @@ const inCornerMouth = (x, z) => Math.abs(x) > HX - CORNER_MOUTH && Math.abs(z) >
  */
 export function simulate(ballsIn, shotIn) {
   const shot = validShot(shotIn);
-  const balls = ballsIn.map((b) => ({ n: b.n, x: b.x, z: b.z, in: b.in, vx: 0, vz: 0, wx: 0, wz: 0, moving: false }));
+  const balls = ballsIn.map((b) => ({ n: b.n, x: b.x, z: b.z, in: b.in, vx: 0, vz: 0, wx: 0, wz: 0, ws: 0, moving: false }));
   const byN = new Map(balls.map((b) => [b.n, b]));
   const cue = byN.get(0);
   const v = speedOf(shot.power);
@@ -96,6 +108,8 @@ export function simulate(ballsIn, shotIn) {
   // кий бьёт на высоте h = spin·R/2 от центра: вращение ωR = 5/2·v·h/R
   cue.wx = 1.25 * v * shot.spin * ux;
   cue.wz = 1.25 * v * shot.spin * uz;
+  // боковой винт — вращение вокруг вертикали (ws = ωR): на ходе по сукну почти не сказывается, работает на борту
+  cue.ws = 1.25 * v * shot.side;
   cue.moving = true;
   const ev = { first: null, pocketed: [], rail: false, cueIn: false };
   // звуки удара для клиента: [кадр, вид (0 — шар о шар, 1 — борт, 2 — луза), сила в см/с]
@@ -121,6 +135,8 @@ export function simulate(ballsIn, shotIn) {
     for (const b of live) {
       if (b.in || !b.moving) continue;
       anyMoving = true;
+      // боковое вращение гаснет от трения о сукно
+      if (b.ws) b.ws -= Math.sign(b.ws) * Math.min(Math.abs(b.ws), SIDE_DECAY * DT);
       // трение о сукно: скольжение (точка касания проскальзывает) или качение
       const sx = b.vx - b.wx;
       const sz = b.vz - b.wz;
@@ -231,13 +247,15 @@ export function simulate(ballsIn, shotIn) {
   function rail(b, axis) {
     // борт: нормальная скорость отражается с потерей, вдоль борта — немного трения, вращение гасится
     noise(1, Math.abs(axis === 'x' ? b.vx : b.vz));
+    // боковой винт: резина цепляет вращающийся шар и уводит его вдоль борта — правый винт уводит вправо от бьющего
     if (axis === 'x') {
       b.vx = -b.vx * E_RAIL;
-      b.vz *= 0.95;
+      b.vz = b.vz * 0.95 + SIDE_GRIP * b.ws * Math.sign(b.x);
     } else {
       b.vz = -b.vz * E_RAIL;
-      b.vx *= 0.95;
+      b.vx = b.vx * 0.95 - SIDE_GRIP * b.ws * Math.sign(b.z);
     }
+    b.ws *= 0.4;
     b.wx = b.vx * 0.6;
     b.wz = b.vz * 0.6;
     if (ev.first !== null) ev.rail = true;
