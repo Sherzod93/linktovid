@@ -1435,7 +1435,7 @@ async function drawBowling3d() {
   }
   if (!bwCreating) {
     $('bowling3d').textContent = 'Yoʻlak yuklanmoqda…';
-    bwCreating = import('./bowling3d.js?v=4' /* ?v= — поднять при правке модуля */)
+    bwCreating = import('./bowling3d.js?v=5' /* ?v= — поднять при правке модуля */)
       .then((mod) => {
         bw = mod.createBowling3d($('bowling3d'), {
           background: 0x15171f,
@@ -1482,6 +1482,47 @@ function bowlingBoard(v) {
   return box;
 }
 
+// Наклон телефона двигает шар влево-вправо перед броском. В Telegram — его датчик (Bot API 8.0, радианы),
+// в браузере — deviceorientation (градусы; на iPhone нужно разрешение по нажатию). Выбор помнится на телефоне.
+let tiltOn = localStorage.getItem('bowlingTilt') !== '0';
+let tiltRunning = false;
+const onTgTilt = () => bw?.tilt((tg.DeviceOrientation.gamma ?? 0) * (180 / Math.PI));
+const onWebTilt = (e) => bw?.tilt(e.gamma);
+const tgTilt = () => Boolean(tg?.DeviceOrientation && tg.isVersionAtLeast?.('8.0'));
+async function startTilt(byTap = false) {
+  if (tiltRunning) return true;
+  if (tgTilt()) {
+    tg.onEvent('deviceOrientationChanged', onTgTilt);
+    tg.DeviceOrientation.start({ refresh_rate: 50 });
+    tiltRunning = true;
+    return true;
+  }
+  if (!('DeviceOrientationEvent' in window)) return false;
+  if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+    if (!byTap) return false; // iPhone: спросить можно только по нажатию
+    if ((await DeviceOrientationEvent.requestPermission().catch(() => 'denied')) !== 'granted') return false;
+  }
+  addEventListener('deviceorientation', onWebTilt);
+  tiltRunning = true;
+  return true;
+}
+function stopTilt() {
+  if (!tiltRunning) return;
+  if (tgTilt()) {
+    tg.offEvent?.('deviceOrientationChanged', onTgTilt);
+    tg.DeviceOrientation.stop?.();
+  } else removeEventListener('deviceorientation', onWebTilt);
+  tiltRunning = false;
+  bw?.tilt(null);
+}
+async function toggleTilt() {
+  tiltOn = !tiltOn;
+  localStorage.setItem('bowlingTilt', tiltOn ? '1' : '0');
+  if (tiltOn && !(await startTilt(true))) toast('Bu qurilmada egish sezgichi yoʻq.');
+  if (!tiltOn) stopTilt();
+  render(view);
+}
+
 async function renderBowling(v) {
   const ok = await drawBowling3d();
   if (view !== v) return; // пока грузился модуль, пришло новое состояние
@@ -1504,7 +1545,7 @@ async function renderBowling(v) {
     if (bwAnim) return ['🎳 Shar ketdi…', 'wait'];
     if (v.status.over) return [v.status.text, 'turn'];
     const left = v.left !== null ? ` · ⏱ ${Math.max(0, Math.round((bowlUntil - Date.now()) / 1000))}` : '';
-    if (v.myTurn) return [`Navbat sizda: ${v.frame + 1}-freym, ${v.ball}-otish. Sharni chap-oʻngga suring, keyin tepaga tez surmang (egri surmasangiz — aylanadi)${left}`, 'turn'];
+    if (v.myTurn) return [`Navbat sizda: ${v.frame + 1}-freym, ${v.ball}-otish. Sharni chap-oʻngga suring yoki telefonni egang, keyin tepaga tez surmang (egri surmasangiz — aylanadi)${left}`, 'turn'];
     return [`Navbat: ${turnName} — ${v.frame + 1}-freym${left}`, ''];
   };
   const bowlUntil = Date.now() + (v.left ?? 0) * 1000;
@@ -1513,9 +1554,12 @@ async function renderBowling(v) {
   if (v.left !== null && !v.status.over) tick = setInterval(() => view === v && setStatus(...say()), 1000);
   // звук: вкл/выкл, выбор помнится на телефоне
   const snd = bw?.sound;
+  if (tiltOn && ok && !v.status.over) startTilt();
+  if (v.status.over) stopTilt();
+  const tiltBtn = ok && !v.status.over ? button(tiltOn ? '📱 Egish: yoqilgan' : '📱 Egish: oʻchiq', toggleTilt, 'ghost') : null;
   const soundBtn = snd ? button(snd.muted ? '🔇 Ovoz' : '🔊 Ovoz', () => (snd.setMuted(!snd.muted), snd.unlock(), render(view)), 'ghost') : null;
   if (v.status.over) return actions(v.rematch ? button('🔄 Yana oʻynash', () => run('rematch'), 'go') : againBtn(), soundBtn);
-  return actions(me && !v.status.over ? button('Chiqish', () => run('resign'), 'danger') : null, soundBtn);
+  return actions(me && !v.status.over ? button('Chiqish', () => run('resign'), 'danger') : null, tiltBtn, soundBtn);
 }
 
 function rowOfBacks(n) {

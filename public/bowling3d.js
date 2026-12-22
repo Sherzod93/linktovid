@@ -314,7 +314,8 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
   const aimCam = () => ({ z: -2.3, y: 1.15, lookZ: 11, x: state.x * 0.6 });
 
   // ---------- состояние ----------
-  const state = { x: 0, rack: [], canThrow: false, anim: null, onDone: null, lastN: null, hold: 0 };
+  // tiltX — куда ставит шар наклон телефона (null — наклон выключен)
+  const state = { x: 0, rack: [], canThrow: false, anim: null, onDone: null, lastN: null, hold: 0, tiltX: null };
   function showRack(rack) {
     const up = new Map(rack.map((p) => [p.i, p]));
     pins.forEach((p, i) => {
@@ -505,7 +506,14 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
         showRack(state.rack);
         showAim();
       }
-    } else setCamera(aimCam(), Math.min(1, dt * 2.5));
+    } else {
+      // наклон телефона: шар плавно едет по линии заступа, пока палец не на экране
+      if (state.tiltX !== null && state.canThrow && !pts && Math.abs(state.tiltX - state.x) > 0.002) {
+        state.x += (state.tiltX - state.x) * Math.min(1, dt * 6);
+        showAim();
+      }
+      setCamera(aimCam(), Math.min(1, dt * 2.5));
+    }
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }
@@ -523,6 +531,10 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
     resize,
     busy: () => Boolean(state.anim || state.hold),
     sound,
+    // наклон телефона влево-вправо в градусах (null — выключить): ±25° — от края до края дорожки
+    tilt(deg) {
+      state.tiltX = deg === null || !Number.isFinite(deg) ? null : clamp((deg / 25) * LIMITS.x[1], LIMITS.x);
+    },
     setBackground(c) {
       scene.background = new T.Color(c);
       scene.fog.color = new T.Color(c);
