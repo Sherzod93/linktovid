@@ -1435,13 +1435,12 @@ async function drawBowling3d() {
   }
   if (!bwCreating) {
     $('bowling3d').textContent = 'Yoʻlak yuklanmoqda…';
-    bwCreating = import('./bowling3d.js?v=5' /* ?v= — поднять при правке модуля */)
+    bwCreating = import('./bowling3d.js?v=6' /* ?v= — поднять при правке модуля */)
       .then((mod) => {
         bw = mod.createBowling3d($('bowling3d'), {
           background: 0x15171f,
-          onThrow: async (t) => {
-            tg?.HapticFeedback?.impactOccurred?.('medium');
-            if (!(await run('move', { throw: t }))) render(view);
+          onThrow: async (t, steer) => {
+            if (!(await run('move', { throw: t, steer }))) render(view);
           },
         });
       })
@@ -1545,7 +1544,7 @@ async function renderBowling(v) {
     if (bwAnim) return ['🎳 Shar ketdi…', 'wait'];
     if (v.status.over) return [v.status.text, 'turn'];
     const left = v.left !== null ? ` · ⏱ ${Math.max(0, Math.round((bowlUntil - Date.now()) / 1000))}` : '';
-    if (v.myTurn) return [`Navbat sizda: ${v.frame + 1}-freym, ${v.ball}-otish. Sharni chap-oʻngga suring yoki telefonni egang, keyin tepaga tez surmang (egri surmasangiz — aylanadi)${left}`, 'turn'];
+    if (v.myTurn) return [`Navbat sizda: ${v.frame + 1}-freym, ${v.ball}-otish. Sharni chap-oʻngga suring, keyin tepaga tez surmang (egri surmasangiz — aylanadi). Shar ketgach telefonni egib, uni yoʻnaltiring${left}`, 'turn'];
     return [`Navbat: ${turnName} — ${v.frame + 1}-freym${left}`, ''];
   };
   const bowlUntil = Date.now() + (v.left ?? 0) * 1000;

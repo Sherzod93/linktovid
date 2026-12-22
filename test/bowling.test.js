@@ -101,3 +101,14 @@ test('комната: бот садится за дорожку и бросае�
   assert.equal(s.last.by, -1);
   clearTimeout(room.timer);
 });
+
+test('подруливание после броска: наклон вправо уводит шар вправо, вне пределов — обрезается', () => {
+  const t = { x: 0, angle: 0, speed: 7, spin: 0 };
+  const xAt = (r) => r.frames[30][0]; // 1,5 с после броска — шар ещё на дорожке
+  const none = b.simulate(t, b.fullRack(), []);
+  const right = b.simulate(t, b.fullRack(), Array(60).fill(1));
+  const left = b.simulate(t, b.fullRack(), Array(60).fill(-1));
+  assert.ok(xAt(right) > xAt(none) + 0.1 && xAt(left) < xAt(none) - 0.1);
+  assert.deepEqual(b.validSteer([5, -9, 'x', 0.333]), [1, -1, 0, 0.33]);
+  assert.equal(b.validSteer(Array(500).fill(0)).length, 200);
+});

@@ -665,7 +665,7 @@ const bowlingRoom = {
     };
   },
   act(room, uid, body) {
-    return bowling.roll(room.state, uid, body?.throw);
+    return bowling.roll(room.state, uid, body?.throw, Date.now(), body?.steer);
   },
   resign: (room, uid) => bowling.leave(room.state, uid),
   posKey: (room) => `${room.state.n}|${room.state.cur}|${room.state.out.length}`,

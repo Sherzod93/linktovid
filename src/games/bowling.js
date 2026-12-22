@@ -97,8 +97,20 @@ function impulse(a, b, nx, nz, e) {
  * Бросок по стоящим кеглям standing ([{ i, x, z }]). Возвращает
  * { frames: [[bx, bz, bRot, gutter, ...по кегле: x, z, tilt°, dir°]], pins: [i], knocked: [i], standing: [{ i, x, z }], gutter }.
  */
-export function simulate(throwIn, standing = fullRack()) {
+// Подруливание наклоном телефона после броска (владелец, 22.12.2026): steer — значения −1…1 по шагам 1/FPS с
+// момента броска, каждое даёт шару боковое ускорение до STEER_ACC. Действует до STEER_UNTIL — дальше кегли,
+// и к этому месту клиент уже прислал всё, что игрок нарулил (см. public/bowling3d.js).
+export const STEER_ACC = 0.25;
+export const STEER_UNTIL = HEAD_Z - 2;
+export const STEP = 1 / FPS;
+export function validSteer(steer) {
+  if (!Array.isArray(steer)) return [];
+  return steer.slice(0, 200).map((v) => (Number.isFinite(Number(v)) ? Math.round(Math.min(1, Math.max(-1, Number(v))) * 100) / 100 : 0));
+}
+
+export function simulate(throwIn, standing = fullRack(), steerIn = []) {
   const t = validThrow(throwIn);
+  const steer = validSteer(steerIn);
   const ball = { x: t.x, z: 0, vx: t.speed * Math.sin(t.angle), vz: t.speed * Math.cos(t.angle), m: BALL_M, rot: 0, gutter: false, gone: false };
   const pins = standing.map((s) => ({ i: s.i, x: s.x, z: s.z, vx: 0, vz: 0, m: PIN_M, tilt: 0, w: 0, dir: 0, state: 'up' }));
   const frames = [];
@@ -116,6 +128,7 @@ export function simulate(throwIn, standing = fullRack()) {
         const speed = Math.hypot(ball.vx, ball.vz);
         // хук: на сухой части боковое ускорение от закрутки, по маслу — едва заметное
         ball.vx += t.spin * (oil ? 0.12 : 1.7) * DT;
+        if (ball.z < STEER_UNTIL) ball.vx += (steer[Math.floor(n * DT * FPS)] ?? 0) * STEER_ACC * DT;
         const k = 1 - (oil ? 0.012 : 0.06) * DT;
         ball.vx *= k;
         ball.vz *= k;
@@ -332,12 +345,12 @@ function advance(s, now) {
 }
 
 /** Бросок игрока uid: ошибка (строка) или null. */
-export function roll(s, uid, t, now = Date.now()) {
+export function roll(s, uid, t, now = Date.now(), steer = []) {
   if (s.done) return 'Oʻyin tugagan.';
   if (current(s) !== uid) return 'Hozir sizning navbatingiz emas.';
   const th = validThrow(t);
   if (!th) return 'Notoʻgʻri otish.';
-  const res = simulate(th, s.rack);
+  const res = simulate(th, s.rack, steer);
   const count = res.knocked.length;
   const rolls = s.rolls[uid];
   rolls.push(count);

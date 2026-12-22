@@ -9,6 +9,12 @@ import * as T from './vendor/three/three-lite.js?v=1';
 const LANE_HALF = 0.527;
 const GUTTER = 0.235;
 const HEAD_Z = 18.29;
+// подруливание после броска — те же числа, что в src/games/bowling.js (simulate)
+const OIL_Z = 12.2;
+const DECK_Z = HEAD_Z - 0.3;
+const STEER_ACC = 0.25;
+const STEER_UNTIL = HEAD_Z - 2;
+const SIM_DT = 1 / 400;
 const PIT_Z = HEAD_Z + 0.95;
 const BALL_R = 0.109;
 const FPS = 20;
@@ -315,7 +321,8 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
 
   // ---------- состояние ----------
   // tiltX — куда ставит шар наклон телефона (null — наклон выключен)
-  const state = { x: 0, rack: [], canThrow: false, anim: null, onDone: null, lastN: null, hold: 0, tiltX: null };
+  // tilt — наклон телефона в градусах (null — выключен); local — шар катится у бросившего, пока сервер не ответил
+  const state = { x: 0, rack: [], canThrow: false, anim: null, onDone: null, lastN: null, hold: 0, tilt: null, local: null };
   function showRack(rack) {
     const up = new Map(rack.map((p) => [p.i, p]));
     pins.forEach((p, i) => {
@@ -339,13 +346,17 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
     else if (last && last.n !== state.lastN) {
       state.lastN = last.n;
       if (last.frames?.length) {
-        state.anim = { last, t: 0, hit: false, gutter: false, tilt: new Map(), pit: false };
+        // у бросившего шар уже катится сам — продолжаем с того же мгновения, а не с начала
+        const from = state.local && last.by !== undefined ? state.local.t : 0;
+        state.local = null;
+        state.anim = { last, t: from, hit: false, gutter: false, tilt: new Map(), pit: false };
         state.onDone = onDone;
         aim.visible = false;
         return true;
       }
     }
-    if (!state.anim && !state.hold) {
+    if (canThrow) state.local = null; // бросок не принят — снова ход
+    if (!state.anim && !state.hold && !state.local) {
       showRack(rack);
       showAim();
     }
@@ -429,8 +440,43 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
     showMeter(speed, spin, true);
     state.canThrow = false;
     aim.visible = false;
-    onThrow({ x: Math.round(state.x * 1000) / 1000, angle: Math.round(angle * 10000) / 10000, speed: Math.round(speed * 100) / 100, spin: Math.round(spin * 100) / 100 });
+    window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('medium');
+    const t = { x: Math.round(state.x * 1000) / 1000, angle: Math.round(angle * 10000) / 10000, speed: Math.round(speed * 100) / 100, spin: Math.round(spin * 100) / 100 };
+    // шар катится сразу, наклон телефона подруливает; на подходе к кеглям бросок с подруливанием уходит на сервер
+    state.local = { th: t, t: 0, acc: 0, n: 0, x: t.x, z: 0, vx: t.speed * Math.sin(t.angle), vz: t.speed * Math.cos(t.angle), rot: 0, gutter: false, steer: [], sent: false };
   };
+  // шаг шара у бросившего — те же формулы и шаг, что на сервере, поэтому ответ сервера продолжает тот же путь
+  function stepLocal(L, dt) {
+    L.acc += dt;
+    while (L.acc >= SIM_DT) {
+      L.acc -= SIM_DT;
+      L.t += SIM_DT;
+      L.n++;
+      const idx = Math.floor(L.n * SIM_DT * FPS);
+      if (L.steer.length <= idx && L.z < STEER_UNTIL) L.steer.push(state.tilt === null ? 0 : Math.round(clamp(state.tilt / 25, [-1, 1]) * 100) / 100);
+      if (!L.gutter) {
+        const oil = L.z < OIL_Z;
+        const speed = Math.hypot(L.vx, L.vz);
+        L.vx += L.th.spin * (oil ? 0.12 : 1.7) * SIM_DT;
+        if (L.z < STEER_UNTIL) L.vx += (L.steer[idx] ?? 0) * STEER_ACC * SIM_DT;
+        const k = 1 - (oil ? 0.012 : 0.06) * SIM_DT;
+        L.vx *= k;
+        L.vz *= k;
+        L.rot += (speed / BALL_R) * SIM_DT;
+        if (Math.abs(L.x) > LANE_HALF && L.z < DECK_Z) {
+          L.gutter = true;
+          L.x = Math.sign(L.x) * (LANE_HALF + GUTTER / 2);
+          L.vx = 0;
+        }
+      } else L.rot += (L.vz / BALL_R) * SIM_DT;
+      L.x += L.vx * SIM_DT;
+      L.z += L.vz * SIM_DT;
+    }
+    if (!L.sent && (L.z >= STEER_UNTIL || L.gutter || L.vz <= 0.05)) {
+      L.sent = true;
+      onThrow(L.th, L.steer);
+    }
+  }
   el.addEventListener('pointerup', finish);
   el.addEventListener('pointercancel', () => {
     pts = null;
@@ -507,12 +553,14 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
         showAim();
       }
     } else {
-      // наклон телефона: шар плавно едет по линии заступа, пока палец не на экране
-      if (state.tiltX !== null && state.canThrow && !pts && Math.abs(state.tiltX - state.x) > 0.002) {
-        state.x += (state.tiltX - state.x) * Math.min(1, dt * 6);
-        showAim();
-      }
-      setCamera(aimCam(), Math.min(1, dt * 2.5));
+      if (state.local) {
+        // шар катится у бросившего, пока сервер считает удар по кеглям
+        const L = state.local;
+        stepLocal(L, dt);
+        placeBall(L.x, L.z, L.rot, L.gutter);
+        sound.roll(Math.hypot(L.vx, L.vz), L.gutter);
+        setCamera({ z: L.z - 2.6, y: 0.9, lookZ: L.z + 8, x: L.x * 0.5 }, Math.min(1, dt * 3));
+      } else setCamera(aimCam(), Math.min(1, dt * 2.5));
     }
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
@@ -532,8 +580,9 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
     busy: () => Boolean(state.anim || state.hold),
     sound,
     // наклон телефона влево-вправо в градусах (null — выключить): ±25° — от края до края дорожки
+    // наклон телефона влево-вправо в градусах (null — выключить): ±25° — полное подруливание катящегося шара
     tilt(deg) {
-      state.tiltX = deg === null || !Number.isFinite(deg) ? null : clamp((deg / 25) * LIMITS.x[1], LIMITS.x);
+      state.tilt = deg === null || !Number.isFinite(deg) ? null : deg;
     },
     setBackground(c) {
       scene.background = new T.Color(c);
