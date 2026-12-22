@@ -658,3 +658,5 @@ body.qz-show .qz-modal-title { color: #ffd36b; }
   color: #ecc66a;
 }
 #board3d canvas, #checkers3d canvas { border-radius: 14px; }
+/* королевская золотая рама у бильярда и боулинга */
+.bl-stage canvas, #bowling3d canvas { box-shadow: 0 0 0 2px #c9a24b, 0 4px 14px rgba(0, 0, 0, 0.3); }

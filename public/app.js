@@ -1439,7 +1439,7 @@ async function drawBowling3d() {
   }
   if (!bwCreating) {
     $('bowling3d').textContent = 'Yoʻlak yuklanmoqda…';
-    bwCreating = import('./bowling3d.js?v=7' /* ?v= — поднять при правке модуля */)
+    bwCreating = import('./bowling3d.js?v=8' /* ?v= — поднять при правке модуля */)
       .then((mod) => {
         bw = mod.createBowling3d($('bowling3d'), {
           background: 0x15171f,
@@ -1598,7 +1598,7 @@ async function drawBilliards3d() {
   }
   if (!blCreating) {
     $('billiards3d').textContent = 'Stol yuklanmoqda…';
-    blCreating = import('./billiards3d.js?v=33' /* ?v= — поднять при правке модуля */)
+    blCreating = import('./billiards3d.js?v=34' /* ?v= — поднять при правке модуля */)
       .then((mod) => {
         bl = mod.createBilliards3d($('billiards3d'), {
           background: 0x15171f,

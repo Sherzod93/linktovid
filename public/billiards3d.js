@@ -115,17 +115,17 @@ function frameTexture() {
     g.arcTo(-w / 2, -h / 2, w / 2, -h / 2, r);
     g.closePath();
   };
-  // дерево: тёплый орех, волокна вдоль бортов, по краям темнее — фаска
+  // дерево: красное дерево (королевский вид, владелец 22.12.2026), волокна вдоль бортов, по краям темнее — фаска
   rr(FRAME_W, FRAME_L, FRAME_R);
   g.save();
   g.clip();
-  g.fillStyle = '#7a4a22';
+  g.fillStyle = '#5c2416';
   g.fillRect(-FRAME_W / 2, -FRAME_L / 2, FRAME_W, FRAME_L);
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 900; i++) {
     const along = rnd() < 0.62; // длинные борта — волокна вдоль стола
-    g.strokeStyle = rnd() < 0.5 ? `rgba(40,20,6,${0.05 + rnd() * 0.12})` : `rgba(210,150,90,${0.04 + rnd() * 0.1})`;
+    g.strokeStyle = rnd() < 0.5 ? `rgba(40,20,6,${0.05 + rnd() * 0.12})` : `rgba(200,110,70,${0.04 + rnd() * 0.1})`;
     g.lineWidth = 0.0008 + rnd() * 0.0022;
     g.beginPath();
     if (along) {
@@ -147,11 +147,15 @@ function frameTexture() {
   g.lineWidth = 0.008;
   g.stroke();
   rr(FRAME_W - 0.026, FRAME_L - 0.026, FRAME_R - 0.013);
-  g.strokeStyle = 'rgba(255,214,160,0.16)';
-  g.lineWidth = 0.004;
+  g.strokeStyle = 'rgba(236,196,100,0.95)'; // золотая инкрустация по раме
+  g.lineWidth = 0.006;
+  g.stroke();
+  rr(FRAME_W - 0.05, FRAME_L - 0.05, FRAME_R - 0.025);
+  g.strokeStyle = 'rgba(236,196,100,0.55)';
+  g.lineWidth = 0.002;
   g.stroke();
   // ромбики-метки на раме: по три между лузами
-  g.fillStyle = '#f3ead2';
+  g.fillStyle = '#f2cc6a'; // метки золотые
   const dot = (x, z) => {
     g.beginPath();
     g.arc(x, z, 0.0065, 0, Math.PI * 2);
@@ -201,10 +205,10 @@ function frameTexture() {
   for (const h of HOLES) {
     const R1 = h.r + 0.02;
     let grad = g.createRadialGradient(h.x, h.z, h.r * 0.9, h.x, h.z, R1);
-    grad.addColorStop(0, '#0c0907');
-    grad.addColorStop(0.45, '#3a2d22');
-    grad.addColorStop(0.8, '#231a13');
-    grad.addColorStop(1, '#120d09');
+    grad.addColorStop(0, '#1a1204');
+    grad.addColorStop(0.45, '#d2a544');
+    grad.addColorStop(0.8, '#8a6620');
+    grad.addColorStop(1, '#3a2a0a');
     g.fillStyle = grad;
     g.beginPath();
     g.arc(h.x, h.z, R1, 0, Math.PI * 2);
@@ -395,7 +399,8 @@ export function createBilliards3d(container, { background, onShot }) {
   stageEl.append(renderer.domElement);
 
   const scene = new T.Scene();
-  scene.background = new T.Color(background);
+  void background;
+  scene.background = new T.Color(0x2a0810); // королевский зал: бордовый полумрак
   // узкий угол обзора и камера почти сверху — меньше искажений, шары у дальнего борта не мельчают
   const camera = new T.PerspectiveCamera(28, width() / height(), 0.05, 120);
   // вид: '3d' — с наклона от игрока (по умолчанию, владелец 22.12.2026), '2d' — строго сверху, почти без перспективы
@@ -415,7 +420,7 @@ export function createBilliards3d(container, { background, onShot }) {
   scene.add(cloth);
   const pocketPts = HOLES.map((h) => new T.Vector3(h.x, 0, h.z));
   const railMat = new T.MeshLambertMaterial({ color: 0x178049 });
-  const woodMat = new T.MeshLambertMaterial({ color: 0x6e411d });
+  const woodMat = new T.MeshLambertMaterial({ color: 0x4f1d12 });
   const TOP = 0.042; // верх бортов и рамы
   const add = (geo, mat, x, y, z) => {
     const m = new T.Mesh(geo, mat);
@@ -450,7 +455,43 @@ export function createBilliards3d(container, { background, onShot }) {
   top.renderOrder = 3;
   scene.add(top);
   // пол под столом, чтобы не висел в пустоте
-  const floor = new T.Mesh(new T.PlaneGeometry(8, 8), new T.MeshLambertMaterial({ color: 0x1a1410 }));
+  // пол — бордовый ковёр с золотым ромбом
+  const carpet = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#5a1022';
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1400; i++) {
+      g.fillStyle = i % 2 ? 'rgba(255,160,175,0.05)' : 'rgba(0,0,0,0.09)';
+      g.fillRect((i * 97) % 256, (i * 57 + ((i * i) % 31)) % 256, 2, 4);
+    }
+    g.strokeStyle = 'rgba(232,193,96,0.75)';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(128, 0);
+    g.lineTo(256, 128);
+    g.lineTo(128, 256);
+    g.lineTo(0, 128);
+    g.closePath();
+    g.stroke();
+    g.fillStyle = 'rgba(232,193,96,0.85)';
+    for (const [x, y] of [[128, 128], [0, 0], [256, 0], [0, 256], [256, 256]]) {
+      g.beginPath();
+      g.moveTo(x, y - 14);
+      g.quadraticCurveTo(x + 4, y - 4, x + 14, y);
+      g.quadraticCurveTo(x + 4, y + 4, x, y + 14);
+      g.quadraticCurveTo(x - 4, y + 4, x - 14, y);
+      g.quadraticCurveTo(x - 4, y - 4, x, y - 14);
+      g.fill();
+    }
+    const t = new T.CanvasTexture(c);
+    t.colorSpace = T.SRGBColorSpace;
+    t.wrapS = t.wrapT = 1000; // RepeatWrapping
+    t.repeat.set(14, 14);
+    return t;
+  })();
+  const floor = new T.Mesh(new T.PlaneGeometry(8, 8), new T.MeshLambertMaterial({ map: carpet }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.75;
   scene.add(floor);
@@ -593,7 +634,7 @@ export function createBilliards3d(container, { background, onShot }) {
   const tip = new T.Mesh(new T.CylinderGeometry(0.0066, 0.0066, 0.012, 12), new T.MeshLambertMaterial({ color: 0x2c6fd6 }));
   tip.rotation.x = Math.PI / 2;
   tip.position.z = 0.006;
-  const butt = new T.Mesh(new T.CylinderGeometry(0.0142, 0.0146, 0.35, 12), new T.MeshLambertMaterial({ color: 0x2a1408 }));
+  const butt = new T.Mesh(new T.CylinderGeometry(0.0142, 0.0146, 0.35, 12), new T.MeshLambertMaterial({ color: 0x5a1022 })); // турняк кия — бордовый
   butt.rotation.x = Math.PI / 2;
   butt.position.z = 1.28;
   cue.add(stick, tip, butt);
@@ -1230,9 +1271,7 @@ export function createBilliards3d(container, { background, onShot }) {
       fitCamera();
     },
     sound,
-    setBackground(c) {
-      scene.background = new T.Color(c);
-    },
+    setBackground() {}, // фон королевский и от темы Telegram не зависит
     destroy() {
       alive = false;
       removeEventListener('resize', resize);

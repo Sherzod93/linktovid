@@ -227,8 +227,10 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
   container.replaceChildren(renderer.domElement);
 
   const scene = new T.Scene();
-  scene.background = new T.Color(background);
-  scene.fog = new T.Fog(background, 24, 40);
+  // королевский зал (владелец, 22.12.2026): бордовый полумрак, золото, красное дерево
+  void background;
+  scene.background = new T.Color(0x2a0810);
+  scene.fog = new T.Fog(0x2a0810, 24, 40);
   const camera = new T.PerspectiveCamera(42, width() / height(), 0.05, 60);
   scene.add(new T.HemisphereLight(0xfff4e0, 0x3a2a1a, 1.5));
   const sun = new T.DirectionalLight(0xffffff, 1.6);
@@ -243,7 +245,7 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
   // ---------- дорожка ----------
   // дорожка покрыта лаком и маслом — в ней отражаются кегли и шар: дорожка полупрозрачная, под ней — зеркальные копии
   const lane = new T.Mesh(new T.PlaneGeometry(LANE_HALF * 2, HEAD_Z + 1.2), new T.MeshLambertMaterial({ map: laneTexture(), transparent: true, opacity: 0.84 }));
-  const under = new T.Mesh(new T.PlaneGeometry(9, HEAD_Z + 1.2), new T.MeshBasicMaterial({ color: 0x2a1c0e }));
+  const under = new T.Mesh(new T.PlaneGeometry(9, HEAD_Z + 1.2), new T.MeshBasicMaterial({ color: 0x3a0a16 })); // бордовый пол; он же виден сквозь лак дорожки
   under.rotation.x = -Math.PI / 2;
   under.position.set(0, -0.6, -(HEAD_Z + 1.2) / 2);
   scene.add(under);
@@ -254,24 +256,56 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
   approach.rotation.x = -Math.PI / 2;
   approach.position.set(0, -0.001, 2.3);
   scene.add(approach);
-  const foul = new T.Mesh(new T.PlaneGeometry(LANE_HALF * 2 + GUTTER * 2, 0.02), new T.MeshBasicMaterial({ color: 0x222222 }));
+  const foul = new T.Mesh(new T.PlaneGeometry(LANE_HALF * 2 + GUTTER * 2, 0.02), new T.MeshBasicMaterial({ color: 0xd9ae4a })); // линия заступа золотая
   foul.rotation.x = -Math.PI / 2;
   foul.position.set(0, 0.001, 0);
   scene.add(foul);
-  const dark = new T.MeshLambertMaterial({ color: 0x2b2b30 });
+  const dark = new T.MeshLambertMaterial({ color: 0x4f1d12 }); // разделители красного дерева
   for (const s of [-1, 1]) {
     // жёлоб — ниже дорожки, за ним разделитель
-    const gutter = new T.Mesh(new T.BoxGeometry(GUTTER, 0.02, HEAD_Z + 1.2), new T.MeshLambertMaterial({ color: 0x8d939c }));
+    const gutter = new T.Mesh(new T.BoxGeometry(GUTTER, 0.02, HEAD_Z + 1.2), new T.MeshLambertMaterial({ color: 0xc9a24b, emissive: 0x2a1c04 })); // жёлоб под золото
     gutter.position.set(s * (LANE_HALF + GUTTER / 2), -0.06, -(HEAD_Z + 1.2) / 2);
     const cap = new T.Mesh(new T.BoxGeometry(0.12, 0.06, HEAD_Z + 1.2), dark);
     cap.position.set(s * (LANE_HALF + GUTTER + 0.06), 0.0, -(HEAD_Z + 1.2) / 2);
-    const kick = new T.Mesh(new T.BoxGeometry(0.03, 0.55, 2.6), new T.MeshLambertMaterial({ color: 0x1b1d24 }));
+    const kick = new T.Mesh(new T.BoxGeometry(0.03, 0.55, 2.6), new T.MeshLambertMaterial({ color: 0x5a1022 }));
     kick.position.set(s * (LANE_HALF + GUTTER + 0.015), 0.27, -HEAD_Z - 0.6);
     scene.add(gutter, cap, kick);
   }
   const pit = new T.Mesh(new T.BoxGeometry(2, 1.2, 0.05), new T.MeshBasicMaterial({ color: 0x050505 }));
   pit.position.set(0, 0.5, -PIT_Z - 0.6);
-  const mask = new T.Mesh(new T.BoxGeometry(2, 0.5, 0.05), new T.MeshLambertMaterial({ color: 0x1d3a8a }));
+  // щит над кеглями: бордовый с золотой рамой и короной
+  const maskTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 128;
+    const g = c.getContext('2d');
+    const k = g.createLinearGradient(0, 0, 0, 128);
+    k.addColorStop(0, '#7d1830');
+    k.addColorStop(1, '#4a0c1b');
+    g.fillStyle = k;
+    g.fillRect(0, 0, 512, 128);
+    g.strokeStyle = '#e8c160';
+    g.lineWidth = 6;
+    g.strokeRect(6, 6, 500, 116);
+    g.lineWidth = 1.5;
+    g.strokeRect(16, 16, 480, 96);
+    g.fillStyle = '#f0cc6a';
+    g.font = '64px "Segoe UI Symbol", "Noto Sans Symbols 2", "Apple Symbols", serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('♛', 256, 68);
+    for (const x of [150, 362]) {
+      g.beginPath();
+      g.moveTo(x - 60, 64);
+      g.quadraticCurveTo(x, 52, x + 60, 64);
+      g.quadraticCurveTo(x, 76, x - 60, 64);
+      g.fill();
+    }
+    const t = new T.CanvasTexture(c);
+    t.colorSpace = T.SRGBColorSpace;
+    return t;
+  })();
+  const mask = new T.Mesh(new T.BoxGeometry(2, 0.5, 0.05), new T.MeshLambertMaterial({ map: maskTex }));
   mask.position.set(0, 0.95, -HEAD_Z - 0.3);
   scene.add(pit, mask);
   // соседние дорожки по бокам — алле не пустое
@@ -647,10 +681,7 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
     tilt(deg) {
       state.tilt = deg === null || !Number.isFinite(deg) ? null : deg;
     },
-    setBackground(c) {
-      scene.background = new T.Color(c);
-      scene.fog.color = new T.Color(c);
-    },
+    setBackground() {}, // фон королевский и от темы Telegram не зависит
     destroy() {
       alive = false;
       removeEventListener('resize', resize);
