@@ -35,6 +35,7 @@ const MU_ROLL = 0.012;
 const E_BALL = 0.95;
 const E_RAIL = 0.75;
 const SIDE_DECAY = 1; // м/с² в единицах ωR — боковое вращение гаснет медленно
+const MU_BALL = 0.06; // трение шара о шар
 const SIDE_GRIP = 0.22; // какая доля бокового вращения уходит в скорость вдоль борта
 const DT = 1 / 1000;
 const FPS = 25;
@@ -218,21 +219,55 @@ export function simulate(ballsIn, shotIn) {
         const dz = c.z - a.z;
         const d2 = dx * dx + dz * dz;
         if (d2 >= 4 * R * R || d2 === 0) continue;
-        const d = Math.sqrt(d2);
-        const nx = dx / d;
-        const nz = dz / d;
-        const vn = (a.vx - c.vx) * nx + (a.vz - c.vz) * nz;
+        let d = Math.sqrt(d2);
+        let nx = dx / d;
+        let nz = dz / d;
+        let vn = (a.vx - c.vx) * nx + (a.vz - c.vz) * nz;
         if (vn > 0) {
-          const j = ((1 + E_BALL) / 2) * vn;
+          // Касание. За шаг шары успевают войти друг в друга на несколько миллиметров — отматываем оба назад до
+          // момента касания: линия центров (а с ней и угол резки) берётся настоящая, а не из «утонувших» шаров.
+          const tb = Math.min(DT, (2 * R - d) / vn);
+          a.x -= a.vx * tb;
+          a.z -= a.vz * tb;
+          c.x -= c.vx * tb;
+          c.z -= c.vz * tb;
+          const ex = c.x - a.x;
+          const ez = c.z - a.z;
+          d = Math.hypot(ex, ez) || d;
+          nx = ex / d;
+          nz = ez / d;
+          vn = (a.vx - c.vx) * nx + (a.vz - c.vz) * nz;
+          const j = ((1 + E_BALL) / 2) * Math.max(0, vn);
           a.vx -= j * nx;
           a.vz -= j * nz;
           c.vx += j * nx;
           c.vz += j * nz;
+          // Трение шара о шар: поверхности в точке касания проскальзывают (резка и боковое вращение) — прицельный
+          // шар чуть уводит в сторону («отброс»), ему передаётся вращение, биток теряет своё. Импульс трения не
+          // больше μ от удара и не больше того, что гасит проскальзывание (для двух шаров — 1/7 скорости).
+          const px = -nz;
+          const pz = nx;
+          const slide = (a.vx - c.vx) * px + (a.vz - c.vz) * pz + a.ws + c.ws;
+          const jt = Math.sign(slide) * Math.min(MU_BALL * j, Math.abs(slide) / 7);
+          a.vx -= jt * px;
+          a.vz -= jt * pz;
+          c.vx += jt * px;
+          c.vz += jt * pz;
+          a.ws -= 2.5 * jt;
+          c.ws -= 2.5 * jt;
+          a.x += a.vx * tb;
+          a.z += a.vz * tb;
+          c.x += c.vx * tb;
+          c.z += c.vz * tb;
           a.moving = c.moving = true;
           if (ev.first === null && (a.n === 0 || c.n === 0)) ev.first = a.n === 0 ? c.n : a.n;
           noise(0, vn);
+          d = Math.hypot(c.x - a.x, c.z - a.z) || d;
+          nx = (c.x - a.x) / d;
+          nz = (c.z - a.z) / d;
         }
-        const push = (2 * R - d) / 2;
+        // шары, лежащие вплотную (пирамида), не должны оставаться друг в друге
+        const push = Math.max(0, 2 * R - d) / 2;
         a.x -= nx * push;
         a.z -= nz * push;
         c.x += nx * push;

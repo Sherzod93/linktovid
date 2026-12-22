@@ -156,3 +156,19 @@ test('бильярд: точка удара не выходит за край б
   assert.equal(b.validShot({ angle: 0, power: 0.5 }).side, 0);
   assert.equal(b.validShot({ angle: 0, power: 0.5, side: 'x' }), null);
 });
+
+test('бильярд: касание — прямой удар идёт по линии центров, резка отбрасывает прицельный шар, винт передаётся', () => {
+  // прямой удар: прицельный шар уходит ровно вперёд
+  const straightHit = b.simulate([{ n: 0, x: -0.5, z: 0, in: false }, { n: 1, x: 0, z: 0, in: false }], { angle: 0, power: 0.2, spin: 0 });
+  assert.ok(Math.abs(straightHit.balls[1].z) < 0.002, `прямой удар увёл шар вбок: ${straightHit.balls[1].z}`);
+  // боковой винт при прямом ударе уводит прицельный шар в сторону (отброс от винта), левый и правый — зеркально
+  const end = (side) => b.simulate([{ n: 0, x: -0.5, z: 0, in: false }, { n: 1, x: 0, z: 0, in: false }], { angle: 0, power: 0.2, spin: 0, side }).balls[1].z;
+  const r = end(1);
+  const l = end(-1);
+  assert.ok(Math.abs(r) > 0.003, `винт не дал отброса: ${r}`);
+  assert.ok(Math.abs(r + l) < 0.001, `отброс несимметричен: ${r} и ${l}`);
+  // после удара шары не остаются друг в друге
+  const cut = b.simulate([{ n: 0, x: -0.5, z: 0.03, in: false }, { n: 1, x: 0, z: 0, in: false }], { angle: 0, power: 0.6, spin: 0 });
+  const [c0, c1] = cut.balls;
+  assert.ok(Math.hypot(c0.x - c1.x, c0.z - c1.z) >= 2 * 0.028575 - 1e-6);
+});
