@@ -14,6 +14,11 @@ import { TIME_CONTROLS } from '../games/chess-clock.js';
 const MEMBER = new Set(['creator', 'administrator', 'member', 'restricted']);
 
 /** roomsFile — файл, где комнаты переживают перезапуск бота (null — только в памяти, как в тестах). */
+// Королевский вид карточек игр в группе (владелец, 22.12.2026): корона у заголовка, золотая линия с лилиями,
+// содержимое — цитатой (в Telegram это рамка с цветной полосой). Разметка только текстовая — другой в сообщениях нет.
+const RULE = '⚜️ ━━━━━━━━━━━━ ⚜️';
+export const royalCard = (head, body, foot = []) => [`👑 ${head}`, RULE, `<blockquote>${body.join('\n')}</blockquote>`, ...foot].join('\n');
+
 export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = null }) {
   const web = config.web;
   // вопросы «Millioner» — Gemini, ключ как у /ai; какие вопросы кто уже видел — рядом с комнатами (data/quiz-history.json)
@@ -58,7 +63,7 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
     if (!isGroupChat(ctx)) return soloButton(ctx);
     const kb = new InlineKeyboard();
     for (const [key, title] of Object.entries(GAMES)) kb.text(title, `pl:${key}`);
-    await ctx.reply('Nima oʻynaymiz? Oʻyin Telegram ichida toʻliq taxta bilan ochiladi.', { reply_markup: kb });
+    await ctx.reply(royalCard('<b>Oʻyinlar saroyi</b>', ['Nima oʻynaymiz?', 'Oʻyin Telegram ichida toʻliq taxta bilan ochiladi.']), { parse_mode: 'HTML', reply_markup: kb });
   });
 
   // /chess, /checkers, /bura, /mafia — в личке кнопка Mini App, в группе сразу комната этой игры
@@ -97,8 +102,7 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
       mafia: ['👥 «Oʻynash»ni bosganlar oʻyinga qoʻshiladi (4–20 kishi)', '▶️ Xonani ochgan odam oʻyinni boshlaydi', '🤖 Kishi kam boʻlsa — botlar qoʻshiladi', '🤫 Rolingizni faqat oʻzingiz koʻrasiz'],
     }[game] ?? [...pair, '🤖 Bitta oʻyinchi bot bilan ham oʻynashi mumkin'];
     if (game === 'chess') lines.push(`⏱ Rejim: ${TIME_CONTROLS[room.tc ?? 'none'].label} — xonani ochgan oʻzgartira oladi`, '⚡ Soat bilan: /chess blitz, /chess rapid, /chess bullet');
-    const how = `Xona ochiq:\n${lines.join('\n')}`;
-    await safe(ctx.api.editMessageText(room.chatId, room.msgId, `<b>${GAMES[game]}</b>\n${how}`, { parse_mode: 'HTML', reply_markup: kb }));
+    await safe(ctx.api.editMessageText(room.chatId, room.msgId, royalCard(`<b>${GAMES[game]}</b> — xona ochiq`, lines), { parse_mode: 'HTML', reply_markup: kb }));
   }
 
   // карточка комнаты в группе меняется на начале и конце игры.
@@ -116,7 +120,7 @@ export function startMiniApp(bot, { config, isOwner, access = null, roomsFile = 
       const foot = event === 'start' ? ['', '👀 Kuzatish uchun pastdagi tugmani bosing.'] : [];
       // счёт всех партий комнаты: после реванша карточка показывает новую партию, а прежние итоги не теряются
       const tally = tallyLines(r, event === 'start' ? 1 : 2);
-      const text = [head, '', ...summary(r), ...(tally.length ? ['', ...tally] : []), ...foot].join('\n');
+      const text = royalCard(head, summary(r), [...(tally.length ? [`<blockquote>${tally.join('\n')}</blockquote>`] : []), ...foot.filter(Boolean)]);
       safe(bot.api.editMessageText(r.chatId, r.msgId, text, { parse_mode: 'HTML', reply_markup: watchKb }));
     };
   }

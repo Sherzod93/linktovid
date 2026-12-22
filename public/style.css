@@ -748,3 +748,9 @@ body.royal button.danger, body.royal button.ghost, body.royal button.soft {
   background: transparent; color: #ecd6b0; border: 1px solid #c9a24b88; box-shadow: none; min-height: 44px; font-size: 15px; }
 body.royal .player, body.royal .rules, body.royal .scores { background: #4a0f1dcc; border: 1px solid #c9a24b66; color: var(--text); }
 body.royal .tally { text-align: center; color: #f3d27a; }
+/* 2D-фигуры шахмат: золотые воротники, крест короля и бусины ферзя */
+.pc .body .gold { fill: url(#pg); stroke: #6a4c0c; stroke-width: 1.8; }
+.pc.w .body > g > path, .pc.w .body > g > circle { stroke: #4a3a28; }
+.pc.w .body > * { stroke: #5a4326; }
+.pc.b .body > * { stroke: #050302; }
+.pc .gloss .gold { display: none; }

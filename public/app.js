@@ -20,16 +20,18 @@ const $ = (id) => document.getElementById(id);
 const initData = tg?.initData ?? '';
 let roomId = tg?.initDataUnsafe?.start_param ?? '';
 const solo = !roomId;
-// Фигуры — рисунки SVG (viewBox 100×100, основание внизу): крупнее и чётче значков шрифта,
-// с объёмом от градиента. Белые — слоновая кость, чёрные — тёмное дерево (градиенты в index.html).
-const BASE = '<path d="M22 92c0-7 5-11 12-12h32c7 1 12 5 12 12z"/>';
+// Фигуры — рисунки SVG (viewBox 100×100, основание внизу): классический стаунтон, как в 3D —
+// двухступенчатое основание, точёная ножка, золотой воротник; у короля золотой крест, у ферзя золотые бусины.
+// Белые — слоновая кость, чёрные — чёрное дерево; градиент поперёк фигуры даёт «точёный» объём (index.html).
+const BASE = '<path d="M20 92v-4c0-3 2-5 5-5h50c3 0 5 2 5 5v4z"/><path d="M27 83c0-5 4-8 9-8h28c5 0 9 3 9 8z"/>';
+const collar = (y, rx) => `<ellipse class="gold" cx="50" cy="${y}" rx="${rx}" ry="3.6"/>`;
 const PIECE = {
-  p: BASE + '<path d="M36 80c3-12 6-19 8-24h12c2 5 5 12 8 24z"/><ellipse cx="50" cy="56" rx="13" ry="4"/><circle cx="50" cy="40" r="13"/>',
-  r: BASE + '<path d="M34 80l4-34h24l4 34z"/><path d="M31 47V25h9v7h6v-7h8v7h6v-7h9v22z"/><ellipse cx="50" cy="47" rx="19" ry="4"/>',
-  b: BASE + '<path d="M37 80c4-12 6-18 7-24h12c1 6 3 12 7 24z"/><ellipse cx="50" cy="56" rx="14" ry="4"/><path d="M50 21C35 32 35 47 41 55h18c6-8 6-23-9-34z"/><path d="M55 31l-9 11" fill="none" stroke-width="3"/><circle cx="50" cy="16" r="5"/>',
-  n: BASE + '<path d="M33 80c0-13 9-19 13-27-6 3-12 5-17 1-5-4-2-10 4-15 7-6 10-15 18-20l2-7 5 8c13 4 18 22 14 37-2 8-4 14-4 23z"/><circle cx="47" cy="32" r="2.6" class="eye"/><path d="M63 28c4 8 5 18 3 28" fill="none" stroke-width="2.5" class="mane"/>',
-  q: BASE + '<path d="M34 80c6-14 8-22 8-30h16c0 8 2 16 8 30z"/><ellipse cx="50" cy="50" rx="15" ry="4"/><path d="M37 50l-8-25 11 12 4-18 6 16 6-16 4 18 11-12-8 25z"/><circle cx="29" cy="23" r="4"/><circle cx="44" cy="17" r="4"/><circle cx="56" cy="17" r="4"/><circle cx="71" cy="23" r="4"/>',
-  k: BASE + '<path d="M34 80c6-14 8-21 8-28h16c0 7 2 14 8 28z"/><ellipse cx="50" cy="52" rx="15" ry="4"/><path d="M36 52c-6-15 3-22 14-20 11-2 20 5 14 20z"/><path d="M47 9h6v7h7v6h-7v10h-6V22h-7v-6h7z"/>',
+  p: BASE + '<path d="M39 75c5-9 7-17 7-25h8c0 8 2 16 7 25z"/>' + collar(50, 12) + '<circle cx="50" cy="36" r="12"/>',
+  r: BASE + '<path d="M35 75c3-10 4-22 4-32h22c0 10 1 22 4 32z"/><path d="M31 42V22h8v6h7v-6h8v6h7v-6h8v20z"/>' + collar(43, 17),
+  b: BASE + '<path d="M38 75c5-10 7-17 7-25h10c0 8 2 15 7 25z"/><path d="M50 18c-13 10-14 24-8 32h16c6-8 5-22-8-32z"/><path d="M54 27l-8 11" fill="none" stroke-width="3"/>' + collar(50, 13) + '<circle class="gold" cx="50" cy="14" r="4.5"/>',
+  n: BASE + '<g transform="translate(0 -4)"><path d="M33 80c0-13 9-19 13-27-6 3-12 5-17 1-5-4-2-10 4-15 7-6 10-15 18-20l2-7 5 8c13 4 18 22 14 37-2 8-4 14-4 23z"/><circle cx="47" cy="32" r="2.6" class="eye"/><path d="M63 28c4 8 5 18 3 28" fill="none" stroke-width="2.5" class="mane"/></g>' + collar(76, 18),
+  q: BASE + '<path d="M35 75c6-12 8-20 8-27h14c0 7 2 15 8 27z"/><path d="M36 47l-8-24 11 12 4-18 7 16 7-16 4 18 11-12-8 24z"/>' + collar(48, 15) + '<circle class="gold" cx="28" cy="21" r="3.8"/><circle class="gold" cx="43" cy="15" r="3.8"/><circle class="gold" cx="57" cy="15" r="3.8"/><circle class="gold" cx="72" cy="21" r="3.8"/>',
+  k: BASE + '<path d="M35 75c6-12 8-19 8-25h14c0 6 2 13 8 25z"/><path d="M36 50c-6-14 3-21 14-19 11-2 20 5 14 19z"/>' + collar(50, 15) + '<path class="gold" d="M47.2 8h5.6v6.5h6.5v5.6h-6.5v11h-5.6v-11h-6.5v-5.6h6.5z"/>',
 };
 const pieceSvg = (color, type) =>
   `<svg viewBox="14 6 72 88" class="pc ${color}" aria-hidden="true"><g class="body">${PIECE[type]}</g><g class="gloss">${PIECE[type]}</g></svg>`;
