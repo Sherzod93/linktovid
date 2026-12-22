@@ -49,7 +49,7 @@ export class Access {
     await fs.writeFile(this.file('mailing.json'), JSON.stringify([...this.mailing].map(([id, m]) => ({ id, ...m }))));
   }
 
-  /** Рассылка kind ('news' | 'morning') в группу id включена? По умолчанию — да. */
+  /** Рассылка kind ('news' | 'morning' | 'birthday') в группу id включена? По умолчанию — да. */
   mailingOn(id, kind) {
     return this.mailing.get(id)?.[kind] !== false;
   }
@@ -121,7 +121,7 @@ export class Access {
     const chats = [
       ...[...this.configChats].map((id) => ({ id, title: this.chats.get(id)?.title ?? null, fixed: true })),
       ...[...this.chats].filter(([id]) => !this.configChats.has(id)).map(([id, c]) => ({ id, title: c.title, at: c.at, fixed: false })),
-    ].map((c) => ({ ...c, news: this.mailingOn(c.id, 'news'), morning: this.mailingOn(c.id, 'morning') }));
+    ].map((c) => ({ ...c, news: this.mailingOn(c.id, 'news'), morning: this.mailingOn(c.id, 'morning'), birthday: this.mailingOn(c.id, 'birthday') }));
     const users = [
       ...[...this.owners].map((id) => ({ id, name: null, owner: true, fixed: true })),
       ...[...this.users].filter(([id]) => !this.owners.has(id)).map(([id, u]) => ({ id, name: u.name, at: u.at, fixed: false })),

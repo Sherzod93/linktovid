@@ -225,6 +225,7 @@ async function run(body, done) {
 const MAILINGS = [
   { what: 'news', label: 'Yangiliklar', on: 'Yangiliklar yoqildi', off: 'Yangiliklar oʻchirildi' },
   { what: 'morning', label: 'Ertalabki tilak', on: 'Ertalabki tilak yoqildi', off: 'Ertalabki tilak oʻchirildi' },
+  { what: 'birthday', label: 'Tugʻilgan kun', on: 'Tugʻilgan kun tabrigi yoqildi', off: 'Tugʻilgan kun tabrigi oʻchirildi' },
 ];
 function mailSwitches(c) {
   const box = document.createElement('div');

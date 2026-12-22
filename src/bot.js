@@ -16,6 +16,8 @@ import { config, findLink, download, cleanup, cleanupAll } from './downloader.js
 import { morningPrompt, fallbackWish } from './morning.js';
 import { transcribe, sttReady } from './transcribe.js';
 import { youtubeWatch } from './youtube-check.js';
+import { Birthdays, parseBirthday, formatBirthday, congratulate, birthdayPrompt, fallbackBirthday } from './birthdays.js';
+import { esc } from './games/util.js';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
@@ -44,6 +46,8 @@ const openMode = owners.size === 0; // владелец не задан — бо
 const access = new Access({ dir: new URL('../data/', import.meta.url), configChats: config.allowedChatIds, owners: config.ownerIds });
 await access.load();
 const chatAllowed = (id) => access.chatAllowed(id);
+const birthdays = new Birthdays({ file: fileURLToPath(new URL('../data/birthdays.json', import.meta.url)) });
+await birthdays.load();
 // кто-то без доступа добавил бота в группу или написал ему — владельцу в личку, с ID и кнопкой
 // страницы управления (один раз на группу или человека, пока владелец не решит)
 const notifyOwners = async (text) => {
@@ -114,6 +118,8 @@ await history.load();
 bot.use((ctx, next) => {
   const msg = ctx.message ?? ctx.editedMessage;
   if (msg && isGroup(ctx) && config.ai?.chatHistory) history.record(msg);
+  // кто пишет в группе — того в ней и поздравлять с днём рождения
+  if (ctx.message && isGroup(ctx) && ctx.from && !ctx.from.is_bot && chatAllowed(ctx.chat.id)) birthdays.seen(ctx.chat.id, ctx.from.id, plainName(ctx.from));
   return next();
 });
 
@@ -175,9 +181,41 @@ const HELP =
   '/checkers — shashka\n' +
   '/bura — bura, 2–6 oʻyinchi, botlar ham qoʻshsa boʻladi\n' +
   '/millioner — 15 savollik viktorina (guruhda — bir necha kishi bilan), savollarni sunʼiy intellekt tuzadi\n' +
-  '/play — oʻyinni tanlash';
+  '/play — oʻyinni tanlash\n\n' +
+  'Tugʻilgan kuningizni yozing — shu kuni guruhda tabriklayman: /birthday 15.03';
 
 bot.command(['start', 'help'], (ctx) => ctx.reply(HELP));
+
+// /birthday 15.03 — свой день рождения (поздравление в группах, src/birthdays.js); без даты — что записано;
+// /birthday off — стереть. Владелец ответом на сообщение человека записывает дату ему.
+const plainName = (u) => [u?.first_name, u?.last_name].filter(Boolean).join(' ') || 'Doʻstimiz';
+const tgBirthday = async (id) => {
+  const b = (await bot.api.getChat(id)).birthdate;
+  return b ? { day: b.day, month: b.month } : null;
+};
+bot.command(['birthday', 'tugilgankun'], async (ctx) => {
+  const arg = ctx.match.trim();
+  const target = owners.has(ctx.from?.id) && ctx.message.reply_to_message?.from && !ctx.message.reply_to_message.from.is_bot ? ctx.message.reply_to_message.from : ctx.from;
+  const whose = target.id === ctx.from.id ? 'Tugʻilgan kuningiz' : `${plainName(target)}ning tugʻilgan kuni`;
+  const replyTo = { reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true } };
+  if (isGroup(ctx)) birthdays.seen(ctx.chat.id, target.id, plainName(target));
+  if (/^(off|oʻchir|o'chir|ochir|yoʻq|stop)$/i.test(arg)) {
+    await birthdays.remove(target.id);
+    return ctx.reply(`${whose} oʻchirildi.`, replyTo);
+  }
+  if (!arg) {
+    const own = birthdays.get(target.id);
+    const tg = own ? null : await tgBirthday(target.id).catch(() => null);
+    if (own) return ctx.reply(`${whose}: ${formatBirthday(own)}. Oʻzgartirish: /birthday 20.04, oʻchirish: /birthday off`, replyTo);
+    if (tg) return ctx.reply(`${whose} Telegram profilidan olindi: ${formatBirthday(tg)}. Shu kuni guruhda tabriklayman.`, replyTo);
+    return ctx.reply('Tugʻilgan kuningizni kun.oy koʻrinishida yozing, masalan: /birthday 15.03 — shu kuni guruhda tabriklayman.', replyTo);
+  }
+  const b = parseBirthday(arg);
+  if (!b) return ctx.reply('Sanani tushunmadim. Masalan: /birthday 15.03 (kun.oy).', replyTo);
+  await birthdays.set(target.id, plainName(target), b);
+  console.log(`${new Date().toISOString()} день рождения ${target.id} — ${formatBirthday(b)} (записал ${ctx.from.id})`);
+  return ctx.reply(`🎂 ${whose} yozib qoʻyildi: ${formatBirthday(b)}. Shu kuni guruhda tabriklayman!`, replyTo);
+});
 
 // Доступ групп — только владелец и только в личке с ботом:
 //   /allow <ID группы> — разрешить группу заранее: потом бота туда может добавить кто угодно
@@ -602,6 +640,41 @@ async function loadVideo(ctx, link, replyTo, queued) {
 
 bot.catch((err) => console.error('Ошибка бота:', err.error));
 
+// Дни рождения: каждые 10 минут с config.birthdays.hour (9:00) до 22:00 по Ташкенту — кого сегодня поздравить
+// в группах (выключается переключателем «Tugʻilgan kun» в /admin). Дата из профиля Telegram — один запрос
+// на человека в день.
+function startBirthdays() {
+  if (!config.birthdays) return;
+  const tgCache = { day: null, map: new Map() };
+  const run = async () => {
+    const t = new Date(Date.now() + 5 * 3600_000); // Ташкент, UTC+5 без летнего времени
+    const h = t.getUTCHours();
+    if (h < (config.birthdays.hour ?? 9) || h >= 22) return;
+    const key = t.toISOString().slice(0, 10);
+    if (tgCache.day !== key) Object.assign(tgCache, { day: key, map: new Map() });
+    const birthdayOf = async (id) => {
+      const own = birthdays.get(id);
+      if (own) return own;
+      if (!tgCache.map.has(id)) tgCache.map.set(id, await tgBirthday(id).catch(() => null));
+      return tgCache.map.get(id);
+    };
+    const n = await congratulate(birthdays, {
+      date: { y: t.getUTCFullYear(), month: t.getUTCMonth() + 1, day: t.getUTCDate(), key },
+      birthdayOf,
+      chatOn: (id) => chatAllowed(id) && access.mailingOn(id, 'birthday'),
+      send: async (chatId, id, name) => {
+        const wish = (await writeWish(birthdayPrompt(name)).catch(() => null))?.trim() || fallbackBirthday();
+        await bot.api.sendMessage(chatId, `🎉 <a href="tg://user?id=${id}">${esc(name)}</a>, tugʻilgan kuningiz bilan!\n\n${esc(wish)}`, { parse_mode: 'HTML' });
+        console.log(`${new Date().toISOString()} день рождения: поздравлен ${id} в ${chatId}`);
+      },
+    });
+    if (n) console.log(`${new Date().toISOString()} дни рождения: поздравлено ${n}`);
+  };
+  const go = () => run().catch((e) => console.error(new Date().toISOString(), 'дни рождения:', e.message));
+  setTimeout(go, 90_000).unref();
+  setInterval(go, 10 * 60_000).unref();
+}
+
 // Раз в config.youtubeCheck.everyHours часов — качается ли YouTube; cookies истекли — владельцу в личку (src/youtube-check.js)
 function startYoutubeCheck() {
   const c = config.youtubeCheck;
@@ -627,6 +700,7 @@ const privateCommands = [
   { command: 'mafia', description: 'Mafiya' },
   { command: 'millioner', description: 'Millioner' },
   { command: 'play', description: 'Oʻyinlar' },
+  { command: 'birthday', description: 'Tugʻilgan kun: /birthday 15.03' },
   { command: 'limit', description: 'Gemini limiti: bugun qancha ishlatildi' },
   { command: 'help', description: 'Bot nima qila oladi' },
 ];
@@ -649,6 +723,7 @@ async function setMenus() {
       { command: 'bura', description: 'Bura' },
       { command: 'millioner', description: 'Millioner' },
       { command: 'play', description: 'Oʻyinlar' },
+      { command: 'birthday', description: 'Tugʻilgan kun: /birthday 15.03' },
       { command: 'help', description: 'Bot nima qila oladi' },
     ],
     { type: 'all_group_chats' },
@@ -665,6 +740,7 @@ bot
       console.log(`Бот @${me.username} запущен. Ctrl+C — остановить.`);
       setMenus();
       startYoutubeCheck();
+      startBirthdays();
     },
   })
   .catch((e) => {

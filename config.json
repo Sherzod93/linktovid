@@ -27,6 +27,9 @@
     "actions": true,
     "claude": null
   },
+  "birthdays": {
+    "hour": 9
+  },
   "youtubeCheck": {
     "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
     "everyHours": 1

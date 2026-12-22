@@ -153,7 +153,7 @@ function adminApi(bot, access) {
       return data;
     },
     // body: { action: 'allow' | 'deny' | 'forget', kind: 'chat' | 'user', id, name? } → null или текст ошибки;
-    // { action: 'mailing', kind: 'chat', id, what: 'news' | 'morning', on } — переключатель рассылки группы
+    // { action: 'mailing', kind: 'chat', id, what: 'news' | 'morning' | 'birthday', on } — переключатель рассылки группы
     async act({ action, kind, id, name, what, on } = {}, by) {
       id = Number(id);
       if (!Number.isSafeInteger(id) || id === 0) return 'ID notoʻgʻri.';
@@ -174,7 +174,7 @@ function adminApi(bot, access) {
         return null;
       }
       if (action === 'mailing') {
-        if (kind !== 'chat' || (what !== 'news' && what !== 'morning') || typeof on !== 'boolean') return 'Notoʻgʻri soʻrov.';
+        if (kind !== 'chat' || !['news', 'morning', 'birthday'].includes(what) || typeof on !== 'boolean') return 'Notoʻgʻri soʻrov.';
         if (!access.chatAllowed(id)) return 'Bu guruh roʻyxatda yoʻq.';
         await access.setMailing(id, what, on);
         console.log(`${who} рассылка ${what} в ${id} — ${on ? 'включена' : 'выключена'}`);
