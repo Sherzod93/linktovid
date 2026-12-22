@@ -228,7 +228,9 @@ export function createBilliards3d(container, { background, onShot }) {
   const scene = new T.Scene();
   scene.background = new T.Color(background);
   // узкий угол обзора и камера почти сверху — меньше искажений, шары у дальнего борта не мельчают
-  const camera = new T.PerspectiveCamera(28, width() / height(), 0.05, 40);
+  const camera = new T.PerspectiveCamera(28, width() / height(), 0.05, 120);
+  // вид: '2d' — строго сверху, почти без перспективы (по умолчанию, владелец 22.12.2026), '3d' — с наклона от игрока
+  let viewMode = localStorage.getItem('billiardsView') === '3d' ? '3d' : '2d';
   scene.add(new T.HemisphereLight(0xffffff, 0x446644, 2.2));
   const lamp = new T.DirectionalLight(0xfff6e0, 2.2);
   lamp.position.set(0.3, 4, 0.5);
@@ -563,7 +565,8 @@ export function createBilliards3d(container, { background, onShot }) {
     const corners = [];
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) corners.push(new T.Vector3(sx * ex, 0.05, sz * ez));
     const tableAspect = ex / ez;
-    const tilt = Math.max(0, Math.min(0.7, Math.acos(Math.min(1, tableAspect / camera.aspect)) * 0.9));
+    camera.fov = viewMode === '2d' ? 8 : 28; // узкий угол издалека — как плоская схема
+    const tilt = viewMode === '2d' ? 0 : Math.max(0, Math.min(0.7, Math.acos(Math.min(1, tableAspect / camera.aspect)) * 0.9));
     let tz = 0; // куда смотрит камера вдоль стола — подбирается, чтобы поля сверху и снизу были равны
     const fits = (d) => {
       camera.position.set(0, d * Math.cos(tilt), tz + d * Math.sin(tilt));
@@ -575,10 +578,10 @@ export function createBilliards3d(container, { background, onShot }) {
         return Math.abs(p.x) <= 0.98 && Math.abs(p.y) <= 0.98 && p.z < 1;
       });
     };
-    let hi = 30;
+    let hi = 100;
     for (let round = 0; round < 5; round++) {
       let lo = 0.5;
-      hi = 30;
+      hi = 100;
       for (let k = 0; k < 30; k++) {
         const mid = (lo + hi) / 2;
         if (fits(mid)) hi = mid;
@@ -750,6 +753,14 @@ export function createBilliards3d(container, { background, onShot }) {
     update,
     resize,
     busy: () => Boolean(state.anim),
+    get view() {
+      return viewMode;
+    },
+    setView(m) {
+      viewMode = m === '3d' ? '3d' : '2d';
+      localStorage.setItem('billiardsView', viewMode);
+      fitCamera();
+    },
     sound,
     setBackground(c) {
       scene.background = new T.Color(c);

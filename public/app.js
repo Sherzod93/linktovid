@@ -1598,7 +1598,7 @@ async function drawBilliards3d() {
   }
   if (!blCreating) {
     $('billiards3d').textContent = 'Stol yuklanmoqda…';
-    blCreating = import('./billiards3d.js?v=14' /* ?v= — поднять при правке модуля */)
+    blCreating = import('./billiards3d.js?v=15' /* ?v= — поднять при правке модуля */)
       .then((mod) => {
         bl = mod.createBilliards3d($('billiards3d'), {
           background: 0x15171f,
@@ -1680,8 +1680,10 @@ async function renderBilliards(v) {
   if (v.left !== null && !v.status.over) tick = setInterval(() => view === v && setStatus(...say()), 1000);
   const snd = bl?.sound;
   const soundBtn = snd ? button(snd.muted ? '🔇 Ovoz' : '🔊 Ovoz', () => (snd.setMuted(!snd.muted), snd.unlock(), render(view)), 'ghost') : null;
-  if (v.status.over) return actions(v.rematch ? button('🔄 Yana oʻynash', () => run('rematch'), 'go') : againBtn(), soundBtn);
-  return actions(me ? button('Taslim boʻlish', () => run('resign'), 'danger') : null, soundBtn);
+  // вид стола: 2D (сверху, по умолчанию) или 3D (с наклона); выбор помнится на телефоне
+  const viewBtn = bl ? button(bl.view === '2d' ? '🧊 3D' : '🔲 2D', () => (bl.setView(bl.view === '2d' ? '3d' : '2d'), render(view)), 'ghost') : null;
+  if (v.status.over) return actions(v.rematch ? button('🔄 Yana oʻynash', () => run('rematch'), 'go') : againBtn(), viewBtn, soundBtn);
+  return actions(me ? button('Taslim boʻlish', () => run('resign'), 'danger') : null, viewBtn, soundBtn);
 }
 
 function rowOfBacks(n) {
