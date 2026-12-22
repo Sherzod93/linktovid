@@ -1598,7 +1598,7 @@ async function drawBilliards3d() {
   }
   if (!blCreating) {
     $('billiards3d').textContent = 'Stol yuklanmoqda…';
-    blCreating = import('./billiards3d.js?v=29' /* ?v= — поднять при правке модуля */)
+    blCreating = import('./billiards3d.js?v=30' /* ?v= — поднять при правке модуля */)
       .then((mod) => {
         bl = mod.createBilliards3d($('billiards3d'), {
           background: 0x15171f,
@@ -1653,7 +1653,7 @@ async function renderBilliards(v) {
     const tips = [
       ['👆', 'Kiyni barmoq bilan ushlab, oq shar atrofida aylantiring — shar kiyning qarama-qarshi tomoniga ketadi. ◀ ▶ — aniq toʻgʻrilash'],
       ['➡️', 'Pastdagi «Kuch» chizigʻini oʻngga torting va qoʻyib yuboring — zarba'],
-      ['🔄', '3D: ↺ ↻ tugmalari yoki ikki barmoq bilan stolni aylantiring, ⌂ — joyiga qaytarish'],
+      ['🔄', '3D: ↺ ↻ tugmalari yoki ikki barmoq bilan stolni aylantiring, ikki barmoqni ochib-yopib kattalashtiring, ⌂ — joyiga qaytarish'],
       ['⚪', 'Pastdagi oq doira: tepasini bossangiz — shar oldinga ketadi, pastini — orqaga qaytadi, chap-oʻngini — bortdan oʻsha tomonga buriladi'],
     ].filter(Boolean);
     const box = el('div', 'bw-tips');
