@@ -52,8 +52,9 @@ export function createChess3d(container, { onTap, background, onReady }) {
   scene.fog = new T.Fog(background, 16, 30);
   const camera = new T.PerspectiveCamera(44, width() / height(), 0.1, 100);
 
-  scene.add(new T.HemisphereLight(0xfff6e6, 0x5d7a4a, 1.6));
-  const sun = new T.DirectionalLight(0xffffff, 2.2);
+  // тёплое солнце ярче рассеянного света — у фигур и доски появляется светлая и теневая сторона
+  scene.add(new T.HemisphereLight(0xfff6e6, 0x5d7a4a, 1.3));
+  const sun = new T.DirectionalLight(0xfff0d2, 2.6);
   sun.position.set(-5, 12, 7);
   scene.add(sun);
 
@@ -75,29 +76,122 @@ export function createChess3d(container, { onTap, background, onReady }) {
 
   // ---------- остров с доской ----------
   const flat = (color) => new T.MeshLambertMaterial({ color });
+  // Текстуры рисуются на холсте: дерево с волокнами для доски и рамы, трава и земля с неровным цветом.
+  // Случайные числа — свой генератор с зерном: доска у всех и при каждом открытии одинаковая.
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const canvasTex = (size, draw) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    draw(c.getContext('2d'), size);
+    const t = new T.CanvasTexture(c);
+    t.colorSpace = T.SRGBColorSpace;
+    return t;
+  };
+  const wood = (base, grain, edge = 0.3) =>
+    canvasTex(256, (g, s) => {
+      g.fillStyle = base;
+      g.fillRect(0, 0, s, s);
+      // волокна: много тонких чуть волнистых линий вдоль одной стороны, пара широких тёмных полос
+      for (let i = 0; i < 70; i++) {
+        const y = rnd() * s;
+        const wave = 2 + rnd() * 5;
+        const phase = rnd() * 6;
+        g.strokeStyle = grain;
+        g.globalAlpha = 0.06 + rnd() * 0.2;
+        g.lineWidth = 0.6 + rnd() * (i < 6 ? 7 : 1.6);
+        g.beginPath();
+        for (let x = 0; x <= s; x += 16) g.lineTo(x, y + Math.sin(x / 50 + phase) * wave);
+        g.stroke();
+      }
+      g.globalAlpha = 1;
+      if (edge) {
+        // к краям клетка темнее — видно, что доска набрана из отдельных плашек
+        const e = g.createLinearGradient(0, 0, s, 0);
+        const v = g.createLinearGradient(0, 0, 0, s);
+        for (const k of [e, v]) {
+          k.addColorStop(0, `rgba(0,0,0,${edge})`);
+          k.addColorStop(0.05, 'rgba(0,0,0,0)');
+          k.addColorStop(0.95, 'rgba(0,0,0,0)');
+          k.addColorStop(1, `rgba(0,0,0,${edge})`);
+          g.fillStyle = k;
+          g.fillRect(0, 0, s, s);
+        }
+      }
+    });
+  const mottled = (base, spots, n) =>
+    canvasTex(512, (g, s) => {
+      g.fillStyle = base;
+      g.fillRect(0, 0, s, s);
+      for (let i = 0; i < n; i++) {
+        g.fillStyle = spots[i % spots.length];
+        g.globalAlpha = 0.1 + rnd() * 0.22;
+        g.beginPath();
+        g.ellipse(rnd() * s, rnd() * s, 2 + rnd() * 14, 1 + rnd() * 6, rnd() * 3, 0, Math.PI * 2);
+        g.fill();
+      }
+    });
+  const textured = (map) => new T.MeshLambertMaterial({ map });
+  // доска — клён и орех; по три разных плашки каждого цвета, повёрнутые по-разному: клетки не одинаковые
   const tileGeo = new T.BoxGeometry(1, 0.14, 1);
-  const lightMat = flat(0xe6edc4);
-  const darkMat = flat(0x79a659);
+  const lightMats = [0, 1, 2].map(() => textured(wood('#ecd6a8', '#b08a4e')));
+  const darkMats = [0, 1, 2].map(() => textured(wood('#8c5a33', '#3f2412')));
   const tiles = new T.Group();
   for (let f = 0; f < 8; f++) {
     for (let r = 0; r < 8; r++) {
-      const m = new T.Mesh(tileGeo, (f + r) % 2 ? lightMat : darkMat);
+      const m = new T.Mesh(tileGeo, ((f + r) % 2 ? lightMats : darkMats)[(f * 3 + r * 5) % 3]);
       m.position.set(f - 3.5, -0.07, 3.5 - r);
+      m.rotation.y = ((f * 7 + r * 3) % 2) * Math.PI;
       tiles.add(m);
     }
   }
   scene.add(tiles);
-  const frame = new T.Mesh(new T.BoxGeometry(9, 0.3, 9), flat(0x8a5a33));
+  const frame = new T.Mesh(new T.BoxGeometry(9, 0.3, 9), textured(wood('#5a3519', '#231107', 0.22)));
   frame.position.y = -0.2;
   scene.add(frame);
-  const grass = new T.Mesh(new T.CylinderGeometry(8.2, 7.6, 0.5, 10), flat(0x8fc069));
+  // светлая полоска-инкрустация вокруг поля и мягкая тень доски на траве
+  const inlay = new T.Mesh(new T.RingGeometry(4.03 * Math.SQRT2, 4.1 * Math.SQRT2, 4, 1), new T.MeshBasicMaterial({ color: 0xd9b979 }));
+  inlay.rotation.x = -Math.PI / 2;
+  inlay.rotation.z = Math.PI / 4;
+  inlay.position.y = -0.048;
+  scene.add(inlay);
+  const softTex = canvasTex(128, (g, s) => {
+    const k = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    k.addColorStop(0, 'rgba(0,0,0,0.6)');
+    k.addColorStop(0.5, 'rgba(0,0,0,0.34)');
+    k.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = k;
+    g.fillRect(0, 0, s, s);
+  });
+  const softMat = new T.MeshBasicMaterial({ map: softTex, transparent: true, depthWrite: false });
+  const softGeo = new T.PlaneGeometry(1, 1);
+  softGeo.rotateX(-Math.PI / 2);
+  // тень-пятно: солнце слева-спереди, тень уходит вправо-назад
+  const blob = (x, y, z, size, parent = scene) => {
+    const m = new T.Mesh(softGeo, softMat);
+    m.position.set(x + size * 0.12, y, z - size * 0.16);
+    m.scale.set(size, 1, size);
+    parent.add(m);
+    return m;
+  };
+  const boardShade = canvasTex(256, (g, s) => {
+    g.shadowColor = 'rgba(0,0,0,0.55)';
+    g.shadowBlur = 26;
+    g.fillStyle = 'rgba(0,0,0,0.5)';
+    g.fillRect(44, 44, s - 88, s - 88);
+  });
+  const boardShadow = new T.Mesh(softGeo, new T.MeshBasicMaterial({ map: boardShade, transparent: true, depthWrite: false }));
+  boardShadow.position.set(0.35, -0.295, -0.45);
+  boardShadow.scale.set(13.6, 1, 13.6);
+  scene.add(boardShadow);
+  const grass = new T.Mesh(new T.CylinderGeometry(8.2, 7.6, 0.5, 24), textured(mottled('#86b85f', ['#6ea04a', '#a3cf78', '#5d9140', '#b5d68a'], 2600)));
   grass.position.y = -0.55;
   scene.add(grass);
-  const earth = new T.Mesh(new T.CylinderGeometry(7.6, 1.2, 5, 10), flat(0x8b6a4a));
+  const earth = new T.Mesh(new T.CylinderGeometry(7.6, 1.2, 5, 24), textured(mottled('#86664a', ['#6b4f37', '#9c7b5c', '#5a4230'], 900)));
   earth.position.y = -3.3;
   scene.add(earth);
   // деревья и камни по краю — не перед камерой
-  const treeGeo = [new T.CylinderGeometry(0.12, 0.18, 0.8, 6), new T.ConeGeometry(0.75, 1.3, 7), new T.ConeGeometry(0.55, 1, 7)];
+  const treeGeo = [new T.CylinderGeometry(0.12, 0.18, 0.8, 10), new T.ConeGeometry(0.75, 1.3, 14), new T.ConeGeometry(0.55, 1, 14)];
   const trunk = flat(0x7a5232);
   const leaves = [flat(0x4f8f3a), flat(0x6aa84f)];
   const tree = (x, z, s) => {
@@ -112,6 +206,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
     g.position.set(x, -0.3, z);
     g.scale.setScalar(s);
     scene.add(g);
+    blob(x, -0.29, z, 2.2 * s);
   };
   [[-6.4, -3, 1.2], [6.3, -2.2, 1], [-6.6, 1.5, 0.9], [6.5, 2.4, 1.1], [-4.4, -6, 1], [4.5, -5.9, 1.3]].forEach((t) => tree(...t));
   const rockGeo = new T.DodecahedronGeometry(0.35);
@@ -121,6 +216,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
     r.position.set(x, -0.25, z);
     r.scale.set(1 + (i % 2) * 0.5, 0.7, 1);
     scene.add(r);
+    blob(x, -0.29, z, 1.1);
   });
   // буквы и цифры по рамке
   const label = (text, x, z) => {
@@ -278,6 +374,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
     const base = new T.Mesh(baseGeo, baseMat[code[0]]);
     base.position.y = 0.006;
     root.add(base);
+    blob(0, 0.003, 0, 0.6 + HEIGHT[code[1]] * 0.45, root); // тень фигуры: чем выше фигура, тем длиннее
     const b = badge(code);
     b.position.y = HEIGHT[code[1]] + 0.16;
     root.add(b);
@@ -362,7 +459,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
   const graveyard = new T.Group();
   scene.add(graveyard);
   // скамья за дальним краем поднимает побитых над головами последней горизонтали
-  const benchMat = flat(0x9b6b3f);
+  const benchMat = textured(wood('#9b6b3f', '#4a2c14', 0.12));
   const bench = new T.Mesh(new T.BoxGeometry(7, 0.8, 0.75), benchMat);
   bench.position.set(0, 0.1, -6.1); // верх скамьи — y 0.5; переставляется по стороне камеры
   scene.add(bench);
