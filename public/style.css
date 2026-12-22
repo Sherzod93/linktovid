@@ -53,6 +53,21 @@ header h1 { margin: 0; font-size: 20px; }
 .player .cap .cnt sup { position: absolute; top: -7px; right: -7px; min-width: 13px; height: 13px; padding: 0 2px; border-radius: 7px;
   background: var(--accent); color: var(--accent-text); font-size: 9px; font-weight: 700; line-height: 13px; text-align: center; }
 .player .you { margin-left: auto; color: var(--hint); font-size: 13px; }
+/* шахматы и шашки: блок игрока в цвет его фигур */
+.player.side-w { background: #fbfaf7; color: #1b1b1b; border: 1px solid #0002; }
+.player.side-b { background: #26221f; color: #f3f1ee; border: 1px solid #0006; }
+.player.side-w .you, .player.side-w .note { color: #6b6b6b; }
+.player.side-b .you, .player.side-b .note { color: #b9b3ad; }
+.player.side-w .cap, .player.side-b .cap { color: inherit; }
+.player.side-w .dot, .player.side-b .dot { display: none; } /* цвет и так виден по блоку */
+.player .pct { margin-left: auto; font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; }
+.player .pct + .you { margin-left: 8px; }
+/* полоска шансов */
+.winbar { display: flex; height: 18px; border-radius: 9px; overflow: hidden; border: 1px solid #0003; font-size: 11px; font-weight: 700; line-height: 16px; }
+.winbar span { flex-basis: 0; min-width: 0; overflow: hidden; white-space: nowrap; padding: 0 6px; transition: flex-grow .5s ease; }
+.winbar .w { background: #fbfaf7; color: #1b1b1b; text-align: left; }
+.winbar .b { background: #26221f; color: #f3f1ee; text-align: right; }
+.viewers { color: var(--hint); font-size: 13px; padding: 2px 4px; }
 
 /* доска в деревянной рамке; в режиме 3D (.stage.d3) — наклонена, фигуры стоят на ней */
 .stage { --tilt: 0deg; perspective: 1100px; perspective-origin: 50% 0; }

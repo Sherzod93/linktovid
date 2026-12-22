@@ -89,7 +89,8 @@ export function chessBotMove(fen, budgetMs = 1500) {
 // ---------- шашки: перебор полных ходов с отсечением, глубина — по уровню ----------
 
 /** engine — объект checkers (tap/status), clone — копия состояния. */
-export function checkersBotMoves(engine, s, depth = 6, { noise = 5, fallback = depth, budgetMs = Infinity } = {}) {
+// onScore(v) — оценка лучшего хода (для стороны, которая ходит) после каждой законченной глубины
+export function checkersBotMoves(engine, s, depth = 6, { noise = 5, fallback = depth, budgetMs = Infinity, onScore = null } = {}) {
   const clone = (x) => ({ ...x, b: x.b.map((p) => p && { ...p }), captured: new Set(x.captured), targets: [...x.targets] });
 
   // все полные ходы: последовательность нажатий и позиция после хода
@@ -154,6 +155,7 @@ export function checkersBotMoves(engine, s, depth = 6, { noise = 5, fallback = d
         best = m.seq;
       }
     }
+    if (best) onScore?.(bestScore);
     return best;
   };
   // сначала гарантированный ход на fallback, затем — глубже, если успеваем
@@ -166,6 +168,19 @@ export function checkersBotMoves(engine, s, depth = 6, { noise = 5, fallback = d
     }
   }
   return best; // нажатия: [откуда, куда, (куда дальше при серии взятий)…]
+}
+
+/**
+ * Шансы белых в шашках, %: перебор как у бота (fallback-глубина гарантированно, глубже — пока есть время),
+ * оценка — материал в сотых шашки, переводится в вероятность. Конец игры — 0 или 100.
+ */
+export function checkersWinPct(engine, s, { depth = 6, fallback = 4, budgetMs = 300 } = {}) {
+  if (engine.status(s).over) return s.turn === 'w' ? 0 : 100;
+  let score = null;
+  checkersBotMoves(engine, s, depth, { noise: 0, fallback, budgetMs, onScore: (v) => (score = v) });
+  if (score === null) return null;
+  const mine = score >= 90000 ? 100 : score <= -90000 ? 0 : 100 / (1 + Math.exp(-score / 200)); // +1 шашка ≈ 62%
+  return s.turn === 'w' ? mine : 100 - mine;
 }
 
 /**

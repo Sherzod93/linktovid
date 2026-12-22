@@ -271,8 +271,9 @@ function setStatus(text, kind = '') {
   $('status').textContent = text;
 }
 
-function playerRow(color, name, isMe, active, note, extra) {
-  const row = el('div', 'player' + (active ? ' active' : ''));
+// side — блок в цвет фигур игрока (шахматы, шашки): белые — светлый, чёрные — тёмный
+function playerRow(color, name, isMe, active, note, extra, side = false) {
+  const row = el('div', 'player' + (active ? ' active' : '') + (side && color ? ` side-${color}` : ''));
   row.append(el('span', 'dot ' + (color ?? '')), el('span', '', name));
   if (extra) row.append(extra);
   if (note) row.append(el('span', 'note', note));
@@ -433,8 +434,23 @@ function renderDuel(v) {
   const [top, bottom] = me === 'b' ? ['w', 'b'] : ['b', 'w'];
   for (const [c, where] of [[top, 'players'], [bottom, 'players-bottom']]) {
     const p = v.players[c];
-    $(where).append(playerRow(c, p.name, p.id === v.you.id, v.phase === 'playing' && v.turn === c, null, capturedBy(v, c)));
+    const row = playerRow(c, p.name, p.id === v.you.id, v.phase === 'playing' && v.turn === c, null, capturedBy(v, c), true);
+    if (v.winW !== null && v.winW !== undefined) row.insertBefore(el('span', 'pct', `${c === 'w' ? v.winW : 100 - v.winW}%`), row.querySelector('.you')); // перед «siz»
+    $(where).append(row);
   }
+  // полоска шансов между соперником и доской: слева светлая часть — белые, справа тёмная — чёрные
+  if (v.winW !== null && v.winW !== undefined) {
+    const bar = el('div', 'winbar');
+    bar.title = 'Gʻalaba ehtimoli';
+    const w = el('span', 'w', `${v.winW}%`);
+    const b = el('span', 'b', `${100 - v.winW}%`);
+    w.style.flexGrow = String(Math.max(v.winW, 0.0001));
+    b.style.flexGrow = String(Math.max(100 - v.winW, 0.0001));
+    bar.append(w, b);
+    $('players').append(bar);
+  }
+  // кто смотрит партию
+  if (v.viewers?.length) $('players-bottom').append(el('div', 'viewers', `👁 Tomosha qilyapti (${v.viewers.length}): ${v.viewers.join(', ')}`));
   const check = v.game === 'chess' && v.check;
   if (v.status.over) {
     const who = v.status.winner ? ` Gʻolib: ${v.players[v.status.winner].name}.` : '';

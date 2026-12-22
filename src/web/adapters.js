@@ -12,6 +12,7 @@
 //   Необязательные: soloBots [от, до] — сколько ботов предложить в чате с ботом;
 //   autoAct(room, level), legalCount(room), opening(room) — автопилот владельца (шахматы, шашки);
 //   suggest(room) → { from, to: [клетки] } — лучший ход для подсказки владельцу, позиция не меняется;
+//   evaluate(room) → шансы белых, % (или null) — полоска шансов в шахматах и шашках (rooms.evaluateSoon);
 //   simultaneous — ходят все сразу, а не по очереди (мафия); deadline(room) → время (мс),
 //   когда фаза кончится сама, и timeout(room) — что тогда сделать;
 //   prepare(room) → Promise — дописать состояние после begin, пока room.state.loading (вопросы викторины);
@@ -24,7 +25,8 @@ import { bura, points, MIN_PLAYERS, MAX_PLAYERS } from '../games/bura.js';
 import { mafia, top, ROLE, EXTEND_SEC, NIGHT_SEC, DAY_SEC, huntersCount, MIN_PLAYERS as MAFIA_MIN, MAX_PLAYERS as MAFIA_MAX } from '../games/mafia-core.js';
 import * as quiz from '../games/quiz.js';
 import { shuffle, esc } from '../games/util.js';
-import { checkersBotMoves, CHECKERS_LEVELS } from '../games/ai.js';
+import { checkersBotMoves, checkersWinPct, CHECKERS_LEVELS } from '../games/ai.js';
+import { stockfishEval } from '../games/stockfish.js';
 
 
 export const BOT_ID = 0; // бот в шахматах и шашках; боты буры и мафии — отрицательные id
@@ -136,6 +138,7 @@ const chessRoom = {
   },
   legalCount: (room) => room.state.c.moves().length,
   opening: (room) => room.state.c.history().length < 10,
+  evaluate: (room) => stockfishEval(room.state.c.fen()),
   // подсказка: сильнейший уровень считает ход на копии партии
   async suggest(room) {
     const c = new Chess();
@@ -201,6 +204,8 @@ const checkersRoom = {
     return own.reduce((n, i) => n + each(i), 0);
   },
   opening: (room) => room.state.b.filter(Boolean).length === 24, // пока никого не взяли
+  // посреди серии взятий позицию не оцениваем — ход не закончен, шансы прежние
+  evaluate: (room) => (room.state.chain === null ? checkersWinPct(checkers, structuredClone(room.state)) : null),
   // подсказка: ход сильнейшего уровня на копии — откуда и куда (при серии взятий — все клетки по очереди)
   suggest(room) {
     const s = room.state;

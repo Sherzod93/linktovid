@@ -48,7 +48,8 @@ function start() {
   return e;
 }
 
-function ask(fen, level) {
+// onInfo(line) — строки «info …» до bestmove (оценка позиции)
+function ask(fen, level, onInfo = null) {
   return new Promise((resolve, reject) => {
     const e = engine ?? start();
     const timer = setTimeout(() => {
@@ -57,6 +58,7 @@ function ask(fen, level) {
       reject(new Error('stockfish: нет ответа'));
     }, TIMEOUT_MS);
     e.onLine = (line) => {
+      if (onInfo && line.startsWith('info ')) onInfo(line);
       const m = /^bestmove (\S+)/.exec(line);
       if (!m) return;
       clearTimeout(timer);
@@ -79,6 +81,38 @@ export function stockfishMove(fen, levelIndex = DEFAULT_LEVEL) {
       console.error(err.message, '— ходит встроенный перебор');
       return chessBotMove(fen);
     }
+  });
+  queue = job.catch(() => {});
+  return job;
+}
+
+/** «score cp 35» / «score mate -3» (с точки зрения того, чей ход) → шансы белых, %. */
+export function winPctFromInfo(line, turn) {
+  const m = / score (cp|mate) (-?\d+)/.exec(line);
+  if (!m) return null;
+  const n = Number(m[2]);
+  // формула Lichess: перевес в сотых пешки → вероятность выигрыша
+  let pct = m[1] === 'mate' ? (n > 0 ? 100 : 0) : 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * n)) - 1);
+  if (m[1] === 'mate' && n === 0) pct = 0; // мат уже стоит — проиграл тот, чей ход
+  return turn === 'w' ? pct : 100 - pct;
+}
+
+const EVAL_LEVEL = { skill: 20, limit: 'movetime 250' };
+
+/** Шансы белых в позиции, % (0–100), или null — движок не ответил. Та же очередь, что у ходов бота. */
+export function stockfishEval(fen) {
+  const turn = fen.split(' ')[1];
+  const job = queue.then(async () => {
+    let pct = null;
+    try {
+      await ask(fen, EVAL_LEVEL, (line) => {
+        const p = winPctFromInfo(line, turn);
+        if (p !== null) pct = p;
+      });
+    } catch (err) {
+      console.error(err.message, '— оценка позиции пропущена');
+    }
+    return pct;
   });
   queue = job.catch(() => {});
   return job;

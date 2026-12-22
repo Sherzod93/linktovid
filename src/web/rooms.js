@@ -74,10 +74,14 @@ export function view(room, uid) {
     min: a.min,
     max: a.max,
     noBots: Boolean(a.noBots),
+    // зрители: открыли комнату, но не играют (каждый один раз, хоть с двух устройств)
+    viewers: [...new Set([...room.subs].map((s) => s.uid))].filter((id) => !room.players.includes(id)).map((id) => room.names.get(id) ?? 'Mehmon'),
   };
   if (!room.state) return { ...base, phase: 'waiting' };
   const st = room.over ?? a.status(room);
-  return { ...base, phase: st.over ? 'over' : 'playing', ...a.view(room, uid, st) };
+  // шансы белых, %: игра кончилась — 100, 0 или 50; не досчитали ещё ни разу — 50
+  const winW = a.evaluate ? (st.over ? (st.winner === 'w' ? 100 : st.winner === 'b' ? 0 : 50) : room.eval?.w ?? 50) : null;
+  return { ...base, phase: st.over ? 'over' : 'playing', ...a.view(room, uid, st), winW };
 }
 
 /** Строки для сообщения комнаты в группе: игроки и итог. */
@@ -98,6 +102,7 @@ function changed(room, event) {
   // кончившейся игре готовить нечего: 20.12.2026 игрок вышел из «Millioner», пока писались вопросы, loading так и
   // остался — и комната просила у Gemini новые вопросы по кругу, пока не съела весь дневной лимит (~950 запросов)
   if (a.prepare && room.state?.loading && !room.preparing && !room.over) prepare(room);
+  if (a.evaluate && room.state && !room.over) evaluateSoon(room);
   // фаза по времени (мафия): кончилась — итог фазы и рассылка
   const at = !room.over && room.state && a.deadline ? a.deadline(room) : null;
   if (at !== room.timerAt) {
@@ -114,6 +119,33 @@ function phaseTimeout(room, at) {
   room.timerAt = null;
   a.timeout(room);
   settle(room, 'move');
+}
+
+/** Разослать всем открывшим комнату их вид — без хода и сохранения (шансы посчитались, зритель пришёл или ушёл). */
+export function broadcast(room) {
+  for (const sub of room.subs) sub.send(view(room, sub.uid));
+}
+
+// Шансы сторон (шахматы — Stockfish, шашки — перебор бота): считаются после хода в фоне, по готовности —
+// рассылка. Пока считаются — видны прежние. Ход сделали раньше, чем досчитали, — сразу новая оценка.
+function evaluateSoon(room) {
+  const a = rules(room);
+  const key = a.posKey(room);
+  if (room.evaluating || room.eval?.key === key) return;
+  room.evaluating = true;
+  const state = room.state;
+  Promise.resolve()
+    .then(() => a.evaluate(room))
+    .then((w) => {
+      if (w === null || w === undefined || room.state !== state || a.posKey(room) !== key) return;
+      room.eval = { key, w: Math.round(w) };
+      broadcast(room);
+    })
+    .catch((e) => console.error(new Date().toISOString(), 'оценка позиции:', e.message))
+    .finally(() => {
+      room.evaluating = false;
+      if (!room.over && room.state && a.posKey(room) !== key) evaluateSoon(room);
+    });
 }
 
 // Состояние, которое пишется долго (вопросы викторины от ИИ): игра уже идёт с loading, по готовности —
@@ -146,7 +178,7 @@ async function botStep(room) {
 // ---------- сохранение комнат в файл ----------
 // Map, Set и партия chess.js в JSON не ложатся — кодируются метками. Подписки на поток, таймеры и
 // флаги «бот думает» не сохраняются: после загрузки всё это заводится заново (changed).
-const RUNTIME = new Set(['subs', 'onChange', 'timer', 'timerAt', 'botPending', 'botBusy', 'autoFor', 'preparing']);
+const RUNTIME = new Set(['subs', 'onChange', 'timer', 'timerAt', 'botPending', 'botBusy', 'autoFor', 'preparing', 'evaluating']);
 const SAVE_DELAY_MS = 1000;
 let saveFile = null;
 let saveTimer = null;
@@ -211,7 +243,7 @@ export function persistRooms(file, attach = () => {}) {
   for (const r of saved?.rooms ?? []) {
     if (Date.now() - r.touched > IDLE_MS || !ADAPTERS[r.game]) continue;
     if (r.state && ADAPTERS[r.game].stateOk?.(r.state) === false) continue; // сохранено прежней версией правил
-    const room = { ...r, subs: new Set(), onChange: null, timer: null, timerAt: 0, botPending: false, botBusy: false, autoFor: null, preparing: false };
+    const room = { ...r, subs: new Set(), onChange: null, timer: null, timerAt: 0, botPending: false, botBusy: false, autoFor: null, preparing: false, evaluating: false };
     rooms.set(room.id, room);
     attach(room);
     changed(room, 'restore'); // боты, таймер фазы и автопилот — заново
@@ -417,6 +449,7 @@ function begin(room, level, colors) {
   room.undo = [];
   room.undoAsk = null;
   room.undoNo = null;
+  room.eval = null; // шансы прошлой партии
   changed(room, 'start');
 }
 
