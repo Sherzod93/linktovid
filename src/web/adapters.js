@@ -626,10 +626,16 @@ const bowlingRoom = {
   max: bowling.MAX_PLAYERS,
   autoStart: false, // в группе набираются игроки, начинает открывший комнату
   levels: null,
-  noBots: true,
+  botLevels: bowling.BOT_LEVELS, // бот садится за дорожку как игрок; силу выбирают при добавлении
+  soloBots: [0, 5], // в чате с ботом: 0 — играть одному
   again: true,
   againAny: true,
   stateOk: (s) => Array.isArray(s?.order) && Array.isArray(s?.rack),
+  async botAct(room) {
+    const s = room.state;
+    const id = bowling.current(s);
+    return bowling.roll(s, id, bowling.botThrow(s.rack, room.botLevel?.[id] ?? 1)) === null;
+  },
   begin(room) {
     room.state = bowling.create(room.players);
   },

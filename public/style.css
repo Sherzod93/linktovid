@@ -590,3 +590,12 @@ body.qz-show .qz-modal-title { color: #ffd36b; }
 .player .clock.live { background: var(--accent); color: var(--accent-text); }
 .player .clock.low { color: #fff; background: #d23; }
 .player .clock + .you { margin-left: 6px; }
+
+/* боулинг: шкала силы броска справа на дорожке */
+#bowling3d { position: relative; }
+.bw-power { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.bw-power.on { opacity: 1; }
+.bw-power-bar { width: 16px; height: 160px; border-radius: 8px; background: rgba(255,255,255,.18); border: 2px solid rgba(255,255,255,.7); display: flex; align-items: flex-end; overflow: hidden; }
+.bw-power-fill { width: 100%; height: 3%; transition: height .06s linear; }
+.bw-power-n { color: #fff; font-weight: 700; font-size: 13px; text-shadow: 0 1px 2px #000; }
+.bw-power-spin { color: #ffd54a; font-size: 11px; text-shadow: 0 1px 2px #000; white-space: nowrap; min-height: 14px; }

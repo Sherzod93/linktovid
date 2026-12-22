@@ -97,7 +97,7 @@ export function createWebServer({ botToken, checkMember, isOwner, admin = null }
         if (info.noBots) error = start(room, who.user.id, true); // викторина: играет один, без ботов
         else if (bots === null) error = addBot(room, who.user.id, body.level, true);
         else {
-          for (let i = 0; i < bots; i++) addBot(room, who.user.id, null, true);
+          for (let i = 0; i < bots; i++) addBot(room, who.user.id, body.level ?? null, true);
           error = start(room, who.user.id, true);
         }
         if (error) return send(res, 409, { error });

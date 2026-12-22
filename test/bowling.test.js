@@ -65,3 +65,39 @@ test('один игрок доигрывает 10 фреймов, выход в�
   assert.equal(m.deadline, null, 'остался один — без таймера');
   assert.equal(b.ranking(m)[0].id, 2);
 });
+
+test('бот: чемпион в среднем сильнее новичка, бросок в пределах правил', () => {
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const game = (lv) => {
+    const s = b.create([1], 0);
+    while (!s.done) b.roll(s, 1, b.botThrow(s.rack, lv, rnd));
+    return b.score(s.rolls[1]).total;
+  };
+  let weak = 0;
+  let strong = 0;
+  for (let i = 0; i < 8; i++) {
+    weak += game(0);
+    strong += game(3);
+  }
+  assert.ok(strong > weak, `чемпион ${strong / 8} > новичок ${weak / 8}`);
+  const t = b.botThrow(b.fullRack(), 2, rnd);
+  assert.deepEqual(b.validThrow(t), t);
+});
+
+test('комната: бот садится за дорожку и бросает сам', async () => {
+  const { createRoom, join, addBot, start } = await import('../src/web/rooms.js');
+  const { ADAPTERS } = await import('../src/web/adapters.js');
+  const room = createRoom({ game: 'bowling', chatId: null });
+  join(room, { id: 41, first_name: 'Ali' });
+  assert.equal(addBot(room, 41, 3), null);
+  assert.match(room.names.get(-1), /Chempion/);
+  assert.equal(start(room, 41), null);
+  const s = room.state;
+  b.roll(s, 41, { x: 0.45, angle: 0.06, speed: 8, spin: 0 });
+  b.roll(s, 41, { x: 0.45, angle: 0.06, speed: 8, spin: 0 });
+  assert.equal(b.current(s), -1);
+  assert.equal(await ADAPTERS.bowling.botAct(room), true);
+  assert.equal(s.last.by, -1);
+  clearTimeout(room.timer);
+});

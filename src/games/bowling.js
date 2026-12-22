@@ -301,7 +301,8 @@ export function create(ids, now = Date.now()) {
 }
 
 const active = (s) => s.order.filter((id) => !s.out.includes(id));
-const setDeadline = (s, now) => (s.deadline = !s.done && active(s).length > 1 ? now + TURN_SEC * 1000 : null);
+// таймер — только когда людей (id > 0) больше одного: против бота и одному спешить некуда
+const setDeadline = (s, now) => (s.deadline = !s.done && active(s).filter((id) => id > 0).length > 1 ? now + TURN_SEC * 1000 : null);
 export const current = (s) => (s.done ? null : s.order[s.cur]);
 
 // какой это бросок во фрейме (1…3)
@@ -382,3 +383,38 @@ export const ranking = (s) =>
   s.order
     .map((id) => ({ id, ...score(s.rolls[id]), out: s.out.includes(id) }))
     .sort((a, b) => a.out - b.out || b.total - a.total);
+
+// ---------- бот ----------
+// Сила — разброс рук: куда целится (карман или середина оставшихся кеглей), насколько промахивается.
+// Сильные бросают хуком; чемпион из двух бросков «в голове» выбирает лучший. Средний счёт (симуляция, 22.12.2026):
+// Oson ~110, Oʻrtacha ~140, Kuchli ~165, Chempion ~210.
+export const BOT_LEVELS = ['Oson', 'Oʻrtacha', 'Kuchli', 'Chempion'];
+const BOT_HANDS = [
+  { x: 0.16, a: 0.008, s: 1.6, hook: false, tries: 1 },
+  { x: 0.09, a: 0.004, s: 1, hook: false, tries: 1 },
+  { x: 0.05, a: 0.002, s: 0.6, hook: true, tries: 1 },
+  { x: 0.03, a: 0.001, s: 0.4, hook: true, tries: 2 },
+];
+const gauss = (rnd) => {
+  let u = 0;
+  while (!u) u = rnd();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rnd());
+};
+
+/** Бросок бота уровня level по стоящим кеглям rack. */
+export function botThrow(rack, level = 1, rnd = Math.random) {
+  const L = BOT_HANDS[level] ?? BOT_HANDS[1];
+  let t = { x: 0.06, angle: 0, speed: 7.8, spin: 0 };
+  if (rack.length === 10 && L.hook) t = { x: 0.3, angle: 0, speed: 8, spin: -0.3 };
+  if (rack.length < 10 && rack.length) {
+    const xs = rack.map((p) => p.x);
+    t.x = (Math.min(...xs) + Math.max(...xs)) / 2;
+  }
+  let best = null;
+  for (let k = 0; k < L.tries; k++) {
+    const c = validThrow({ x: t.x + gauss(rnd) * L.x, angle: t.angle + gauss(rnd) * L.a, speed: t.speed + gauss(rnd) * L.s, spin: t.spin });
+    const n = L.tries > 1 ? simulate(c, rack).knocked.length : 0;
+    if (!best || n > best.n) best = { c, n };
+  }
+  return best.c;
+}

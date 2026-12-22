@@ -364,6 +364,11 @@ function renderMenu(v) {
     // викторина: бот не нужен, сразу начинаем
     setStatus(g.key === 'bowling' ? '10 freym. Sharni barmoq bilan tepaga surmab otasiz.' : '15 ta savol — oddiydan qiyiniga. Savollarni sunʼiy intellekt tuzadi.');
     box.append(button('▶️ Boshlash', () => startSolo({})));
+  } else if (g.botLevels) {
+    // боулинг: одному или против бота выбранной силы
+    setStatus('10 freym. Yolgʻiz oʻynaysizmi yoki bot bilan?');
+    box.append(button('🎳 Yolgʻiz oʻynash', () => startSolo({ bots: 0 })));
+    g.botLevels.forEach((name, level) => box.append(button(`🤖 ${name} bot bilan`, () => startSolo({ bots: 1, level }))));
   } else if (g.levels) {
     setStatus(g.tcs ? 'Rejim va bot kuchini tanlang:' : 'Bot kuchini tanlang:');
     if (g.tcs) box.append(tcPicker(g.tcs, menuTc, (key) => ((menuTc = key), render(v))));
@@ -436,8 +441,14 @@ function renderWaiting(v) {
       : v.you.creator ? `Kamida ${v.min} kishi kerak — kam boʻlsa botlarni qoʻshing va «Boshlash»ni bosing.` : 'Xonani ochgan odam boshlaydi.';
     setStatus(`Oʻyinchilar: ${v.waiting.length} / ${v.max}. Shu havolani ochganlar qoʻshiladi. ${lead}`);
     if (!v.you.creator) return actions();
+    if (v.botLevels && v.waiting.length < v.max) {
+      // боулинг: бот нужной силы
+      const row = el('div', 'tc-pick');
+      v.botLevels.forEach((name, level) => row.append(button(`🤖 + ${name}`, () => run('bot', { level }), 'ghost')));
+      $('table').append(row);
+    }
     return actions(
-      v.waiting.length < v.max && !v.noBots ? button('🤖 Bot qoʻshish', () => run('bot')) : null,
+      v.waiting.length < v.max && !v.noBots && !v.botLevels ? button('🤖 Bot qoʻshish', () => run('bot')) : null,
       button('▶️ Boshlash', () => run('start')),
     );
   }
@@ -1424,7 +1435,7 @@ async function drawBowling3d() {
   }
   if (!bwCreating) {
     $('bowling3d').textContent = 'Yoʻlak yuklanmoqda…';
-    bwCreating = import('./bowling3d.js?v=3' /* ?v= — поднять при правке модуля */)
+    bwCreating = import('./bowling3d.js?v=4' /* ?v= — поднять при правке модуля */)
       .then((mod) => {
         bw = mod.createBowling3d($('bowling3d'), {
           background: 0x15171f,

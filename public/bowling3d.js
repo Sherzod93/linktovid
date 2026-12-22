@@ -351,6 +351,41 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
     return false;
   }
 
+  // ---------- шкала силы: растёт вместе со скоростью свайпа, после броска показывает итог ----------
+  const meter = document.createElement('div');
+  meter.className = 'bw-power';
+  meter.innerHTML = '<div class="bw-power-bar"><div class="bw-power-fill"></div></div><div class="bw-power-n"></div><div class="bw-power-spin"></div>';
+  container.append(meter);
+  const fill = meter.querySelector('.bw-power-fill');
+  const num = meter.querySelector('.bw-power-n');
+  const spinTag = meter.querySelector('.bw-power-spin');
+  let meterHide = null;
+  function showMeter(speed, spin, final = false) {
+    const pct = Math.round(((speed - LIMITS.speed[0]) / (LIMITS.speed[1] - LIMITS.speed[0])) * 100);
+    fill.style.height = `${Math.max(3, pct)}%`;
+    fill.style.background = `hsl(${120 - pct * 1.2}, 85%, 50%)`; // зелёный → жёлтый → красный
+    num.textContent = `${pct}%`;
+    spinTag.textContent = Math.abs(spin) > 0.15 ? (spin > 0 ? 'aylanish ↷' : '↶ aylanish') : '';
+    meter.classList.add('on');
+    clearTimeout(meterHide);
+    if (final) meterHide = setTimeout(() => meter.classList.remove('on'), 1600);
+  }
+  // сила и закрутка по пути свайпа — одна формула для шкалы и для броска
+  function measure(path) {
+    const a = path[0];
+    const b = path.at(-1);
+    const dy = Math.max(1, a.y - b.y);
+    const tail = path.filter((p) => p.t >= b.t - 120);
+    const t0 = tail[0];
+    const pxms = (t0.y - b.y) / Math.max(16, b.t - t0.t);
+    const speed = clamp(3 + ((pxms - 0.3) / 2.4) * 7, LIMITS.speed);
+    const angle = clamp(((b.x - a.x) / dy) * 0.045, LIMITS.angle);
+    const mid = path[Math.floor(path.length / 2)];
+    const lineX = a.x + ((b.x - a.x) * (a.y - mid.y)) / dy;
+    const spin = clamp(((lineX - mid.x) / dy) * 4, LIMITS.spin);
+    return { speed, angle, spin, dy: a.y - b.y };
+  }
+
   // ---------- свайп ----------
   let pts = null;
   let throwing = false;
@@ -371,6 +406,10 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
       throwing = true;
       pts = pts.slice(-3); // бросок начинается здесь
     }
+    if (throwing && pts.length >= 2) {
+      const m = measure(pts);
+      showMeter(m.speed, m.spin);
+    }
     if (!throwing) {
       // перемещение по линии заступа
       state.x = clamp(state.x + ((p.x - prev.x) / width()) * 1.1, LIMITS.x);
@@ -383,26 +422,19 @@ export function createBowling3d(container, { background, onThrow, onAim }) {
     pts = null;
     if (!throwing || !path || path.length < 3) return;
     throwing = false;
-    const a = path[0];
-    const b = path.at(-1);
-    const dy = a.y - b.y;
-    if (dy < 40) return;
-    // скорость — по последним 120 мс свайпа
-    const tail = path.filter((p) => p.t >= b.t - 120);
-    const t0 = tail[0];
-    const pxms = (t0.y - b.y) / Math.max(16, b.t - t0.t);
-    const speed = clamp(3 + ((pxms - 0.3) / 2.4) * 7, LIMITS.speed);
-    const angle = clamp(((b.x - a.x) / dy) * 0.045, LIMITS.angle);
-    // изгиб: насколько середина пути отходит от прямой
-    const mid = path[Math.floor(path.length / 2)];
-    const lineX = a.x + ((b.x - a.x) * (a.y - mid.y)) / dy;
-    const spin = clamp(((lineX - mid.x) / dy) * 4, LIMITS.spin);
+    // скорость — по последним 120 мс свайпа, закрутка — изгиб пути от прямой
+    const { speed, angle, spin, dy } = measure(path);
+    if (dy < 40) return meter.classList.remove('on');
+    showMeter(speed, spin, true);
     state.canThrow = false;
     aim.visible = false;
     onThrow({ x: Math.round(state.x * 1000) / 1000, angle: Math.round(angle * 10000) / 10000, speed: Math.round(speed * 100) / 100, spin: Math.round(spin * 100) / 100 });
   };
   el.addEventListener('pointerup', finish);
-  el.addEventListener('pointercancel', () => (pts = null));
+  el.addEventListener('pointercancel', () => {
+    pts = null;
+    meter.classList.remove('on');
+  });
 
   // ---------- цикл ----------
   let last = performance.now();

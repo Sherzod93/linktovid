@@ -12,7 +12,9 @@ const IDLE_MS = 24 * 3600 * 1000;
 const BOT_DELAY_MS = 1500; // шахматы, шашки: бот «думает» 1,5 с (владелец: 0,4 с — слишком быстро)
 const BURA_BOT_DELAY_MS = 2200; // в буре ботов несколько — каждый ход должно быть видно (владелец: 1,6 с — всё ещё быстро)
 const MAFIA_BOT_DELAY_MS = 2500; // в мафии бот «думает», ночь не кончается мгновенно
-const botDelay = (game) => ({ bura: BURA_BOT_DELAY_MS, mafia: MAFIA_BOT_DELAY_MS })[game] ?? BOT_DELAY_MS;
+// боулинг: бот ждёт, пока у всех доиграет прошлый бросок (кадры по 20 в секунду, 1,3 с посмотреть, что стоит)
+const bowlingDelay = (room) => (room.state?.last ? room.state.last.frames.length * 50 + 2800 : 1500);
+const botDelay = (room) => (room.game === 'bowling' ? bowlingDelay(room) : ({ bura: BURA_BOT_DELAY_MS, mafia: MAFIA_BOT_DELAY_MS })[room.game] ?? BOT_DELAY_MS);
 const rooms = new Map(); // id → комната
 
 // Автопилот владельца (шахматы, шашки): в его ход играет бот выбранного уровня (по умолчанию сильнейший),
@@ -35,7 +37,7 @@ export { BOT_ID };
 
 /** Что показать в меню Mini App: игры, их уровни ботов и сколько игроков. */
 export const gameList = () =>
-  Object.entries(ADAPTERS).map(([key, a]) => ({ key, title: a.title, levels: a.levels, tcs: a.timeControls ?? null, min: a.min, max: a.max, soloBots: a.soloBots ?? null, noBots: Boolean(a.noBots) }));
+  Object.entries(ADAPTERS).map(([key, a]) => ({ key, title: a.title, levels: a.levels, botLevels: a.botLevels ?? null, tcs: a.timeControls ?? null, min: a.min, max: a.max, soloBots: a.soloBots ?? null, noBots: Boolean(a.noBots) }));
 
 export function createRoom({ game, chatId }) {
   if (!ADAPTERS[game]) throw new Error(`нет игры ${game}`);
@@ -71,6 +73,7 @@ export function view(room, uid) {
     autoLevel: canAuto(room, uid) ? autoLevelOf(room, uid) : null, // уровень автопилота (номер в levels)
     hint: canAuto(room, uid) && room.hint?.uid === uid && room.hint.key === rules(room).posKey(room) ? room.hint.move : null,
     levels: a.levels,
+    botLevels: a.botLevels ?? null,
     tcs: a.timeControls ?? null, // шахматы: режимы часов; tc — выбранный
     tc: room.tc ?? 'none',
     min: a.min,
@@ -147,7 +150,7 @@ function changed(room, event) {
   const a = rules(room);
   if (!room.over && room.state && !room.botPending && isBot(a.turnId(room))) {
     room.botPending = true;
-    setTimeout(() => botStep(room).catch(console.error), botDelay(room.game));
+    setTimeout(() => botStep(room).catch(console.error), botDelay(room));
   }
   scheduleAuto(room);
   // кончившейся игре готовить нечего: 20.12.2026 игрок вышел из «Millioner», пока писались вопросы, loading так и
@@ -547,7 +550,12 @@ export function addBot(room, uid, level, boss = false) {
   if (uid !== room.creator && !boss) return 'Botni xonani ochgan odam qoʻshadi.';
   if (room.players.length >= a.max) return `Joy yoʻq: koʻpi bilan ${a.max} kishi.`;
   room.bots++;
-  room.names.set(-room.bots, `🤖 Bot ${room.bots}`);
+  // боулинг: у каждого бота своя сила (botLevels); по умолчанию — вторая
+  if (a.botLevels) {
+    const lv = Number.isInteger(level) && a.botLevels[level] ? level : 1;
+    room.botLevel = { ...room.botLevel, [-room.bots]: lv };
+    room.names.set(-room.bots, `🤖 Bot ${room.bots} (${a.botLevels[lv]})`);
+  } else room.names.set(-room.bots, `🤖 Bot ${room.bots}`);
   room.players.push(-room.bots);
   changed(room, 'join');
   return null;
