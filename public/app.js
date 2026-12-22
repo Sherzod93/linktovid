@@ -362,7 +362,7 @@ function renderMenu(v) {
   const box = el('div', 'choices');
   if (g.noBots) {
     // викторина: бот не нужен, сразу начинаем
-    setStatus(g.key === 'bowling' ? '10 freym. Sharni barmoq bilan tepaga sermab otasiz.' : '15 ta savol — oddiydan qiyiniga. Savollarni sunʼiy intellekt tuzadi.');
+    setStatus(g.key === 'bowling' ? '10 freym. Sharni barmoq bilan tepaga surmab otasiz.' : '15 ta savol — oddiydan qiyiniga. Savollarni sunʼiy intellekt tuzadi.');
     box.append(button('▶️ Boshlash', () => startSolo({})));
   } else if (g.levels) {
     setStatus(g.tcs ? 'Rejim va bot kuchini tanlang:' : 'Bot kuchini tanlang:');
@@ -1493,7 +1493,7 @@ async function renderBowling(v) {
     if (bwAnim) return ['🎳 Shar ketdi…', 'wait'];
     if (v.status.over) return [v.status.text, 'turn'];
     const left = v.left !== null ? ` · ⏱ ${Math.max(0, Math.round((bowlUntil - Date.now()) / 1000))}` : '';
-    if (v.myTurn) return [`Navbat sizda: ${v.frame + 1}-freym, ${v.ball}-otish. Sharni chap-oʻngga suring, keyin tepaga tez sermang (egri sermasangiz — aylanadi)${left}`, 'turn'];
+    if (v.myTurn) return [`Navbat sizda: ${v.frame + 1}-freym, ${v.ball}-otish. Sharni chap-oʻngga suring, keyin tepaga tez surmang (egri surmasangiz — aylanadi)${left}`, 'turn'];
     return [`Navbat: ${turnName} — ${v.frame + 1}-freym${left}`, ''];
   };
   const bowlUntil = Date.now() + (v.left ?? 0) * 1000;
