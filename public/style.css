@@ -642,3 +642,19 @@ body.qz-show .qz-modal-title { color: #ffd36b; }
 .bl-count { flex: none; min-width: 22px; text-align: right; font-weight: 700; font-size: 15px; }
 /* бильярд 2D: стол вдвое длиннее ширины — рамка выше, чтобы стол встал шире */
 #billiards3d.bl-2d .bl-stage { height: clamp(380px, calc(100vh - 212px), 1000px); }
+
+/* Королевский фон 3D-шахмат и 3D-шашек: бордовая стена со стёганым золотым ромбом и золотой рамой.
+   Холст сцены прозрачный — фон виден вокруг стола. */
+#board3d, #checkers3d {
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(236, 198, 106, 0.22) 0 1.6px, transparent 2.4px) 0 0 / 26px 26px,
+    repeating-linear-gradient(45deg, rgba(236, 198, 106, 0.09) 0 1px, transparent 1px 18.4px),
+    repeating-linear-gradient(-45deg, rgba(236, 198, 106, 0.09) 0 1px, transparent 1px 18.4px),
+    radial-gradient(ellipse at 50% 30%, #8a2036 0%, #56101f 48%, #1d0509 100%);
+  box-shadow: 0 0 0 2px #c9a24b, 0 0 0 5px #2a0810, 0 0 0 6px rgba(201, 162, 75, 0.7), 0 6px 18px rgba(0, 0, 0, 0.35);
+  margin-top: 8px;
+  margin-bottom: 8px;
+  color: #ecc66a;
+}
+#board3d canvas, #checkers3d canvas { border-radius: 14px; }

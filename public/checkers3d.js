@@ -6,9 +6,9 @@
 const T = () => window.THREE;
 
 const COLORS = {
-  light: 0xe8cfa2,
-  dark: 0xb07d52, // светлее обычного ореха — чёрные шашки на нём видны
-  frame: 0x5a3418,
+  light: 0xf0dcb0,
+  dark: 0xa55a34, // красное дерево, но светлое — чёрные шашки на нём видны
+  frame: 0x4a1f12,
   white: 0xf4e9d2,
   black: 0x3b2f2a,
   gold: 0xe8b830,
@@ -22,10 +22,11 @@ export function createCheckers3d(container, { onTap, background }) {
   const width = () => container.clientWidth;
   const height = () => container.clientHeight;
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); // фон — королевская стена, нарисована в CSS под холстом
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(width(), height());
-  renderer.setClearColor(background, 1);
+  renderer.setClearColor(0x000000, 0);
+  void background;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.replaceChildren(renderer.domElement);
@@ -54,6 +55,70 @@ export function createCheckers3d(container, { onTap, background }) {
   frame.receiveShadow = true;
   world.add(frame);
 
+  // Королевский вид (владелец, 22.12.2026): золотая окантовка и уголки доски, круглый стол под бордовым
+  // бархатом с золотым шитьём и золотым ободом.
+  const gold = new THREE.MeshPhongMaterial({ color: COLORS.gold, specular: 0xffffff, shininess: 110 });
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(9.28, 0.1, 9.28), gold);
+  trim.position.y = -0.37;
+  trim.receiveShadow = true;
+  world.add(trim);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(8.16, 0.02, 8.16), gold); // тонкая золотая рамка вокруг поля
+  edge.position.y = -0.018;
+  world.add(edge);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const stud = new THREE.Mesh(new THREE.SphereGeometry(0.14, 20, 12), gold);
+      stud.position.set(sx * 4.32, -0.02, sz * 4.32);
+      stud.scale.y = 0.45;
+      world.add(stud);
+    }
+  }
+  const velvet = (() => {
+    const c = document.createElement('canvas');
+    const s = (c.width = c.height = 1024);
+    const g = c.getContext('2d');
+    const k = g.createRadialGradient(s / 2, s / 2, s * 0.1, s / 2, s / 2, s / 2);
+    k.addColorStop(0, '#7d1830');
+    k.addColorStop(0.7, '#5c0f22');
+    k.addColorStop(1, '#3d0915');
+    g.fillStyle = k;
+    g.fillRect(0, 0, s, s);
+    let seed = 11;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 5000; i++) {
+      g.fillStyle = i % 2 ? 'rgba(255,170,180,0.05)' : 'rgba(0,0,0,0.07)';
+      g.fillRect(rnd() * s, rnd() * s, 1 + rnd() * 2, 1 + rnd() * 5);
+    }
+    g.strokeStyle = 'rgba(232,193,96,0.85)';
+    for (const [r, w] of [[0.485, 5], [0.462, 1.5], [0.4, 1.5], [0.388, 3]]) {
+      g.lineWidth = w;
+      g.beginPath();
+      g.arc(s / 2, s / 2, s * r, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(232,193,96,0.8)';
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * Math.PI * 2;
+      g.save();
+      g.translate(s / 2 + Math.cos(a) * s * 0.431, s / 2 + Math.sin(a) * s * 0.431);
+      g.rotate(a);
+      g.beginPath();
+      g.moveTo(-16, 0);
+      g.quadraticCurveTo(0, -7, 16, 0);
+      g.quadraticCurveTo(0, 7, -16, 0);
+      g.fill();
+      g.restore();
+    }
+    return new THREE.CanvasTexture(c);
+  })();
+  const table = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 0.4, 64), new THREE.MeshPhongMaterial({ map: velvet, shininess: 6 }));
+  table.position.y = -0.62;
+  table.receiveShadow = true;
+  scene.add(table);
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(8.1, 8.1, 0.14, 64), gold);
+  rim.position.y = -0.66;
+  scene.add(rim);
+
   const squares = [];
   const sqGeo = new THREE.BoxGeometry(1, 0.1, 1);
   const lightMat = new THREE.MeshPhongMaterial({ color: COLORS.light, shininess: 25 });
@@ -81,8 +146,8 @@ export function createCheckers3d(container, { onTap, background }) {
     gold: new THREE.MeshPhongMaterial({ color: COLORS.gold, specular: 0xffffff, shininess: 120 }),
   };
   const grooveMat = {
-    w: new THREE.MeshPhongMaterial({ color: 0xc9b48f }),
-    b: new THREE.MeshPhongMaterial({ color: 0x6a5a52 }),
+    w: gold, // золотая бороздка на шашке
+    b: gold,
   };
 
   function makeDisc(p, gone, cell) {
@@ -281,8 +346,7 @@ export function createCheckers3d(container, { onTap, background }) {
       dirty = true;
     },
     setBackground(color) {
-      renderer.setClearColor(color, 1);
-      dirty = true;
+      void color; // фон королевский и от темы Telegram не зависит
     },
     destroy() {
       alive = false;

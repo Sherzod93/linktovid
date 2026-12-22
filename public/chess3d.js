@@ -32,19 +32,19 @@ export function createChess3d(container, { onTap, background, onReady }) {
   const width = () => container.clientWidth || 300;
   const height = () => container.clientHeight || 300;
 
-  const renderer = new T.WebGLRenderer({ antialias: true });
+  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true }); // фон — королевская стена, нарисована в CSS под холстом
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(width(), height());
   renderer.outputColorSpace = T.SRGBColorSpace;
   container.replaceChildren(renderer.domElement);
 
   const scene = new T.Scene();
-  scene.background = new T.Color(background);
-  scene.fog = new T.Fog(background, 16, 30);
+  renderer.setClearColor(0x000000, 0);
+  scene.fog = new T.Fog(0x2a0810, 15, 27); // край стола уходит в полумрак зала
   const camera = new T.PerspectiveCamera(44, width() / height(), 0.1, 100);
 
   // тёплое солнце ярче рассеянного света — у фигур и доски появляется светлая и теневая сторона
-  scene.add(new T.HemisphereLight(0xfff6e6, 0x5d7a4a, 1.3));
+  scene.add(new T.HemisphereLight(0xfff1dc, 0x5a2a2a, 1.35));
   const sun = new T.DirectionalLight(0xfff0d2, 2.6);
   sun.position.set(-5, 12, 7);
   scene.add(sun);
@@ -126,7 +126,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
   // доска — клён и орех; по три разных плашки каждого цвета, повёрнутые по-разному: клетки не одинаковые
   const tileGeo = new T.BoxGeometry(1, 0.14, 1);
   const lightMats = [0, 1, 2].map(() => textured(wood('#ecd6a8', '#b08a4e')));
-  const darkMats = [0, 1, 2].map(() => textured(wood('#8c5a33', '#3f2412')));
+  const darkMats = [0, 1, 2].map(() => textured(wood('#7c3d22', '#35170b')));
   const tiles = new T.Group();
   for (let f = 0; f < 8; f++) {
     for (let r = 0; r < 8; r++) {
@@ -137,11 +137,11 @@ export function createChess3d(container, { onTap, background, onReady }) {
     }
   }
   scene.add(tiles);
-  const frame = new T.Mesh(new T.BoxGeometry(9, 0.3, 9), textured(wood('#5a3519', '#231107', 0.22)));
+  const frame = new T.Mesh(new T.BoxGeometry(9, 0.3, 9), textured(wood('#4a1f12', '#1c0905', 0.22)));
   frame.position.y = -0.2;
   scene.add(frame);
   // светлая полоска-инкрустация вокруг поля и мягкая тень доски на траве
-  const inlay = new T.Mesh(new T.RingGeometry(4.03 * Math.SQRT2, 4.1 * Math.SQRT2, 4, 1), new T.MeshBasicMaterial({ color: 0xd9b979 }));
+  const inlay = new T.Mesh(new T.RingGeometry(4.03 * Math.SQRT2, 4.1 * Math.SQRT2, 4, 1), new T.MeshBasicMaterial({ color: 0xe6bf5a }));
   inlay.rotation.x = -Math.PI / 2;
   inlay.rotation.z = Math.PI / 4;
   inlay.position.y = -0.048;
@@ -175,46 +175,73 @@ export function createChess3d(container, { onTap, background, onReady }) {
   boardShadow.position.set(0.35, -0.295, -0.45);
   boardShadow.scale.set(13.6, 1, 13.6);
   scene.add(boardShadow);
-  const grass = new T.Mesh(new T.CylinderGeometry(8.2, 7.6, 0.5, 24), textured(mottled('#86b85f', ['#6ea04a', '#a3cf78', '#5d9140', '#b5d68a'], 2600)));
+  // Королевский стол (владелец, 22.12.2026): доска красного дерева с золотой окантовкой стоит на круглом
+  // столе под бордовым бархатом с золотым узором и золотым ободом; ножка стола уходит в полумрак.
+  const gold = new T.MeshLambertMaterial({ color: 0xe0b54a, emissive: 0x4a3205 });
+  const trim = new T.Mesh(new T.BoxGeometry(9.18, 0.09, 9.18), gold);
+  trim.position.y = -0.305;
+  scene.add(trim);
+  const studGeo = new T.DodecahedronGeometry(0.13, 2);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const stud = new T.Mesh(studGeo, gold);
+      stud.position.set(sx * 4.3, -0.05, sz * 4.3);
+      stud.scale.y = 0.45;
+      scene.add(stud);
+    }
+  }
+  const velvet = canvasTex(1024, (g, s) => {
+    const k = g.createRadialGradient(s / 2, s / 2, s * 0.1, s / 2, s / 2, s / 2);
+    k.addColorStop(0, '#7d1830');
+    k.addColorStop(0.7, '#5c0f22');
+    k.addColorStop(1, '#3d0915');
+    g.fillStyle = k;
+    g.fillRect(0, 0, s, s);
+    // ворс: мелкие светлые и тёмные штрихи
+    for (let i = 0; i < 5000; i++) {
+      g.fillStyle = i % 2 ? 'rgba(255,170,180,0.05)' : 'rgba(0,0,0,0.07)';
+      g.fillRect(rnd() * s, rnd() * s, 1 + rnd() * 2, 1 + rnd() * 5);
+    }
+    // золотое шитьё: кольца по кругу стола и ромбы-лилии между ними
+    g.strokeStyle = 'rgba(232,193,96,0.85)';
+    for (const [r, w] of [[0.485, 5], [0.462, 1.5], [0.4, 1.5], [0.388, 3]]) {
+      g.lineWidth = w;
+      g.beginPath();
+      g.arc(s / 2, s / 2, s * r, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(232,193,96,0.8)';
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * Math.PI * 2;
+      g.save();
+      g.translate(s / 2 + Math.cos(a) * s * 0.431, s / 2 + Math.sin(a) * s * 0.431);
+      g.rotate(a);
+      g.beginPath();
+      g.moveTo(-16, 0);
+      g.quadraticCurveTo(0, -7, 16, 0);
+      g.quadraticCurveTo(0, 7, -16, 0);
+      g.fill();
+      g.beginPath();
+      g.arc(0, i % 2 ? 13 : -13, 3, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
+  });
+  const grass = new T.Mesh(new T.CylinderGeometry(8.2, 8.2, 0.5, 64), textured(velvet)); // столешница; имя прежнее — верх на y −0.3
   grass.position.y = -0.55;
   scene.add(grass);
-  const earth = new T.Mesh(new T.CylinderGeometry(7.6, 1.2, 5, 24), textured(mottled('#86664a', ['#6b4f37', '#9c7b5c', '#5a4230'], 900)));
+  const rim = new T.Mesh(new T.CylinderGeometry(8.3, 8.3, 0.16, 64), gold);
+  rim.position.y = -0.62;
+  scene.add(rim);
+  const earth = new T.Mesh(new T.CylinderGeometry(7.9, 1.6, 5, 48), textured(wood('#3d190f', '#160704', 0)));
   earth.position.y = -3.3;
   scene.add(earth);
-  // деревья и камни по краю — не перед камерой
-  const treeGeo = [new T.CylinderGeometry(0.12, 0.18, 0.8, 10), new T.ConeGeometry(0.75, 1.3, 14), new T.ConeGeometry(0.55, 1, 14)];
-  const trunk = flat(0x7a5232);
-  const leaves = [flat(0x4f8f3a), flat(0x6aa84f)];
-  const tree = (x, z, s) => {
-    const g = new T.Group();
-    const t = new T.Mesh(treeGeo[0], trunk);
-    t.position.y = 0.4;
-    const a = new T.Mesh(treeGeo[1], leaves[0]);
-    a.position.y = 1.2;
-    const b = new T.Mesh(treeGeo[2], leaves[1]);
-    b.position.y = 1.8;
-    g.add(t, a, b);
-    g.position.set(x, -0.3, z);
-    g.scale.setScalar(s);
-    scene.add(g);
-    blob(x, -0.29, z, 2.2 * s);
-  };
-  [[-6.4, -3, 1.2], [6.3, -2.2, 1], [-6.6, 1.5, 0.9], [6.5, 2.4, 1.1], [-4.4, -6, 1], [4.5, -5.9, 1.3]].forEach((t) => tree(...t));
-  const rockGeo = new T.DodecahedronGeometry(0.35);
-  const rockMat = flat(0xa4a8ab);
-  [[-5.4, 4.8], [5.6, 5], [-7, -0.5], [7.1, 0.3], [-5.6, 5.2]].forEach(([x, z], i) => {
-    const r = new T.Mesh(rockGeo, rockMat);
-    r.position.set(x, -0.25, z);
-    r.scale.set(1 + (i % 2) * 0.5, 0.7, 1);
-    scene.add(r);
-    blob(x, -0.29, z, 1.1);
-  });
   // буквы и цифры по рамке
   const label = (text, x, z) => {
     const c = document.createElement('canvas');
     c.width = c.height = 64;
     const g = c.getContext('2d');
-    g.fillStyle = '#f3e6cf';
+    g.fillStyle = '#ecc66a';
     g.font = 'bold 44px system-ui, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -340,10 +367,10 @@ export function createChess3d(container, { onTap, background, onReady }) {
   };
   const bodyGeo = Object.fromEntries(Object.entries(PROFILE).map(([t, pts]) => [t, loft(pts)]));
   const neckGeo = loft(NECK, 28);
-  function sculpt(type, mat) {
+  function sculpt(type, mat, gilt) {
     const g = new T.Group();
-    const add = (geo, x = 0, y = 0, z = 0) => {
-      const m = new T.Mesh(geo, mat);
+    const add = (geo, x = 0, y = 0, z = 0, m0 = mat) => {
+      const m = new T.Mesh(geo, m0);
       m.position.set(x, y, z);
       g.add(m);
       return m;
@@ -358,11 +385,11 @@ export function createChess3d(container, { onTap, background, onReady }) {
     } else if (type === 'q') {
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2;
-        add(partGeo.bead, Math.sin(a) * 0.18, 0.905, Math.cos(a) * 0.18);
+        add(partGeo.bead, Math.sin(a) * 0.18, 0.905, Math.cos(a) * 0.18, gilt); // золотые бусины короны
       }
     } else if (type === 'k') {
-      add(partGeo.crossV, 0, 1.085, 0);
-      add(partGeo.crossH, 0, 1.1, 0);
+      add(partGeo.crossV, 0, 1.085, 0, gilt); // золотой крест
+      add(partGeo.crossH, 0, 1.1, 0, gilt);
     } else if (type === 'n') {
       // конь: шея — овальное тело с наклоном, морда — сужающийся цилиндр вперёд и вниз, уши, грива
       add(neckGeo);
@@ -394,6 +421,14 @@ export function createChess3d(container, { onTap, background, onReady }) {
     } catch (e) {
       console.warn('chess3d: лак недоступен, фигуры матовые', e);
     }
+    let gilt = gold;
+    if (glossy) {
+      gilt = glossy.clone();
+      gilt.color.set(0xe6b84a);
+      gilt.emissive?.set(0x3a2600);
+      gilt.metalness = 0;
+      gilt.roughness = 0.22;
+    }
     for (const c of 'wb') {
       let mat;
       if (glossy) {
@@ -406,7 +441,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
       } else {
         mat = new T.MeshLambertMaterial({ map: maps[c] });
       }
-      for (const t of 'pnbrqk') proto[c + t] = { scene: sculpt(t, mat) };
+      for (const t of 'pnbrqk') proto[c + t] = { scene: sculpt(t, mat, gilt) };
     }
   })();
 
@@ -509,7 +544,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
   const graveyard = new T.Group();
   scene.add(graveyard);
   // скамья за дальним краем поднимает побитых над головами последней горизонтали
-  const benchMat = textured(wood('#9b6b3f', '#4a2c14', 0.12));
+  const benchMat = textured(wood('#4a1f12', '#1c0905', 0.12));
   const bench = new T.Mesh(new T.BoxGeometry(7, 0.8, 0.75), benchMat);
   bench.position.set(0, 0.1, -6.1); // верх скамьи — y 0.5; переставляется по стороне камеры
   scene.add(bench);
@@ -816,8 +851,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
       if (p && p.root.position.y < 0.001) hop(p);
     },
     setBackground(color) {
-      scene.background.set(color);
-      scene.fog.color.set(color);
+      void color; // фон королевский и от темы Telegram не зависит
     },
     destroy() {
       alive = false;
