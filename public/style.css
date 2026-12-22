@@ -777,4 +777,4 @@ body.royal .tally { text-align: center; color: #f3d27a; }
 }
 .disc.b::before { border-color: #f0c860; }
 .disc.king::after { position: relative; color: #ffd85a; text-shadow: 0 1px 0 #6a4a00, 0 0 5px #000c; }
-.sq.can .disc { outline-color: #ffe08a; }
+.sq.can .disc { outline-color: #2f9bff; } /* владелец, 22.12.2026: подсветка синяя, не золотая — на золотом ободе золото не видно */
