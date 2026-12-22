@@ -29,7 +29,7 @@
   },
   "youtubeCheck": {
     "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
-    "everyHours": 6
+    "everyHours": 1
   },
   "stt": {
     "bin": "/home/sherzod-video-bot/stt/stt",
