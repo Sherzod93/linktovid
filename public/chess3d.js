@@ -1,23 +1,14 @@
-// Живые 3D-шахматы: фигуры — персонажи KayKit (CC0, Kay Lousberg). Белые — герои, чёрные — скелеты.
-// Фигура идёт на клетку, при взятии бьёт, побитая получает удар, падает и уходит в землю.
-// Над каждой фигурой — значок (♟♞♝♜♛♚): по нему фигуру видно сразу.
+// 3D-шахматы: классические точёные фигуры (стаунтон) из лакированного дерева на деревянной доске.
+// Фигуры построены в коде — тела вращения по профилю, без файлов моделей (владелец, 22.12.2026: прежних
+// персонажей убрать, поставить красивые фигуры). Фигура переносится на клетку дугой, побитая опрокидывается.
 // Ходы считает сервер: модуль рисует пришедшую позицию и передаёт нажатия onTap('e4').
 // three.js r187 собран в один файл vendor/three/three-lite.js (только то, что нужно, см. README там).
 
 import * as T from './vendor/three/three-lite.js?v=1';
 
-const MODELS = 'vendor/chess3d/models/';
-// краски сторон: белые — белые, чёрные — красные (владелец, 17.12.2026: «фигуры виднее и разного цвета», затем «жёлтые — в белые»).
-// color — к чему тянуть цвет модели (mix — насколько), glow — подсветка изнутри, base — круг под фигурой.
-const SIDE = {
-  w: { color: 0xffffff, mix: 1, glow: 0x9c9c9c, base: 0xffffff },
-  b: { color: 0xd8282f, mix: 0.7, glow: 0x2a0000, base: 0xd8282f },
-};
-const MODEL_V = 1; // поднять при замене моделей: Telegram держит кеш
 const FILES = 'abcdefgh';
-// высота фигуры в клетках; значок для обеих сторон — закрашенный, цвет даёт кружок
-const HEIGHT = { p: 0.86, n: 0.95, b: 0.97, r: 1, q: 1.07, k: 1.16 };
-const GLYPH = { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' };
+// высота фигуры в клетках
+const HEIGHT = { p: 0.68, n: 0.84, b: 0.92, r: 0.7, q: 1.03, k: 1.17 };
 const WALK = 2.4; // клеток в секунду
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 const sqPos = (sq) => ({ x: FILES.indexOf(sq[0]) - 3.5, z: 4.5 - Number(sq[1]) });
@@ -272,122 +263,166 @@ export function createChess3d(container, { onTap, background, onReady }) {
   }
 
   // ---------- фигуры ----------
-  const loader = new T.GLTFLoader();
-  loader.setMeshoptDecoder(T.MeshoptDecoder);
-  const proto = {}; // 'wp' → { scene, clips, scale }
-  const kinds = ['w', 'b'].flatMap((c) => 'pnbrqk'.split('').map((t) => c + t));
-  const ready = Promise.all(
-    kinds.map((k) =>
-      loader.loadAsync(`${MODELS}${k}.glb?v=${MODEL_V}`).then((g) => {
-        g.scene.traverse((o) => {
-          if (!o.isMesh) return;
-          o.frustumCulled = false; // скин двигается за пределы рамки покоя
-          // своя краска стороне: модели одинаково пёстрые, и белых от чёрных было не отличить
-          const tint = SIDE[k[0]];
-          o.material = (Array.isArray(o.material) ? o.material : [o.material]).map((m) => {
-            const c = m.clone();
-            c.color?.lerp(new T.Color(tint.color), tint.mix);
-            if (c.emissive) {
-              c.emissive.set(tint.glow);
-              c.emissiveIntensity = 1;
-            }
-            return c;
-          });
-          if (o.material.length === 1) o.material = o.material[0];
-        });
-        const box = new T.Box3().setFromObject(g.scene);
-        const scale = HEIGHT[k[1]] / (box.max.y - box.min.y);
-        addOutline(g.scene);
-        proto[k] = { scene: g.scene, clips: g.animations, scale };
-      }),
-    ),
-  );
-
-  // Чёрный контур фигуры (владелец, 17.12.2026): у каждой части модели — копия с чёрной изнанкой,
-  // раздутая по нормалям («inverted hull»). Раздуваем в пространстве камеры — толщина одинакова у всех
-  // частей, какой бы ни был масштаб внутри модели (у оружия и тела он разный). Копия — того же класса
-  // и на том же скелете, поэтому контур идёт за анимацией; SkeletonUtils.clone перепривязывает её с телом.
-  const OUTLINE = 0.035; // толщина контура в единицах сцены (клетка — 1)
-  const outlineMat = new T.MeshBasicMaterial({ color: 0x000000, side: 1 /* BackSide */ });
-  outlineMat.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace(
-      '#include <project_vertex>',
-      `#include <project_vertex>
-      #if defined( USE_ENVMAP ) || defined( USE_SKINNING )
-        vec3 outlineN = objectNormal;
-      #else
-        vec3 outlineN = normal;
-      #endif
-      mvPosition.xyz += normalize( normalMatrix * outlineN ) * ${OUTLINE.toFixed(4)};
-      gl_Position = projectionMatrix * mvPosition;`,
-    );
-  };
-  outlineMat.customProgramCacheKey = () => 'piece-outline';
-  function addOutline(scene) {
-    const meshes = [];
-    scene.traverse((o) => o.isMesh && meshes.push(o));
-    for (const o of meshes) {
-      const hull = o.clone(); // SkinnedMesh.clone делит скелет с телом
-      hull.material = outlineMat;
-      hull.frustumCulled = false;
-      o.parent.add(hull);
+  // Плавная кривая через опорные точки (Катмулл — Ром). Две одинаковые точки подряд — острое ребро.
+  const smooth = (pts, sub = 5) => {
+    const P = pts.map(([y, rx, rz = rx, cz = 0]) => [y, rx, rz, cz]);
+    const same = (a, b) => a.every((v, i) => v === b[i]);
+    const out = [P[0]];
+    for (let i = 0; i < P.length - 1; i++) {
+      const p1 = P[i];
+      const p2 = P[i + 1];
+      if (same(p1, p2)) {
+        out.push(p2);
+        continue;
+      }
+      const p0 = i > 0 && !same(P[i - 1], p1) ? P[i - 1] : p1;
+      const p3 = i + 2 < P.length && !same(P[i + 2], p2) ? P[i + 2] : p2;
+      for (let j = 1; j <= sub; j++) {
+        const t = j / sub;
+        out.push(p1.map((_, k) => {
+          const v = 0.5 * (2 * p1[k] + (p2[k] - p0[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t * t * t);
+          return k === 1 || k === 2 ? Math.max(0, v) : v;
+        }));
+      }
     }
+    return out;
+  };
+  // Тело по сечениям [высота, полуширина, полуглубина, сдвиг вперёд]: цилиндр из сборки three, вершины
+  // переставлены по профилю. Круглое сечение — точёная фигура, овальное со сдвигом — шея коня.
+  const loft = (pts, seg = 36) => {
+    const rows = smooth(pts);
+    const n = rows.length;
+    const g = new T.CylinderGeometry(1, 1, 1, seg, n - 1, true);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const [y, rx, rz, cz] = rows[n - 1 - Math.floor(i / (seg + 1))]; // цилиндр идёт сверху вниз
+      pos.setXYZ(i, pos.getX(i) * rx, y, pos.getZ(i) * rz + cz);
+    }
+    g.computeVertexNormals();
+    // шов цилиндра: первая и последняя вершина ряда — одна точка, нормали усредняем, иначе видна полоска
+    const nor = g.attributes.normal;
+    for (let r = 0; r < n; r++) {
+      const a = r * (seg + 1);
+      const b = a + seg;
+      const x = nor.getX(a) + nor.getX(b);
+      const y = nor.getY(a) + nor.getY(b);
+      const z = nor.getZ(a) + nor.getZ(b);
+      const l = Math.hypot(x, y, z) || 1;
+      nor.setXYZ(a, x / l, y / l, z / l);
+      nor.setXYZ(b, x / l, y / l, z / l);
+    }
+    return g;
+  };
+  const K = (y, r) => [[y, r], [y, r]]; // острое ребро
+  const foot = (R) => [[0, R], [0.05, R], [0.085, R * 0.84], [0.11, R * 0.88], [0.15, R * 0.72]];
+  const ball = (cy, rs, a0 = 0.75) => [0, 1, 2, 3, 4, 5].map((i) => {
+    const a = a0 + ((Math.PI - a0) * i) / 5;
+    return [cy - rs * Math.cos(a), i === 5 ? 0 : rs * Math.sin(a)];
+  });
+  const PROFILE = {
+    p: [...foot(0.24), [0.2, 0.12], [0.3, 0.1], [0.4, 0.085], ...K(0.425, 0.15), ...K(0.455, 0.15), [0.475, 0.085], ...ball(0.56, 0.115)],
+    r: [...foot(0.27), [0.2, 0.19], [0.32, 0.165], [0.48, 0.15], ...K(0.53, 0.2), ...K(0.6, 0.225), ...K(0.6, 0)],
+    b: [...foot(0.26), [0.2, 0.13], [0.32, 0.1], [0.48, 0.08], ...K(0.52, 0.16), ...K(0.55, 0.16), [0.57, 0.085], [0.62, 0.115], [0.7, 0.135], [0.79, 0.09], [0.845, 0.04], ...ball(0.877, 0.04, 0.9)],
+    q: [...foot(0.29), [0.2, 0.15], [0.36, 0.115], [0.6, 0.09], ...K(0.64, 0.18), ...K(0.67, 0.18), [0.69, 0.1], [0.76, 0.12], ...K(0.89, 0.19), [0.905, 0.15], [0.935, 0.1], [0.955, 0.05], ...ball(0.985, 0.045, 1)],
+    k: [...foot(0.3), [0.2, 0.16], [0.38, 0.125], [0.64, 0.1], ...K(0.68, 0.19), ...K(0.71, 0.19), [0.73, 0.11], [0.8, 0.13], ...K(0.93, 0.185), [0.95, 0.13], [0.985, 0.07], ...K(1.005, 0.045), ...K(1.005, 0)],
+    n: [...foot(0.27), ...K(0.19, 0.17), ...K(0.19, 0)],
+  };
+  const NECK = [[0.19, 0.11, 0.15, -0.02], [0.3, 0.1, 0.14, -0.045], [0.42, 0.085, 0.125, -0.035], [0.54, 0.075, 0.12, 0], [0.64, 0.07, 0.115, 0.03], [0.72, 0.06, 0.09, 0.02], [0.77, 0.035, 0.05, 0], [0.79, 0, 0, -0.01]];
+  const partGeo = {
+    merlon: new T.BoxGeometry(0.105, 0.1, 0.06),
+    bead: new T.DodecahedronGeometry(0.028, 2),
+    crossV: new T.BoxGeometry(0.042, 0.17, 0.042),
+    crossH: new T.BoxGeometry(0.125, 0.042, 0.042),
+    snout: new T.CylinderGeometry(0.052, 0.082, 0.27, 18),
+    nose: new T.DodecahedronGeometry(0.052, 2),
+    ear: new T.ConeGeometry(0.028, 0.1, 10),
+    mane: new T.BoxGeometry(0.035, 0.4, 0.05),
+  };
+  const bodyGeo = Object.fromEntries(Object.entries(PROFILE).map(([t, pts]) => [t, loft(pts)]));
+  const neckGeo = loft(NECK, 28);
+  function sculpt(type, mat) {
+    const g = new T.Group();
+    const add = (geo, x = 0, y = 0, z = 0) => {
+      const m = new T.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      g.add(m);
+      return m;
+    };
+    add(bodyGeo[type]);
+    if (type === 'r') {
+      // зубцы башни
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        add(partGeo.merlon, Math.sin(a) * 0.19, 0.645, Math.cos(a) * 0.19).rotation.y = a;
+      }
+    } else if (type === 'q') {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        add(partGeo.bead, Math.sin(a) * 0.18, 0.905, Math.cos(a) * 0.18);
+      }
+    } else if (type === 'k') {
+      add(partGeo.crossV, 0, 1.085, 0);
+      add(partGeo.crossH, 0, 1.1, 0);
+    } else if (type === 'n') {
+      // конь: шея — овальное тело с наклоном, морда — сужающийся цилиндр вперёд и вниз, уши, грива
+      add(neckGeo);
+      const sn = add(partGeo.snout, 0, 0.615, 0.13);
+      sn.rotation.x = Math.PI / 2 + 0.5;
+      add(partGeo.nose, 0, 0.555, 0.243);
+      for (const sx of [-1, 1]) add(partGeo.ear, sx * 0.04, 0.8, 0.005).rotation.z = -sx * 0.18;
+      const mane = add(partGeo.mane, 0, 0.52, -0.135);
+      mane.rotation.x = -0.13;
+    }
+    return g;
   }
-
-  const badge = (code) => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 96;
-    const g = c.getContext('2d');
-    const white = code[0] === 'w';
-    g.beginPath();
-    g.arc(48, 48, 40, 0, Math.PI * 2);
-    g.fillStyle = white ? '#ffffff' : '#b3141b';
-    g.fill();
-    g.lineWidth = 6;
-    g.strokeStyle = white ? '#9aa3ad' : '#ff8a8a';
-    g.stroke();
-    g.fillStyle = white ? '#3a2a12' : '#ffffff';
-    g.font = '56px "Segoe UI Symbol", "Noto Sans Symbols 2", "Apple Symbols", serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(GLYPH[code[1]], 48, 52);
-    const s = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false, transparent: true }));
-    s.scale.setScalar(0.3);
-    s.renderOrder = 10;
-    return s;
+  // Лак: единственный блестящий материал в сборке three — тот, что создаёт загрузчик glTF. Просим у него
+  // материал по описанию из одной строки (без файлов); не получилось — фигуры будут матовыми.
+  const proto = {}; // 'wp' → { scene }
+  const grainOf = (base, grain) => {
+    const t = wood(base, grain, 0);
+    t.center.set(0.5, 0.5);
+    t.rotation = Math.PI / 2; // волокна вдоль фигуры
+    return t;
   };
-  const baseGeo = new T.CircleGeometry(0.3, 28);
-  baseGeo.rotateX(-Math.PI / 2);
-  const baseMat = {
-    w: new T.MeshBasicMaterial({ color: SIDE.w.base, transparent: true, opacity: 0.85, depthWrite: false }),
-    b: new T.MeshBasicMaterial({ color: SIDE.b.base, transparent: true, opacity: 0.85, depthWrite: false }),
-  };
+  const ready = (async () => {
+    const maps = { w: grainOf('#f1e0bb', '#c3a26c'), b: grainOf('#4a2c1a', '#150b05') };
+    let glossy = null;
+    try {
+      const loader = new T.GLTFLoader();
+      const gltf = await loader.parseAsync(JSON.stringify({ asset: { version: '2.0' }, materials: [{ pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor: 0.3 } }] }), '');
+      glossy = await gltf.parser.getDependency('material', 0);
+    } catch (e) {
+      console.warn('chess3d: лак недоступен, фигуры матовые', e);
+    }
+    for (const c of 'wb') {
+      let mat;
+      if (glossy) {
+        mat = glossy.clone();
+        mat.color.set(0xffffff);
+        mat.map = maps[c];
+        mat.metalness = 0;
+        mat.roughness = c === 'w' ? 0.34 : 0.26;
+        mat.needsUpdate = true;
+      } else {
+        mat = new T.MeshLambertMaterial({ map: maps[c] });
+      }
+      for (const t of 'pnbrqk') proto[c + t] = { scene: sculpt(t, mat) };
+    }
+  })();
 
-  const forward = (color) => (color === 'w' ? Math.PI : 0); // модели смотрят на +Z; белые стоят у +Z
+  const forward = (color) => (color === 'w' ? Math.PI : 0); // конь смотрит на +Z; белые стоят у +Z
+  const still = { update() {}, stopAllAction() {}, setTime() {} }; // у точёных фигур анимаций скелета нет
 
   function makePiece(code, sq) {
-    const p = proto[code];
     const root = new T.Group();
-    const body = T.SkeletonUtils.clone(p.scene);
-    body.scale.setScalar(p.scale);
+    const body = proto[code].scene.clone();
     root.add(body);
-    const base = new T.Mesh(baseGeo, baseMat[code[0]]);
-    base.position.y = 0.006;
-    root.add(base);
-    blob(0, 0.003, 0, 0.6 + HEIGHT[code[1]] * 0.45, root); // тень фигуры: чем выше фигура, тем длиннее
-    const b = badge(code);
-    b.position.y = HEIGHT[code[1]] + 0.16;
-    root.add(b);
+    blob(0, 0.003, 0, 0.75 + HEIGHT[code[1]] * 0.4, root); // тень фигуры: чем выше фигура, тем длиннее
     const pos = sqPos(sq);
     root.position.set(pos.x, 0, pos.z);
     body.rotation.y = forward(code[0]);
     scene.add(root);
-    const mixer = new T.AnimationMixer(body);
-    const actions = Object.fromEntries(p.clips.map((c) => [c.name, mixer.clipAction(c)]));
-    const piece = { code, root, body, mixer, actions, current: null, badge: b };
-    play(piece, 'Idle');
-    mixer.setTime(Math.random() * 2); // не все в такт
-    return piece;
+    return { code, root, body, mixer: still, actions: {}, current: null };
   }
 
   function play(piece, name, { once = false, fade = 0.2 } = {}) {
@@ -429,12 +464,27 @@ export function createChess3d(container, { onTap, background, onReady }) {
     await turnTo(piece, angleTo(piece, x, z));
     play(piece, 'Walking_A');
     piece.actions.Walking_A && (piece.actions.Walking_A.timeScale = speed);
-    await tween((dist / WALK) * 1000, (k) => piece.root.position.set(sx + (x - sx) * k, 0, sz + (z - sz) * k)); // ровный шаг
+    const lift = Math.min(0.42, 0.14 + dist * 0.07); // фигуру приподнимают и переносят, как рукой
+    await tween((dist / WALK) * 1000 + 120, (k) => {
+      const e = ease(k);
+      piece.root.position.set(sx + (x - sx) * e, Math.sin(Math.PI * k) * lift, sz + (z - sz) * e);
+    });
   }
   const settle = async (piece) => {
     play(piece, 'Idle', { fade: 0.25 });
     await turnTo(piece, forward(piece.code[0]));
   };
+  /** Побитая фигура опрокидывается в сторону удара. */
+  const topple = (piece, dx, dz) => {
+    const l = Math.hypot(dx, dz) || 1;
+    return tween(420, (k) => {
+      const a = 1.45 * ease(k);
+      piece.root.rotation.set((a * dz) / l, 0, (-a * dx) / l);
+    });
+  };
+  /** Шах: король вздрагивает. Выбор фигуры: она чуть подпрыгивает. */
+  const wobble = (piece) => tween(520, (k) => (piece.root.rotation.z = Math.sin(k * Math.PI * 4) * 0.16 * (1 - k)));
+  const hop = (piece) => tween(240, (k) => (piece.root.position.y = Math.sin(Math.PI * k) * 0.13));
   const dying = new Set(); // убранные со стола ещё доигрывают падение
   async function vanish(piece) {
     dying.add(piece);
@@ -465,30 +515,12 @@ export function createChess3d(container, { onTap, background, onReady }) {
   scene.add(bench);
   let graveKey = '';
   function fallen(code, x, z) {
-    const p = proto[code];
     const g = new T.Group();
-    const body = T.SkeletonUtils.clone(p.scene);
-    body.scale.setScalar(p.scale * 0.55);
+    const body = proto[code].scene.clone();
+    body.scale.setScalar(0.55);
     body.rotation.y = forward(code[0]) + (Math.random() - 0.5) * 0.8;
     g.add(body);
-    const clip = p.clips.find((c) => c.name === 'Death_A');
-    if (clip) {
-      // поза «упал» — конец анимации смерти, один раз; дальше фигура неподвижна
-      const mixer = new T.AnimationMixer(body);
-      const a = mixer.clipAction(clip);
-      a.setLoop(T.LoopOnce, 1);
-      a.clampWhenFinished = true;
-      a.play();
-      mixer.update(clip.duration);
-    }
-    const base = new T.Mesh(baseGeo, baseMat[code[0]]);
-    base.scale.setScalar(0.6);
-    base.position.y = 0.006;
-    g.add(base);
-    const b = badge(code);
-    b.scale.setScalar(0.22);
-    b.position.y = 0.42;
-    g.add(b);
+    blob(0, 0.003, 0, 0.55, g);
     g.position.set(x, -0.3, z); // верх травы
     return g;
   }
@@ -573,15 +605,9 @@ export function createChess3d(container, { onTap, background, onReady }) {
           const d = Math.hypot(v.x - s.x, v.z - s.z);
           const k = Math.max(0, (d - 0.62) / d);
           await walk(p, s.x + (v.x - s.x) * k, s.z + (v.z - s.z) * k);
-          await turnTo(p, angleTo(p, v.x, v.z));
-          await turnTo(victim, Math.atan2(p.root.position.x - v.x, p.root.position.z - v.z));
-          const atk = play(p, 'Attack', { once: true, fade: 0.12 });
-          await wait(clipMs(p, 'Attack') * 0.45);
           tg('impactOccurred', 'medium');
-          await play(victim, 'Hit_A', { once: true, fade: 0.08 });
-          const death = play(victim, 'Death_A', { once: true, fade: 0.1 });
-          await atk;
-          await death;
+          await topple(victim, v.x - s.x, v.z - s.z);
+          await wait(120);
           vanish(victim);
           await walk(p, end.x, end.z);
         } else if (p.code[1] === 'n') {
@@ -600,8 +626,6 @@ export function createChess3d(container, { onTap, background, onReady }) {
           const q = makePiece(became, to);
           board.set(to, q);
           await appear(q);
-          await play(q, 'Cheer', { once: true });
-          play(q, 'Idle');
           return;
         }
         await settle(p);
@@ -654,6 +678,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
   function reconcile(next, stagger = false) {
     let i = 0;
     for (const [sq, p] of [...board]) {
+      p.root.rotation.set(0, 0, 0); // опрокинутый матом король встаёт в новой партии
       if (next.get(sq) !== p.code) {
         board.delete(sq);
         vanish(p);
@@ -769,11 +794,9 @@ export function createChess3d(container, { onTap, background, onReady }) {
           const king = checkSq && board.get(checkSq);
           if (king && check && !wasCheck) {
             if (over) {
-              // мат: король падает, победители радуются
-              play(king, 'Death_A', { once: true });
-              for (const p of board.values()) if (p.code[0] !== king.code[0]) play(p, 'Cheer', { once: true }).then(() => play(p, 'Idle'));
+              topple(king, 1, 0.3); // мат: король падает
             } else {
-              play(king, 'Hit_A', { once: true }).then(() => play(king, 'Idle'));
+              wobble(king);
             }
           }
           wasCheck = check;
@@ -790,7 +813,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
       lastMarks = { ...(lastMarks ?? {}), sel, targets };
       drawMarks(lastMarks);
       const p = sel && board.get(sel);
-      if (p) play(p, 'Cheer', { once: true, fade: 0.15 }).then(() => p.current === p.actions.Cheer && play(p, 'Idle'));
+      if (p && p.root.position.y < 0.001) hop(p);
     },
     setBackground(color) {
       scene.background.set(color);
