@@ -633,7 +633,7 @@ export function createBilliards3d(container, { background, onShot }) {
     }
     ghost.scale.setScalar(bs);
     // кий в 2D — тонкий, насколько ещё виден на телефоне (владелец: «как можно тоньше»)
-    const ct = viewMode === '2d' ? 0.6 : 1;
+    const ct = 0.4; // в обоих видах
     cue.scale.set(ct, ct, 1);
     bad.scale.setScalar(bs);
     // Стол вдвое длиннее ширины, а экран телефона шире — сверху по бокам оставались пустые полосы.
