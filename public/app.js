@@ -23,8 +23,8 @@ const solo = !roomId;
 // Фигуры — рисунки SVG (viewBox 100×100, основание внизу): классический стаунтон, как в 3D —
 // двухступенчатое основание, точёная ножка, золотой воротник; у короля золотой крест, у ферзя золотые бусины.
 // Белые — слоновая кость, чёрные — чёрное дерево; градиент поперёк фигуры даёт «точёный» объём (index.html).
-const BASE = '<path d="M20 92v-4c0-3 2-5 5-5h50c3 0 5 2 5 5v4z"/><path class="gold" d="M22 85.2h56v3.6H22z"/><path d="M27 83c0-5 4-8 9-8h28c5 0 9 3 9 8z"/>';
-const collar = (y, rx) => `<ellipse class="gold" cx="50" cy="${y}" rx="${rx}" ry="5"/>`;
+const BASE = '<path d="M20 92v-4c0-3 2-5 5-5h50c3 0 5 2 5 5v4z"/><path d="M27 83c0-5 4-8 9-8h28c5 0 9 3 9 8z"/>';
+const collar = (y, rx) => `<ellipse cx="50" cy="${y}" rx="${rx}" ry="5"/>`;
 const PIECE = {
   p: BASE + '<path d="M39 75c5-9 7-17 7-25h8c0 8 2 16 7 25z"/>' + collar(50, 12) + '<circle cx="50" cy="36" r="12"/>',
   r: BASE + '<path d="M35 75c3-10 4-22 4-32h22c0 10 1 22 4 32z"/><path d="M31 42V22h8v6h7v-6h8v6h7v-6h8v20z"/>' + collar(43, 17),
@@ -128,7 +128,7 @@ async function drawCheckers3d(v) {
   if (!c3) {
     if (!c3Creating) {
       $('checkers3d').textContent = '3D taxta yuklanmoqda…';
-      c3Creating = Promise.all([loadLib(), import('./checkers3d.js?v=6') /* ?v= — поднять при правке модуля: Telegram держит кеш */])
+      c3Creating = Promise.all([loadLib(), import('./checkers3d.js?v=7') /* ?v= — поднять при правке модуля: Telegram держит кеш */])
         .then(([, mod]) => {
           c3 = mod.createCheckers3d($('checkers3d'), {
             background: sceneColor(),
@@ -345,6 +345,7 @@ function render(v) {
   if (tl) $('tally').textContent = `📊 ${tl.games} ta oʻyin: ` + [...tl.rows.map((r) => `${r.name} ${r.wins}`), ...(tl.draws ? [`durang ${tl.draws}`] : [])].join(' · ');
   document.body.classList.remove('mafia-night');
   document.body.classList.toggle('royal', Boolean(v.menu) || v.phase === 'waiting'); // меню игр и зал ожидания — королевский зал
+  document.body.classList.toggle('mafia-royal', v.game === 'mafia' && !v.menu && v.phase !== 'waiting'); // мафия — королевский двор
   document.body.classList.toggle('qz-show', v.game === 'millioner' && v.phase !== 'waiting'); // тёмная «студия» викторины
   $('moves').classList.remove('feed');
   if (v.menu) return renderMenu(v);
@@ -555,6 +556,7 @@ function renderDuel(v) {
   }
   // полоска шансов между соперником и доской: слева светлая часть — белые, справа тёмная — чёрные
   if (v.winW !== null && v.winW !== undefined) {
+    $('players').append(el('div', 'winbar-label', 'Yutish ehtimoli')); // подпись к шкале (владелец, 23.12.2026)
     const bar = el('div', 'winbar');
     bar.title = 'Gʻalaba ehtimoli';
     const w = el('span', 'w', `${v.winW}%`);

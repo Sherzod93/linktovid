@@ -146,8 +146,9 @@ export function createCheckers3d(container, { onTap, background }) {
     gold: new THREE.MeshPhongMaterial({ color: COLORS.gold, specular: 0xffffff, shininess: 120 }),
   };
   const grooveMat = {
-    w: gold, // золотая бороздка на шашке
-    b: gold,
+    // бороздка — в тон шашке: золотые линии с шашек убраны (владелец, 23.12.2026)
+    w: new THREE.MeshPhongMaterial({ color: 0xd8c6a2, specular: 0x333333, shininess: 40 }),
+    b: new THREE.MeshPhongMaterial({ color: 0x0b0d11, specular: 0x555555, shininess: 60 }),
   };
 
   function makeDisc(p, gone, cell) {

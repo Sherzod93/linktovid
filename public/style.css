@@ -853,3 +853,69 @@ body.qz-show footer button.danger, body.qz-show footer button.ghost { background
 /* корона в строке с названием — чтобы кнопки ответа внизу помещались на экран без прокрутки */
 body.qz-show header h1::before { display: inline; font-size: 20px; margin-right: 6px; }
 body.qz-show header h1::after { margin-top: 4px; }
+
+/* подпись к шкале шансов в шахматах и шашках */
+.winbar-label { text-align: center; font-size: 11px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; color: var(--hint); margin: 4px 0 2px; }
+
+/* ===== Золотые линии с фигур убраны (владелец, 23.12.2026): без светлой каймы, обода, кольца и золотых бороздок.
+   Золотыми остались только крест короля, бусины ферзя, шарик слона и корона дамки ===== */
+.pc.b { filter: drop-shadow(0 2px 1.5px #0008); }
+.disc { border: 0; }
+.disc::before { content: none; }
+.disc.w {
+  background:
+    radial-gradient(circle at 35% 30%, #ffffffee, #fff0 45%),
+    repeating-radial-gradient(circle, #fffaf0 0 9%, #d6c6a4 9% 10.5%),
+    #fff7e6;
+  filter: drop-shadow(0 0 .8px #2a1a0a);
+}
+.disc.b {
+  background:
+    radial-gradient(circle at 35% 30%, #ffffff77, #fff0 45%),
+    repeating-radial-gradient(circle, #2a2e39 0 9%, #0c0e12 9% 10.5%),
+    #1c1f27;
+  filter: none;
+}
+
+/* ===== Мафия в королевском виде (владелец, 23.12.2026): день — бордовый тронный зал, ночь — пурпурный;
+   места игроков, счётчики и лента событий — таблички с золотой каймой ===== */
+body.mafia-royal {
+  --bg: #2a0810; --text: #fff3da; --hint: #dcc09a; --card: #4a0f1d; --accent: #e6bf5a; --accent-text: #2a1400; --danger: #ffb3a8;
+  min-height: 100vh; color: var(--text);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(236, 198, 106, 0.18) 0 1.6px, transparent 2.4px) 0 0 / 26px 26px,
+    repeating-linear-gradient(45deg, rgba(236, 198, 106, 0.07) 0 1px, transparent 1px 18.4px),
+    repeating-linear-gradient(-45deg, rgba(236, 198, 106, 0.07) 0 1px, transparent 1px 18.4px),
+    radial-gradient(120% 70% at 50% 0%, #8a2036 0%, #4a0f1d 45%, #170407 100%) fixed;
+}
+body.mafia-royal.mafia-night {
+  --bg: #170a22; --card: #2a1638;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(236, 198, 106, 0.14) 0 1.6px, transparent 2.4px) 0 0 / 26px 26px,
+    repeating-linear-gradient(45deg, rgba(236, 198, 106, 0.06) 0 1px, transparent 1px 18.4px),
+    repeating-linear-gradient(-45deg, rgba(236, 198, 106, 0.06) 0 1px, transparent 1px 18.4px),
+    radial-gradient(120% 70% at 50% 0%, #4a2478 0%, #24103c 45%, #0c0514 100%) fixed;
+}
+body.mafia-royal header { text-align: center; }
+body.mafia-royal header h1 { font-family: Georgia, "Times New Roman", serif; font-size: 24px; color: #f3d27a; border-bottom: none; padding: 0; text-shadow: 0 2px 6px #0009; }
+body.mafia-royal header h1::before { content: '♛'; font-size: 20px; margin-right: 6px; color: #f0c860; }
+body.mafia-royal header h1::after { content: ''; display: block; height: 2px; margin: 4px auto 0; width: 170px;
+  background: linear-gradient(90deg, transparent, #e6bf5a 20%, #fff1c4 50%, #e6bf5a 80%, transparent); }
+body.mafia-royal .status, body.mafia-royal.mafia-night .status { color: #ecd6b0; }
+body.mafia-royal .phase { border: 1.5px solid #e6bf5a; box-shadow: inset 0 0 0 3px #0003, 0 8px 20px #0006; }
+body.mafia-royal .ph-title { font-family: Georgia, "Times New Roman", serif; }
+body.mafia-royal .ph-timer { background: #2a0810aa; border: 1px solid #e6bf5a88; color: #f3d27a; }
+body.mafia-royal .role { border: 1.5px solid #e6bf5a; box-shadow: inset 0 0 0 3px #0004, 0 6px 16px #0006; }
+body.mafia-royal .role:not(.hunter):not(.citizen) { background: linear-gradient(135deg, #7d1830, #3a0a16); color: #fff3da; }
+body.mafia-royal .role .big { font-family: Georgia, "Times New Roman", serif; color: #f3d27a; }
+body.mafia-royal .counts span, body.mafia-royal .seat, body.mafia-royal .rules, body.mafia-royal .moves,
+body.mafia-royal.mafia-night .counts span, body.mafia-royal.mafia-night .seat, body.mafia-royal.mafia-night .rules, body.mafia-royal.mafia-night .moves {
+  background: color-mix(in srgb, var(--card) 86%, transparent); color: var(--text); border: 1px solid #c9a24b77; box-shadow: inset 0 0 0 2px #0003, 0 2px 6px #0005; }
+body.mafia-royal .seat .av { box-shadow: 0 0 0 2px #e6bf5a, 0 2px 5px #0007; }
+body.mafia-royal .seats.grid .seat.can { border-color: #e6bf5a; }
+body.mafia-royal .seats.grid .seat.voted, body.mafia-royal .seat.voted { border-color: #fff1c4; background: linear-gradient(180deg, #caa13f66, #8a651655); box-shadow: 0 0 0 2px #e6bf5a, 0 0 12px #e6bf5a66; }
+body.mafia-royal .seats.grid .seat .vt { background: linear-gradient(180deg, #f0cf72, #c9952e); color: #2a1400; }
+body.mafia-royal .moves.feed .ev { background: #0000002e; }
+body.mafia-royal .moves.feed .ev:first-child { background: #e6bf5a2e; color: #fff1c4; }
+body.mafia-royal footer button { background: linear-gradient(180deg, #7d1830, #4a0c1b); color: #fff3da; border: 1.5px solid #e6bf5a; box-shadow: inset 0 0 0 3px #3a0a16, 0 4px 10px #0007; }
+body.mafia-royal footer button.danger, body.mafia-royal footer button.ghost, body.mafia-royal footer button.soft { background: transparent; border: 1px solid #c9a24b88; color: #ecd6b0; box-shadow: none; }
