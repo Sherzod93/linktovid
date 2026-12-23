@@ -240,11 +240,11 @@ test('погода: прогноз Open-Meteo → строка под загол
   assert.match(seen, /latitude=41.31&longitude=69.28.*timezone=Asia%2FTashkent/);
   assert.equal(
     formatWeather(w),
-    '🌦 <b>Ob-havo</b> (Toshkent): shivalab yomgʻir\n<blockquote>🌡 Kunduzi <b>+12°</b>, kechasi <b>0°</b>\n☔ Yogʻingarchilik ehtimoli <b>88%</b> · 💨 Shamol <b>17 km/soat</b></blockquote>',
+    '🌦 <b>Ob-havo</b> (Toshkent): shivalab yomgʻir\n<blockquote>🌡 <code>Kunduzi  +12°</code>\n🌙 <code>Kechasi  0°</code>\n☔ <code>Yogʻin   88%</code>\n💨 <code>Shamol   17 km/soat</code></blockquote>',
   );
   assert.equal(
     formatWeather({ code: 0, max: 20, min: 8, rain: 0, wind: 5 }),
-    '☀️ <b>Ob-havo</b> (Toshkent): ochiq havo\n<blockquote>🌡 Kunduzi <b>+20°</b>, kechasi <b>+8°</b>\n💨 Shamol <b>5 km/soat</b></blockquote>',
+    '☀️ <b>Ob-havo</b> (Toshkent): ochiq havo\n<blockquote>🌡 <code>Kunduzi  +20°</code>\n🌙 <code>Kechasi  +8°</code>\n💨 <code>Shamol   5 km/soat</code></blockquote>',
   );
   const { html } = buildCaption([{ link: 'https://x.uz/1', topic: 'sport', headline: 'h' }], { weather: formatWeather(w) });
   assert.match(html, /^📰 <b>.*<\/b>\n\n🌦 <b>Ob-havo<\/b>/);

@@ -313,17 +313,19 @@ const deg = (t) => `${Math.round(t) > 0 ? '+' : ''}${Math.round(t)}°`;
 /**
  * Блок погоды (HTML), как курсы и намаз:
  * 🌦 <b>Ob-havo</b> (Toshkent): shivalab yomgʻir
- * 🌡 Kunduzi <b>+12°</b>, kechasi <b>0°</b>
- * ☔ Yogʻingarchilik ehtimoli <b>88%</b> · 💨 Shamol <b>17 km/soat</b>
+ * 🌡 <code>Kunduzi  +12°</code>
+ * 🌙 <code>Kechasi  0°</code>
+ * ☔ <code>Yogʻin   88%</code>
+ * 💨 <code>Shamol   17 km/soat</code>
+ * По строке на показатель, моноширинным: значения стоят колонкой (владелец, 23.12.2026).
  */
 export function formatWeather(w) {
   const [, icon, word] = WEATHER.find(([codes]) => codes.includes(w.code)) ?? [null, '🌡', null];
   const head = `${icon} <b>Ob-havo</b> (${esc(w.name ?? 'Toshkent')})${word ? `: ${word}` : ''}`;
-  const lines = [`🌡 Kunduzi <b>${deg(w.max)}</b>, kechasi <b>${deg(w.min)}</b>`];
-  const more = [];
-  if (typeof w.rain === 'number' && w.rain >= 20) more.push(`☔ Yogʻingarchilik ehtimoli <b>${Math.round(w.rain)}%</b>`);
-  if (typeof w.wind === 'number') more.push(`💨 Shamol <b>${Math.round(w.wind)} km/soat</b>`);
-  if (more.length) lines.push(more.join(' · '));
+  const row = (sign, label, value) => `${sign} <code>${label.padEnd(7)}  ${value}</code>`;
+  const lines = [row('🌡', 'Kunduzi', deg(w.max)), row('🌙', 'Kechasi', deg(w.min))];
+  if (typeof w.rain === 'number' && w.rain >= 20) lines.push(row('☔', 'Yogʻin', `${Math.round(w.rain)}%`));
+  if (typeof w.wind === 'number') lines.push(row('💨', 'Shamol', `${Math.round(w.wind)} km/soat`));
   return `${head}\n${quote(lines)}`;
 }
 
