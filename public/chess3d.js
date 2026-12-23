@@ -285,7 +285,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
     if (sel) mark(glowGeo, 0x3d9bff, sel, 0.6);
     for (const t of targets) {
       if (board.has(t)) mark(ringGeo, 0xff5a3c, t, 0.85);
-      else mark(dotGeo, 0x2e7d32, t, 0.7);
+      else mark(dotGeo, 0x2f9bff, t, 0.9);
     }
   }
 
