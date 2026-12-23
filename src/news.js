@@ -397,11 +397,13 @@ export async function fetchPrayer({ lat, lon, method = '99', methodSettings = '1
  * Asr <b>15:13</b> · Shom <b>16:53</b> · Xufton <b>18:16</b>
  */
 export function formatPrayer(t, name = 'Toshkent') {
-  const at = (label, k) => `${label} <b>${t[k].slice(0, 5)}</b>`;
+  // название добивается пробелами и вместе со временем идёт моноширинным: в обычном шрифте Telegram буквы
+  // разной ширины, и время не вставало в одну колонку (владелец, 23.12.2026)
+  const at = (icon, label, k) => `${icon} <code>${label.padEnd(7)} ${t[k].slice(0, 5)}</code>`;
   return [
     `🕌 <b>Namoz vaqtlari</b> (${esc(name)})`,
     // списком, по строке на намаз (владелец, 23.12.2026)
-    quote([at('🌅 Bomdod —', 'Fajr'), at('☀️ Quyosh —', 'Sunrise'), at('🕛 Peshin —', 'Dhuhr'), at('🌤 Asr —', 'Asr'), at('🌇 Shom —', 'Maghrib'), at('🌙 Xufton —', 'Isha')]),
+    quote([at('🌅', 'Bomdod', 'Fajr'), at('☀️', 'Quyosh', 'Sunrise'), at('🕛', 'Peshin', 'Dhuhr'), at('🌤', 'Asr', 'Asr'), at('🌇', 'Shom', 'Maghrib'), at('🌙', 'Xufton', 'Isha')]),
   ].join('\n');
 }
 
