@@ -1019,3 +1019,11 @@ body.pg-full #actions { margin-top: 8px; }
 .board.checkers .sq.to-last::before { background: #ffe21fd9; box-shadow: inset 0 0 0 3px #fff3a0; }
 /* шашки и шахматы: куда можно пойти — синяя точка вместо зелёной (владелец, 23.12.2026); кольцо взятия в шахматах прежнее */
 .board .sq.target:not(.capture)::after { background: #2f9bff; box-shadow: 0 0 0 2px #ffffffb3; }
+
+/* тонкий контур фигур и шашек (владелец, 23.12.2026): у белых тёмный, у чёрных светлый — не золотой */
+.pc.w .body > *, .pc.w .body .gold, .pc.w .body > g > * { stroke: #1c1c1c; stroke-width: 2.4; }
+.pc.b .body > *, .pc.b .body .gold, .pc.b .body > g > * { stroke: #e9e4d6; stroke-width: 2.2; }
+.pc .body .eye { stroke: none; }
+.pc.b .body .mane, .pc.b .body [fill="none"] { stroke: #e9e4d6; }
+.disc.w { border: 1.5px solid #1c1c1c; }
+.disc.b { border: 1.5px solid #e9e4d6; }

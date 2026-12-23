@@ -367,11 +367,50 @@ export function createChess3d(container, { onTap, background, onReady }) {
   };
   const bodyGeo = Object.fromEntries(Object.entries(PROFILE).map(([t, pts]) => [t, loft(pts)]));
   const neckGeo = loft(NECK, 28);
-  function sculpt(type, mat, gilt) {
+  // Тонкий контур (владелец, 23.12.2026): та же деталь, раздутая по нормалям и видимая только изнутри, — из-за фигуры
+  // выглядывает ровная линия по краю. Нормали в одной точке усредняются, иначе на острых рёбрах контур рвётся.
+  const LINE = 0.018;
+  const shells = new Map();
+  const shell = (geo) => {
+    if (shells.has(geo)) return shells.get(geo);
+    const out = geo.clone();
+    const p = out.getAttribute('position');
+    const n = out.getAttribute('normal');
+    const key = (i) => `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`;
+    const keys = [];
+    const sums = new Map();
+    for (let i = 0; i < p.count; i++) {
+      keys.push(key(i));
+      const s = sums.get(keys[i]) ?? [0, 0, 0];
+      s[0] += n.getX(i);
+      s[1] += n.getY(i);
+      s[2] += n.getZ(i);
+      sums.set(keys[i], s);
+    }
+    for (let i = 0; i < p.count; i++) {
+      const [x, y, z] = sums.get(keys[i]);
+      const k = LINE / (Math.hypot(x, y, z) || 1);
+      p.setXYZ(i, p.getX(i) + x * k, p.getY(i) + y * k, p.getZ(i) + z * k);
+    }
+    shells.set(geo, out);
+    return out;
+  };
+  // подошва контура — над доской и над подсветкой клеток, иначе спереди у основания линии не видно
+  const footShell = (geo) => {
+    const out = shell(geo);
+    const p = out.getAttribute('position');
+    for (let i = 0; i < p.count; i++) if (p.getY(i) < 0.014) p.setY(i, 0.014);
+    return out;
+  };
+  const edgeMat = (color) => new T.MeshBasicMaterial({ color, side: 1 /* BackSide */ });
+  const edges = { w: edgeMat(0x1c1c1c), b: edgeMat(0xe9e4d6) };
+
+  function sculpt(type, mat, gilt, edge) {
     const g = new T.Group();
     const add = (geo, x = 0, y = 0, z = 0, m0 = mat) => {
       const m = new T.Mesh(geo, m0);
       m.position.set(x, y, z);
+      m.add(new T.Mesh(geo === bodyGeo[type] ? footShell(geo) : shell(geo), edge));
       g.add(m);
       return m;
     };
@@ -442,7 +481,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
       } else {
         mat = new T.MeshLambertMaterial({ color: c === 'w' ? 0xf7f1e3 : 0x1b1d22 });
       }
-      for (const t of 'pnbrqk') proto[c + t] = { scene: sculpt(t, mat, mat) }; // крест и бусины — тем же сплошным цветом
+      for (const t of 'pnbrqk') proto[c + t] = { scene: sculpt(t, mat, mat, edges[c]) }; // крест и бусины — тем же сплошным цветом
     }
   })();
 

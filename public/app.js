@@ -106,7 +106,7 @@ async function drawChess3d(v) {
   if (!b3) {
     if (!b3Creating) {
       $('board3d').textContent = '3D taxta yuklanmoqda…';
-      b3Creating = import('./chess3d.js?v=25' /* ?v= — поднять при правке модуля */)
+      b3Creating = import('./chess3d.js?v=26' /* ?v= — поднять при правке модуля */)
         .then(async (mod) => {
           const board = mod.createChess3d($('board3d'), { background: sceneColor(), onTap: tap3d });
           await board.ready; // модели фигур (~4 МБ, затем из кеша)
@@ -134,7 +134,7 @@ async function drawCheckers3d(v) {
   if (!c3) {
     if (!c3Creating) {
       $('checkers3d').textContent = '3D taxta yuklanmoqda…';
-      c3Creating = Promise.all([loadLib(), import('./checkers3d.js?v=11') /* ?v= — поднять при правке модуля: Telegram держит кеш */])
+      c3Creating = Promise.all([loadLib(), import('./checkers3d.js?v=12') /* ?v= — поднять при правке модуля: Telegram держит кеш */])
         .then(([, mod]) => {
           c3 = mod.createCheckers3d($('checkers3d'), {
             background: sceneColor(),

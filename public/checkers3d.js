@@ -151,6 +151,14 @@ export function createCheckers3d(container, { onTap, background }) {
     b: new THREE.MeshPhongMaterial({ color: 0x0b0d11, specular: 0x555555, shininess: 60 }),
   };
 
+  // тонкий контур (владелец, 23.12.2026): цилиндр чуть больше шашки, видимый только изнутри, — линия по краю.
+  // Низ приподнят над доской и подсветкой клеток, иначе спереди линии не видно.
+  const edgeGeo = new THREE.CylinderGeometry(0.4, 0.42, 0.165, 48);
+  const edgeMats = {
+    w: new THREE.MeshBasicMaterial({ color: 0x1c1c1c, side: THREE.BackSide }),
+    b: new THREE.MeshBasicMaterial({ color: 0xe9e4d6, side: THREE.BackSide }),
+  };
+
   function makeDisc(p, gone, cell) {
     const g = new THREE.Group();
     const layers = p.k ? 2 : 1;
@@ -160,6 +168,11 @@ export function createCheckers3d(container, { onTap, background }) {
       d.castShadow = !gone;
       d.userData.cell = cell;
       g.add(d);
+      if (!gone) {
+        const edge = new THREE.Mesh(edgeGeo, edgeMats[p.c]);
+        edge.position.y = 0.0935 + l * 0.17;
+        g.add(edge);
+      }
     }
     const top = 0.16 + (layers - 1) * 0.17 + 0.002;
     const groove = new THREE.Mesh(grooveGeo, grooveMat[p.c]);
