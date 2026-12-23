@@ -929,3 +929,9 @@ body.mafia-royal footer button.danger, body.mafia-royal footer button.ghost, bod
 .pc.w .body .eye { fill: #1c1c1c; stroke: none; }
 .pc.b .body .eye { fill: #ffffff; stroke: none; }
 .pc .gloss { display: none; }
+
+/* ===== Шахматы 2D: доска светлее (владелец, 23.12.2026) — чёрные фигуры не тонут в тёмных клетках ===== */
+.board:not(.checkers) .sq.l { background: linear-gradient(160deg, #fdf4dc, #f3e3bd); }
+.board:not(.checkers) .sq.d { background: linear-gradient(160deg, #d9a273, #c08552); }
+.board:not(.checkers) .sq.l .coord { color: #a66a3a; }
+.board:not(.checkers) .sq.d .coord { color: #fff3d6; }

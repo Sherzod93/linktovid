@@ -125,8 +125,8 @@ export function createChess3d(container, { onTap, background, onReady }) {
   const textured = (map) => new T.MeshLambertMaterial({ map });
   // доска — клён и орех; по три разных плашки каждого цвета, повёрнутые по-разному: клетки не одинаковые
   const tileGeo = new T.BoxGeometry(1, 0.14, 1);
-  const lightMats = [0, 1, 2].map(() => textured(wood('#ecd6a8', '#b08a4e')));
-  const darkMats = [0, 1, 2].map(() => textured(wood('#7c3d22', '#35170b')));
+  const lightMats = [0, 1, 2].map(() => textured(wood('#f6e7c4', '#d3b47c')));
+  const darkMats = [0, 1, 2].map(() => textured(wood('#c98d5e', '#9a6038')) /* светлее: чёрные фигуры на тёмных клетках видны (владелец, 23.12.2026) */);
   const tiles = new T.Group();
   for (let f = 0; f < 8; f++) {
     for (let r = 0; r < 8; r++) {
