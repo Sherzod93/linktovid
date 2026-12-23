@@ -105,6 +105,18 @@ for (const h of HOLES) {
   h.arc = h.z ? 2.15 : 1.75;
 }
 const CUP = 0.17; // глубина стакана лузы под сукном
+// Борта (владелец, 23.12.2026: «края луз реалистичнее»): концы у луз срезаны наискось, как у настоящего стола, —
+// у носа проём шире, у дерева уже; срез не заходит в отверстие. Прежние полукруглые концы торчали внутрь луз.
+// Каждый борт — четырёхугольник: нос a, нос b, задняя кромка b, задняя кромка a; g0→g1 — поперёк борта, от носа.
+const SB = 0.047; // полпроёма средней лузы у задней кромки борта
+const CB = 0.04; // проём угловой лузы у задней кромки
+const CUSHIONS = [];
+for (const s of [-1, 1]) {
+  for (const k of [-1, 1]) {
+    CUSHIONS.push({ pts: [[s * HZ, k * SM], [s * HZ, k * (HX - CM)], [s * (HZ + RAIL), k * (HX - CB)], [s * (HZ + RAIL), k * SB]], g0: [s * HZ, 0], g1: [s * (HZ + RAIL), 0] });
+  }
+  CUSHIONS.push({ pts: [[-(HZ - CM), s * HX], [HZ - CM, s * HX], [HZ - CB, s * (HX + RAIL)], [-(HZ - CB), s * (HX + RAIL)]], g0: [0, s * HX], g1: [0, s * (HX + RAIL)] });
+}
 function frameTexture() {
   const K = 700; // точек на метр
   const c = document.createElement('canvas');
@@ -186,48 +198,67 @@ function frameTexture() {
     g.fill();
   }
   g.globalCompositeOperation = 'source-over';
-  // тень рамы на бортах — у дерева борт темнее
-  // борта: резина под сукном, концы у луз скруглены
-  const cushion = (x0, z0, x1, z1) => {
-    g.lineCap = 'round';
-    g.strokeStyle = '#19905a';
-    g.lineWidth = RAIL;
-    g.beginPath();
-    g.moveTo(x0, z0);
-    g.lineTo(x1, z1);
-    g.stroke();
-    g.strokeStyle = '#2cc477';
-    g.lineWidth = RAIL * 0.42;
-    g.beginPath();
-    g.moveTo(x0, z0);
-    g.lineTo(x1, z1);
-    g.stroke();
-  };
-  for (const s of [-1, 1]) {
-    cushion(s * (HZ + RAIL / 2), SM, s * (HZ + RAIL / 2), HX - CM);
-    cushion(s * (HZ + RAIL / 2), -SM, s * (HZ + RAIL / 2), -(HX - CM));
-    cushion(-(HZ - CM), s * (HX + RAIL / 2), HZ - CM, s * (HX + RAIL / 2));
-  }
-  // лузы: обкладка из тёмной кожи с латунным кантом — дугой позади отверстия; со стороны стола луза открыта
+  // лузы: обкладка из тёмной кожи дугой позади отверстия — валик с бликом по гребню, строчка, латунный кант;
+  // со стороны стола луза открыта, концы обкладки уходят под срезы бортов
   for (const h of HOLES) {
-    const R1 = h.r + 0.02;
+    const LIP = 0.019;
     const mid = Math.PI / 2 - h.back; // тот же угол в осях холста
-    const ring = (r, w, style) => {
+    const ring = (r, w, style, dash) => {
       g.lineCap = 'butt';
+      g.setLineDash(dash ?? []);
       g.strokeStyle = style;
       g.lineWidth = w;
       g.beginPath();
       g.arc(h.x, h.z, r, mid - h.arc, mid + h.arc);
       g.stroke();
+      g.setLineDash([]);
     };
-    const grad = g.createRadialGradient(h.x, h.z, h.r, h.x, h.z, R1);
-    grad.addColorStop(0, '#0c0705'); // край уходит вниз, в тень
-    grad.addColorStop(0.35, '#4a3024');
-    grad.addColorStop(0.6, '#38231a');
-    grad.addColorStop(1, '#1c100b');
-    ring((h.r + R1) / 2, R1 - h.r, grad);
-    ring(R1 - 0.0015, 0.003, '#c9a24b');
+    ring(h.r + LIP + 0.004, 0.008, 'rgba(20,8,2,0.45)'); // тень обкладки на дереве
+    const grad = g.createRadialGradient(h.x, h.z, h.r, h.x, h.z, h.r + LIP);
+    grad.addColorStop(0, '#050302'); // край уходит вниз, в тень
+    grad.addColorStop(0.22, '#2a1a12');
+    grad.addColorStop(0.48, '#6b4632'); // гребень валика
+    grad.addColorStop(0.7, '#3a2419');
+    grad.addColorStop(1, '#140b07');
+    ring(h.r + LIP / 2, LIP, grad);
+    ring(h.r + LIP * 0.46, 0.0016, 'rgba(255,226,190,0.28)'); // блик по гребню
+    ring(h.r + LIP * 0.8, 0.0013, 'rgba(236,208,160,0.6)', [0.0045, 0.0035]); // строчка
+    ring(h.r + LIP + 0.0012, 0.0026, '#c9a24b');
   }
+  // борта: сукно на резине — светлее у носа, темнее под рамой; срезы у луз темнее
+  for (const cu of CUSHIONS) {
+    const path = () => {
+      g.beginPath();
+      cu.pts.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z)));
+      g.closePath();
+    };
+    const grad = g.createLinearGradient(cu.g0[0], cu.g0[1], cu.g1[0], cu.g1[1]);
+    grad.addColorStop(0, '#178a52');
+    grad.addColorStop(0.14, '#30cc7c');
+    grad.addColorStop(0.55, '#25b06a');
+    grad.addColorStop(1, '#127245');
+    g.fillStyle = grad;
+    path();
+    g.fill();
+    g.strokeStyle = 'rgba(0,45,22,0.7)';
+    g.lineWidth = 0.0035;
+    g.lineCap = 'round';
+    for (const [a, b] of [[1, 2], [3, 0]]) {
+      g.beginPath();
+      g.moveTo(...cu.pts[a]);
+      g.lineTo(...cu.pts[b]);
+      g.stroke();
+    }
+  }
+  // отверстия — поверх всего: внутри лузы не остаётся ни обкладки, ни борта
+  g.globalCompositeOperation = 'destination-out';
+  g.fillStyle = '#000';
+  for (const h of HOLES) {
+    g.beginPath();
+    g.arc(h.x, h.z, h.r, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.globalCompositeOperation = 'source-over';
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
   t.anisotropy = 8;
@@ -443,7 +474,6 @@ export function createBilliards3d(container, { background, onShot }) {
   cloth.rotation.x = -Math.PI / 2;
   scene.add(cloth);
   const pocketPts = HOLES.map((h) => new T.Vector3(h.x, 0, h.z));
-  const railMat = new T.MeshLambertMaterial({ color: 0x1fa55f });
   const woodMat = new T.MeshLambertMaterial({ color: 0x4f1d12 });
   const TOP = 0.042; // верх бортов и рамы
   const add = (geo, mat, x, y, z) => {
@@ -452,15 +482,24 @@ export function createBilliards3d(container, { background, onShot }) {
     scene.add(m);
     return m;
   };
-  // борта: длинные — по два куска (между угловой и средней лузой), короткие — по одному; концы — полукруглые губки
-  for (const s of [-1, 1]) {
-    const longLen = HX - CM - SM;
-    for (const k of [-1, 1]) {
-      add(new T.BoxGeometry(RAIL, TOP, longLen), railMat, s * (HZ + RAIL / 2), TOP / 2, -k * (SM + longLen / 2));
-      for (const z of [SM, HX - CM]) add(new T.CylinderGeometry(RAIL / 2, RAIL / 2, TOP, 28), railMat, s * (HZ + RAIL / 2), TOP / 2, k * z);
-    }
-    add(new T.BoxGeometry(W - 2 * CM, TOP, RAIL), railMat, 0, TOP / 2, s * (HX + RAIL / 2));
-    for (const k of [-1, 1]) add(new T.CylinderGeometry(RAIL / 2, RAIL / 2, TOP, 28), railMat, k * (HZ - CM), TOP / 2, s * (HX + RAIL / 2));
+  // борта: призмы по тем же четырёхугольникам, что нарисованы на верхней картинке, — со срезами у луз
+  const cushionMat = new T.MeshLambertMaterial({ color: 0x1fa55f, side: 2 /* DoubleSide: обход граней не важен */ });
+  // сборка three урезана и базовых классов геометрии наружу не отдаёт — берём их у готовой плоскости
+  const Geo = Object.getPrototypeOf(T.PlaneGeometry.prototype).constructor;
+  const Attr = new T.PlaneGeometry(1, 1).getAttribute('position').constructor;
+  for (const cu of CUSHIONS) {
+    const v = [];
+    const P = ([x, z], y) => [x, y, z];
+    const quad = (a, b, c, d) => v.push(...a, ...b, ...c, ...a, ...c, ...d);
+    quad(...cu.pts.map((p) => P(p, TOP)));
+    cu.pts.forEach((a, i) => {
+      const b = cu.pts[(i + 1) % 4];
+      quad(P(a, 0), P(b, 0), P(b, TOP), P(a, TOP));
+    });
+    const geo = new Geo();
+    geo.setAttribute('position', new Attr(v, 3));
+    geo.computeVertexNormals();
+    add(geo, cushionMat, 0, 0, 0);
   }
   // стаканы луз: стенка под сукном — полный круг, над сукном — только сзади, чтобы со стороны стола луза была
   // открыта. Видна внутренняя сторона (BackSide), ближняя к игроку стенка не рисуется и не загораживает.
