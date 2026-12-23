@@ -935,3 +935,12 @@ body.mafia-royal footer button.danger, body.mafia-royal footer button.ghost, bod
 .board:not(.checkers) .sq.d { background: linear-gradient(160deg, #d9a273, #c08552); }
 .board:not(.checkers) .sq.l .coord { color: #a66a3a; }
 .board:not(.checkers) .sq.d .coord { color: #fff3d6; }
+
+/* бильярд: сила — вертикальная полоса у правого края стола (образцы владельца, 23.12.2026); стол за счёт этого выше */
+.bl-stage { position: relative; height: clamp(300px, calc(var(--vh, 100vh) - 256px), 900px); }
+#billiards3d.bl-2d .bl-stage { height: clamp(320px, calc(var(--vh, 100vh) - 238px), 1000px); }
+.bl-stage .bl-power { position: absolute; z-index: 4; right: 5px; top: 16%; bottom: 16%; width: 30px; height: auto; border-radius: 15px; background: rgba(24, 12, 8, 0.6); border: 2px solid #c9a24b; }
+.bl-stage .bl-power::after { background: repeating-linear-gradient(180deg, transparent 0, transparent calc(25% - 1px), rgba(255, 255, 255, 0.3) calc(25% - 1px), rgba(255, 255, 255, 0.3) 25%); }
+.bl-stage .bl-power-fill { width: 100%; height: 0%; }
+.bl-stage .bl-power-n { writing-mode: vertical-rl; font-size: 12px; letter-spacing: 0.5px; color: #fff; text-shadow: 0 1px 2px #000; }
+.bl-stage .bl-power.off { opacity: 0.3; pointer-events: none; }
