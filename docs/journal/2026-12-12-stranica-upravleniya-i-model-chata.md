@@ -844,3 +844,7 @@ app.js checkersLast() разбирает v.last в номера клеток; 2D
 
 Последняя клетка пути — .to-last (2D) и marks.lastTo (3D). bot.js: gameCommands — общий список игр для лички и групп.
 Тесты 199/199; web.test.js делится через --test-name-pattern / --test-skip-pattern, самая долгая часть — 75 с.
+
+## 23.12.2026 — шашки: синие точки доступных клеток
+
+.board.checkers .sq.target::after и COLORS.target — #2f9bff. Проверено в браузере в 2D и 3D, тесты 199/199.
