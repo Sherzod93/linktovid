@@ -48,6 +48,7 @@ function apply3d() {
   $('stage').hidden = real || bowl || pool;
   $('bowling3d').hidden = !bowl;
   $('billiards3d').hidden = !pool;
+  document.body.classList.toggle('bl-full', Boolean(pool)); // бильярд — стол на весь экран, остальное поверх него
   $('board3d').hidden = !(real && view.game === 'chess');
   $('checkers3d').hidden = !(real && view.game === 'checkers');
 }
@@ -1630,7 +1631,7 @@ async function drawBilliards3d() {
   }
   if (!blCreating) {
     $('billiards3d').textContent = 'Stol yuklanmoqda…';
-    blCreating = import('./billiards3d.js?v=36' /* ?v= — поднять при правке модуля */)
+    blCreating = import('./billiards3d.js?v=37' /* ?v= — поднять при правке модуля */)
       .then((mod) => {
         bl = mod.createBilliards3d($('billiards3d'), {
           background: 0x15171f,

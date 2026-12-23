@@ -944,3 +944,21 @@ body.mafia-royal footer button.danger, body.mafia-royal footer button.ghost, bod
 .bl-stage .bl-power-fill { width: 100%; height: 0%; }
 .bl-stage .bl-power-n { writing-mode: vertical-rl; font-size: 12px; letter-spacing: 0.5px; color: #fff; text-shadow: 0 1px 2px #000; }
 .bl-stage .bl-power.off { opacity: 0.3; pointer-events: none; }
+
+/* бильярд на весь экран (владелец, 23.12.2026): сцена занимает всё окно, статус, счёт и кнопки — полосами поверх неё */
+body.bl-full { overflow: hidden; }
+body.bl-full #billiards3d { position: fixed; inset: 0; z-index: 20; width: 100vw; height: var(--vh, 100vh); margin: 0; background: #2a0810; --bl-top: 86px; --bl-bottom: 108px; }
+body.bl-full .bl-stage, body.bl-full #billiards3d.bl-2d .bl-stage { height: 100%; }
+body.bl-full .bl-stage canvas { border-radius: 0; box-shadow: none; }
+body.bl-full .bl-ui { position: absolute; z-index: 5; left: 8px; right: 8px; bottom: 46px; margin: 0; }
+body.bl-full .bl-fine button, body.bl-full .bl-rot button { background: rgba(24, 12, 8, 0.72); color: #f3dfa8; border: 1px solid rgba(201, 162, 75, 0.6); }
+body.bl-full #status { position: fixed; z-index: 22; top: 6px; left: 8px; right: 8px; margin: 0; min-height: 0; padding: 4px 10px; border-radius: 12px; background: rgba(24, 12, 8, 0.72); color: #f3dfa8; font-size: 13px; line-height: 18px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.bl-full #table { margin: 0; }
+body.bl-full .bl-board { position: fixed; z-index: 22; top: 36px; left: 8px; right: 8px; margin: 0; gap: 2px; }
+body.bl-full .bl-row { padding: 1px 8px; min-height: 22px; border-radius: 8px; background: rgba(24, 12, 8, 0.72); color: #f3dfa8; font-size: 12px; }
+body.bl-full .bl-row.now { outline: 1px solid #e8c160; }
+body.bl-full .bw-tips, body.bl-full .bw-tip { display: none; }
+body.bl-full #actions { position: fixed; z-index: 22; left: 8px; right: 8px; bottom: 6px; margin: 0; flex-wrap: nowrap; gap: 6px; }
+body.bl-full #actions button { padding: 6px 10px; min-height: 0; height: 34px; font-size: 13px; white-space: nowrap; }
+body.bl-full .toast { z-index: 60; }
+body.bl-full .bl-stage .bl-power { right: 2px; width: 24px; border-radius: 12px; }

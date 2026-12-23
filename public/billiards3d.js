@@ -1072,6 +1072,11 @@ export function createBilliards3d(container, { background, onShot }) {
       camera.updateProjectionMatrix();
       return;
     }
+    // стол во весь экран: сверху и снизу поверх сцены лежат полосы (статус, счёт, кнопки) — стол встаёт между ними;
+    // их высота задана в CSS переменными --bl-top и --bl-bottom
+    const css = getComputedStyle(container);
+    const yTop = 0.98 - (2 * (parseFloat(css.getPropertyValue('--bl-top')) || 0)) / height();
+    const yBot = -0.98 + (2 * (parseFloat(css.getPropertyValue('--bl-bottom')) || 0)) / height();
     let tz = 0; // куда смотрит камера вдоль взгляда — подбирается, чтобы поля сверху и снизу были равны
     const fits = (d) => {
       camera.position.set(hx * (tz + d * Math.sin(tilt)), d * Math.cos(tilt), hz * (tz + d * Math.sin(tilt)));
@@ -1080,7 +1085,7 @@ export function createBilliards3d(container, { background, onShot }) {
       camera.updateProjectionMatrix();
       return corners.every((c) => {
         const p = c.clone().project(camera);
-        return Math.abs(p.x) <= 0.98 && Math.abs(p.y) <= 0.98 && p.z < 1;
+        return Math.abs(p.x) <= 0.98 && p.y <= yTop && p.y >= yBot && p.z < 1;
       });
     };
     let hi = 100;
@@ -1094,7 +1099,7 @@ export function createBilliards3d(container, { background, onShot }) {
       }
       fits(hi);
       const ys = corners.map((c) => c.clone().project(camera).y);
-      const mid = (Math.max(...ys) + Math.min(...ys)) / 2;
+      const mid = (Math.max(...ys) + Math.min(...ys)) / 2 - (yTop + yBot) / 2;
       if (Math.abs(mid) < 0.01) break;
       tz -= mid * span * 0.6; // стол ниже центра кадра (mid < 0) — смотреть ближе к игроку
     }
