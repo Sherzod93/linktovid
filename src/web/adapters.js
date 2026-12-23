@@ -24,6 +24,7 @@ import { checkers, captures, quietMoves, mustCapture } from '../games/checkers.j
 import { bura, points, MIN_PLAYERS, MAX_PLAYERS } from '../games/bura.js';
 import { mafia, top, ROLE, EXTEND_SEC, NIGHT_SEC, DAY_SEC, huntersCount, MIN_PLAYERS as MAFIA_MIN, MAX_PLAYERS as MAFIA_MAX } from '../games/mafia-core.js';
 import * as quiz from '../games/quiz.js';
+import { CATEGORIES } from '../games/quiz-ai.js';
 import * as bowling from '../games/bowling.js';
 import * as billiards from '../games/billiards.js';
 import { TIME_CONTROLS, createClock, clockMoved, clockReset, clockDeadline, clockView, canMate } from '../games/chess-clock.js';
@@ -495,6 +496,7 @@ const quizRoom = {
   autoStart: false, // в группе набираются игроки, начинает открывший комнату
   levels: null,
   noBots: true,
+  categories: CATEGORIES.map(({ key, label }) => ({ key, label })), // категория вопросов — room.cat, выбирают до начала
   simultaneous: true, // вопрос общий, отвечают все сразу
   again: true,
   againAny: true, // «Yana oʻynash» — сразу новая игра тем же составом, согласия всех не ждём
@@ -505,7 +507,7 @@ const quizRoom = {
   async prepare(room) {
     const s = room.state;
     try {
-      const qs = await quizSource(room.players);
+      const qs = await quizSource(room.players, room.cat ?? 'mix');
       if (!s.done) quiz.ready(s, qs);
       else s.loading = false; // игру бросили, пока писались вопросы — не просить их снова
     } catch (e) {

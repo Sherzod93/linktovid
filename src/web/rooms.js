@@ -39,7 +39,7 @@ export { BOT_ID };
 
 /** Что показать в меню Mini App: игры, их уровни ботов и сколько игроков. */
 export const gameList = () =>
-  Object.entries(ADAPTERS).map(([key, a]) => ({ key, title: a.title, levels: a.levels, botLevels: a.botLevels ?? null, tcs: a.timeControls ?? null, min: a.min, max: a.max, soloBots: a.soloBots ?? null, noBots: Boolean(a.noBots) }));
+  Object.entries(ADAPTERS).map(([key, a]) => ({ key, title: a.title, levels: a.levels, botLevels: a.botLevels ?? null, tcs: a.timeControls ?? null, cats: a.categories ?? null, min: a.min, max: a.max, soloBots: a.soloBots ?? null, noBots: Boolean(a.noBots) }));
 
 export function createRoom({ game, chatId }) {
   if (!ADAPTERS[game]) throw new Error(`нет игры ${game}`);
@@ -79,6 +79,8 @@ export function view(room, uid) {
     botLevels: a.botLevels ?? null,
     tcs: a.timeControls ?? null, // шахматы: режимы часов; tc — выбранный
     tc: room.tc ?? 'none',
+    cats: a.categories ?? null, // викторина: категории вопросов; cat — выбранная
+    cat: a.categories ? (room.cat ?? a.categories[0].key) : null,
     min: a.min,
     max: a.max,
     noBots: Boolean(a.noBots),
@@ -556,6 +558,17 @@ function begin(room, level, colors) {
   room.undoNo = null;
   room.eval = null; // шансы прошлой партии
   changed(room, 'start');
+}
+
+/** Категория вопросов (викторина): выбирает создатель до начала игры или между играми. */
+export function setCategory(room, uid, cat, boss = false) {
+  const a = rules(room);
+  if (!a.categories?.some((c) => c.key === cat)) return 'Bunday mavzu yoʻq.';
+  if (uid !== room.creator && !boss) return 'Mavzuni xonani ochgan odam tanlaydi.';
+  if (room.state && !room.over) return 'Oʻyin ketyapti — mavzu keyingi oʻyindan.';
+  room.cat = cat;
+  changed(room, 'cat');
+  return null;
 }
 
 /** Режим часов (шахматы): выбирает создатель до начала партии или между партиями. */

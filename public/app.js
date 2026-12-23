@@ -383,7 +383,11 @@ function renderMenu(v) {
   if (g.noBots) {
     // викторина: бот не нужен, сразу начинаем
     setStatus(g.key === 'bowling' ? '10 freym. Sharni barmoq bilan tepaga surmab otasiz.' : '15 ta savol — oddiydan qiyiniga. Savollarni sunʼiy intellekt tuzadi.');
-    box.append(button('▶️ Boshlash', () => startSolo({})));
+    if (g.cats) {
+      // викторина: категория вопросов — выбирается до начала
+      box.append(el('p', '', 'Savollar mavzusi:'), tcPicker(g.cats, menuCat, (key) => ((menuCat = key), render(v))));
+    }
+    box.append(button('▶️ Boshlash', () => startSolo(g.cats ? { cat: menuCat } : {})));
   } else if (g.botLevels) {
     // боулинг: одному или против бота выбранной силы; бильярд — только против бота
     const pool = g.key === 'billiards';
@@ -407,6 +411,7 @@ function renderMenu(v) {
 
 // ---------- шахматные часы ----------
 let menuTc = 'none';
+let menuCat = 'mix';
 function tcPicker(tcs, current, pick) {
   const row = el('div', 'tc-pick');
   for (const t of tcs) {
@@ -478,6 +483,11 @@ function renderWaiting(v) {
     // шахматы: режим часов — выбирает создатель, остальные видят выбранный
     const cur = v.tcs.find((t) => t.key === v.tc);
     $('table').append(v.you.creator ? tcPicker(v.tcs, v.tc, (key) => run('tc', { tc: key })) : el('p', 'tc-now', `⏱ Rejim: ${cur?.label ?? ''}`));
+  }
+  if (v.cats && v.phase === 'waiting') {
+    // викторина: категорию вопросов выбирает создатель, остальные видят выбранную
+    const cur = v.cats.find((c) => c.key === v.cat);
+    $('table').append(v.you.creator ? tcPicker(v.cats, v.cat, (key) => run('cat', { cat: key })) : el('p', 'tc-now', `Savollar mavzusi: ${cur?.label ?? ''}`));
   }
   if (!v.you.player) return actions();
   if (!picking) return actions(button('🤖 Bot bilan oʻynash', () => ((picking = true), render(view))));

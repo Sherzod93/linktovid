@@ -801,3 +801,7 @@ body.royal .tally { text-align: center; color: #f3d27a; }
     #1c1f27;
   filter: drop-shadow(0 0 1px #fff1c9) drop-shadow(0 0 1px #fff1c9);
 }
+/* выбор в меню (режим часов, категория вопросов): выбранное — золотое, остальное — прозрачное с каймой */
+body.royal .tc-pick button { min-height: 42px; font-size: 14px; padding: 6px 4px; }
+body.royal .tc-pick button.go { background: linear-gradient(180deg, #f0cf72, #c9952e); color: #2a1400; text-shadow: none; border-color: #fff1c4; box-shadow: 0 0 10px #e6bf5a88; }
+.tc-pick button.go { min-width: 0; }

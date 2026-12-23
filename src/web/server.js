@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyInitData } from './auth.js';
-import { getRoom, view, broadcast, seen, setTimeControl, join, act, resign, undo, rematch, setAuto, suggest, addBot, start, createRoom, GAMES, gameList } from './rooms.js';
+import { getRoom, view, broadcast, seen, setTimeControl, setCategory, join, act, resign, undo, rematch, setAuto, suggest, addBot, start, createRoom, GAMES, gameList } from './rooms.js';
 
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8' };
@@ -93,6 +93,7 @@ export function createWebServer({ botToken, checkMember, isOwner, admin = null }
         const room = createRoom({ game, chatId: null });
         join(room, who.user);
         if (info.tcs?.some((t) => t.key === body.tc)) room.tc = body.tc;
+        if (info.cats?.some((c) => c.key === body.cat)) room.cat = body.cat;
         let error = null;
         if (info.noBots) error = start(room, who.user.id, true); // викторина: играет один, без ботов
         else if (bots === null) error = addBot(room, who.user.id, body.level, true);
@@ -176,6 +177,7 @@ export function createWebServer({ botToken, checkMember, isOwner, admin = null }
       if (action === 'bot') error = addBot(room, uid, body.level, isOwner(uid));
       if (action === 'start') error = start(room, uid, isOwner(uid));
       if (action === 'tc') error = setTimeControl(room, uid, body.tc, isOwner(uid));
+      if (action === 'cat') error = setCategory(room, uid, body.cat, isOwner(uid));
       if (error) return send(res, 409, { error });
       return send(res, 200, view(room, uid));
     } catch (e) {

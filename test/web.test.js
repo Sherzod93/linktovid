@@ -612,3 +612,23 @@ test('мафия: свой голос снимается; с ботами «Qayt
   assert.equal(room.over, null);
   assert.ok(s().deadline > Date.now(), 'таймер фазы заново');
 });
+
+test('викторина: категорию вопросов выбирает создатель до начала, она уходит источнику вопросов', async () => {
+  const { createRoom, join, view, setCategory, start } = await import('../src/web/rooms.js');
+  const { setQuizSource } = await import('../src/web/adapters.js');
+  let asked = null;
+  setQuizSource(async (players, cat) => ((asked = cat), Array.from({ length: 15 }, (_, i) => ({ q: `S${i}?`, options: ['a', 'b', 'c', 'd'], correct: 0, note: '' }))));
+  const room = createRoom({ game: 'millioner', chatId: -1 });
+  join(room, { id: 1, first_name: 'A' });
+  join(room, { id: 2, first_name: 'B' });
+  assert.equal(view(room, 1).cat, 'mix');
+  assert.ok(view(room, 1).cats.some((c) => c.key === 'sport'));
+  assert.match(setCategory(room, 2, 'sport'), /xonani ochgan/);
+  assert.match(setCategory(room, 1, 'yoq'), /Bunday mavzu/);
+  assert.equal(setCategory(room, 1, 'sport'), null);
+  assert.equal(view(room, 2).cat, 'sport');
+  assert.equal(start(room, 1), null);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(asked, 'sport');
+  assert.match(setCategory(room, 1, 'geo'), /Oʻyin ketyapti/);
+});

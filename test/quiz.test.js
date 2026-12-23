@@ -141,6 +141,17 @@ test('millioner: источник вопросов — повтор при би�
   await assert.rejects(quizSource({ ai: { models: ['m1'] } }, '', ask)(), /sozlanmagan/);
 });
 
+test('millioner: категория вопросов уходит модели; неизвестная — вперемешку', async () => {
+  const prompts = [];
+  const ask = async (prompt) => (prompts.push(prompt), { text: JSON.stringify({ questions: fake() }) });
+  const src = quizSource({ ai: { models: ['m1'] } }, 'k', ask);
+  await src([], 'sport');
+  assert.match(prompts[0], /faqat «Sport» mavzusida/);
+  assert.match(prompts[0], /futbol/);
+  await src([], 'yoq-bunday');
+  assert.match(prompts[1], /Mavzular aralash/);
+});
+
 test('история вопросов по игрокам: сохраняется в файл и передаётся модели', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'quiz-history-'));
   const file = path.join(dir, 'quiz-history.json');

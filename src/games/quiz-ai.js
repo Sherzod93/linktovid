@@ -14,6 +14,21 @@ const TOPICS = [
   'sanʼat va rassomlar', 'davlatlar va poytaxtlar', 'mashhur shaxslar', 'umumiy bilim',
 ];
 
+// Категории вопросов (владелец, 23.12.2026): игрок выбирает до начала игры; «Aralash» — всё вперемешку, как раньше.
+// topics — подтемы, которые называются модели, чтобы 15 вопросов одной категории не были однообразными.
+export const CATEGORIES = [
+  { key: 'mix', label: '🎲 Aralash' },
+  { key: 'uz', label: '🇺🇿 Oʻzbekiston', topics: ['Oʻzbekiston tarixi', 'Oʻzbekiston geografiyasi', 'oʻzbek adabiyoti', 'oʻzbek tili va maqollar', 'milliy taomlar va urf-odatlar', 'Oʻzbekistonning mashhur shaxslari', 'shaharlar va obidalar'] },
+  { key: 'history', label: '📜 Tarix', topics: ['qadimgi dunyo tarixi', 'oʻrta asrlar', 'yangi davr tarixi', 'XX asr tarixi', 'Oʻzbekiston va Markaziy Osiyo tarixi', 'buyuk kashfiyotlar va sayohatlar', 'tarixiy shaxslar'] },
+  { key: 'geo', label: '🌍 Geografiya', topics: ['davlatlar va poytaxtlar', 'daryolar, koʻllar va dengizlar', 'togʻlar va choʻllar', 'qitʼalar va orollar', 'Oʻzbekiston geografiyasi', 'shaharlar va diqqatga sazovor joylar', 'bayroqlar va xaritalar'] },
+  { key: 'science', label: '🔬 Fan', topics: ['fizika', 'kimyo', 'biologiya', 'astronomiya', 'matematika', 'inson tanasi va sogʻliq', 'olimlar va kashfiyotlar'] },
+  { key: 'tech', label: '💻 Texnika', topics: ['kompyuter va internet', 'ixtirolar tarixi', 'avtomobillar va transport', 'kosmonavtika', 'telefonlar va gadjetlar', 'dasturlash va sunʼiy intellekt'] },
+  { key: 'sport', label: '⚽ Sport', topics: ['futbol', 'Olimpiya oʻyinlari', 'boks va kurash', 'tennis va basketbol', 'shaxmat', 'Oʻzbekiston sportchilari', 'sport qoidalari va rekordlar tarixi'] },
+  { key: 'culture', label: '🎬 Madaniyat', topics: ['kino', 'musiqa', 'jahon adabiyoti', 'oʻzbek adabiyoti', 'sanʼat va rassomlar', 'teatr va meʼmorchilik', 'mashhur asarlar va qahramonlar'] },
+  { key: 'nature', label: '🦁 Tabiat', topics: ['hayvonlar', 'qushlar va baliqlar', 'oʻsimliklar', 'okean va dengiz hayoti', 'ob-havo va iqlim', 'ekologiya', 'hasharotlar va dinozavrlar'] },
+];
+export const categoryOf = (key) => CATEGORIES.find((c) => c.key === key) ?? CATEGORIES[0];
+
 const SYSTEM =
   'Sen televizion bilimdonlar viktorinasi uchun savollar tuzuvchi muharrirsan. Faqat oʻzbek tilida, lotin ' +
   'yozuvida yozasan (oʻ, gʻ va tutuq belgisi ʼ bilan), imlo xatosiz.\n' +
@@ -81,14 +96,17 @@ export function parseQuestions(text) {
  */
 export function quizSource(config, apiKey, ask = askAi, history = new QuizHistory()) {
   const models = config.quiz?.models ?? config.ai?.models ?? [];
-  return async (players = []) => {
+  return async (players = [], category = 'mix') => {
     if (!apiKey || !models.length) throw new Error('Savollar uchun sunʼiy intellekt sozlanmagan — bot egasiga ayting.');
     const topics = shuffle([...TOPICS]).slice(0, 8);
     // сначала то, что видели сами игроки, потом недавние вопросы всех игр
     const avoid = [...new Set([...(await history.seen(players)), ...[...recent].reverse()])].slice(0, 200);
+    const cat = categoryOf(category);
     const prompt =
-      `${COUNT} ta savol tuz. Mavzular aralash boʻlsin, ayniqsa: ${topics.join(', ')}. Bir mavzudan ketma-ket ` +
-      'ikki savol boʻlmasin.' +
+      (cat.topics
+        ? `${COUNT} ta savol tuz. Barcha savollar faqat «${cat.label.replace(/^\S+\s/, '')}» mavzusida boʻlsin. Shu mavzu ichida ` +
+          `yoʻnalishlar xilma-xil boʻlsin: ${shuffle([...cat.topics]).join(', ')}. Bir yoʻnalishdan ketma-ket ikki savol boʻlmasin.`
+        : `${COUNT} ta savol tuz. Mavzular aralash boʻlsin, ayniqsa: ${topics.join(', ')}. Bir mavzudan ketma-ket ` + 'ikki savol boʻlmasin.') +
       (avoid.length ? `\nQuyidagi savollar oʻyinchilarga avval berilgan — ularni va ularga oʻxshashlarini takrorlama:\n- ${avoid.join('\n- ')}` : '');
     let last;
     for (let attempt = 1; attempt <= 2; attempt++) {
