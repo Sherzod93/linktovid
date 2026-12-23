@@ -1012,3 +1012,6 @@ body.pg-full .players { margin-bottom: 6px; }
 body.pg-full #table:not(:empty) { flex: 1 0 auto; }
 body.pg-full .felt.bura { flex: 1 1 auto; }
 body.pg-full #actions { margin-top: 8px; }
+
+/* шашки: клетки последнего хода видны и на тёмном королевском поле */
+.board.checkers .sq.last::before { background: #f6eb5a88; }

@@ -134,7 +134,7 @@ async function drawCheckers3d(v) {
   if (!c3) {
     if (!c3Creating) {
       $('checkers3d').textContent = '3D taxta yuklanmoqda…';
-      c3Creating = Promise.all([loadLib(), import('./checkers3d.js?v=8') /* ?v= — поднять при правке модуля: Telegram держит кеш */])
+      c3Creating = Promise.all([loadLib(), import('./checkers3d.js?v=9') /* ?v= — поднять при правке модуля: Telegram держит кеш */])
         .then(([, mod]) => {
           c3 = mod.createCheckers3d($('checkers3d'), {
             background: sceneColor(),
@@ -730,8 +730,12 @@ async function tapChess(sq) {
 }
 
 // шашки: выбор шашки и ход считает сервер — страница отправляет нажатую клетку
+// последний ход шашек приходит записью («c3–d4», серия взятий — «c3:e5:g7»); клетки пути подсвечиваются, как в шахматах
+const checkersLast = (v) => (v.last ? v.last.split(/[–:]/).map((n) => (8 - Number(n[1])) * 8 + 'abcdefgh'.indexOf(n[0])) : []);
+
 function drawCheckers(v) {
   const flip = v.you.color === 'b';
+  const last = checkersLast(v);
   const board = $('board');
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
@@ -741,6 +745,7 @@ function drawCheckers(v) {
       if (c === 0) cell.append(coord('rank', 8 - Math.floor(i / 8)));
       if (r === 7) cell.append(coord('file', 'abcdefgh'[i % 8]));
       if (dark) {
+        if (last.includes(i)) cell.classList.add('last');
         if (v.sel === i) cell.classList.add('sel');
         if (v.targets.includes(i)) cell.classList.add('target', 'empty');
         if (v.sel === null && v.movable.includes(i)) cell.classList.add('can');

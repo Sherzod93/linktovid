@@ -178,7 +178,7 @@ export function createCheckers3d(container, { onTap, background }) {
   // подсветка клеток: выбранная, куда можно, какие шашки могут ходить
   const markGeo = { fill: new THREE.PlaneGeometry(0.96, 0.96), dot: new THREE.CircleGeometry(0.2, 28), ring: new THREE.RingGeometry(0.42, 0.48, 40) };
   const markMat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
-  const marks = { sel: markMat(COLORS.sel, 0.55), target: markMat(COLORS.target, 0.85), can: markMat(COLORS.can, 0.9) };
+  const marks = { last: markMat(0xf6eb5a, 0.42), sel: markMat(COLORS.sel, 0.55), target: markMat(COLORS.target, 0.85), can: markMat(COLORS.can, 0.9) };
 
   let pieces = new THREE.Group();
   let overlay = new THREE.Group();
@@ -346,6 +346,8 @@ export function createCheckers3d(container, { onTap, background }) {
         m.position.copy(at(i, y));
         overlay.add(m);
       };
+      // последний ход — жёлтые клетки пути, как в шахматах (владелец, 23.12.2026)
+      if (v.last) for (const n of v.last.split(/[–:]/)) mark((8 - Number(n[1])) * 8 + 'abcdefgh'.indexOf(n[0]), markGeo.fill, marks.last, 0.005);
       if (v.sel !== null) mark(v.sel, markGeo.fill, marks.sel, 0.006);
       for (const i of v.targets) mark(i, markGeo.dot, marks.target, 0.008);
       if (v.sel === null) for (const i of v.movable) mark(i, markGeo.ring, marks.can, 0.007);
