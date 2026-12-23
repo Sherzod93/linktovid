@@ -47,6 +47,7 @@ function apply3d() {
   const pool = view?.game === 'billiards' && !view.menu && view.phase !== 'waiting';
   $('stage').hidden = real || bowl || pool;
   $('bowling3d').hidden = !bowl;
+  document.body.classList.toggle('bw-full', Boolean(bowl)); // боулинг — дорожка на весь экран, как бильярд
   $('billiards3d').hidden = !pool;
   document.body.classList.toggle('bl-full', Boolean(pool)); // бильярд — стол на весь экран, остальное поверх него
   $('board3d').hidden = !(real && view.game === 'chess');
