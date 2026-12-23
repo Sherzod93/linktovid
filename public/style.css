@@ -778,3 +778,26 @@ body.royal .tally { text-align: center; color: #f3d27a; }
 .disc.b::before { border-color: #f0c860; }
 .disc.king::after { position: relative; color: #ffd85a; text-shadow: 0 1px 0 #6a4a00, 0 0 5px #000c; }
 .sq.can .disc { outline-color: #2f9bff; } /* владелец, 22.12.2026: подсветка синяя, не золотая — на золотом ободе золото не видно */
+/* ===== Фигуры заметнее (владелец, 23.12.2026): белые — ярче и с тёмным контуром, чёрные — холодный эбен
+   (не коричневый, как клетки красного дерева) со светлой каймой вокруг силуэта ===== */
+.pc.w { filter: drop-shadow(0 0 .6px #2a1a0a) drop-shadow(0 2px 1.5px #0008); }
+.pc.w .body > * { stroke: #3a2814; stroke-width: 2.8; }
+.pc.b { filter: drop-shadow(0 0 .7px #fff1c9) drop-shadow(0 0 .7px #fff1c9) drop-shadow(0 2px 1.5px #0008); }
+.pc.b .body > * { stroke: #000; stroke-width: 2.8; }
+.pc .body .gold { stroke: #5a3d06; stroke-width: 1.5; }
+.disc.w {
+  border-color: #b9862a;
+  background:
+    radial-gradient(circle at 35% 30%, #ffffffee, #fff0 45%),
+    repeating-radial-gradient(circle, #fffaf0 0 9%, #d2ab52 9% 10.5%),
+    #fff7e6;
+  filter: drop-shadow(0 0 .8px #2a1a0a);
+}
+.disc.b {
+  border-color: #f0c860;
+  background:
+    radial-gradient(circle at 35% 30%, #ffffff77, #fff0 45%),
+    repeating-radial-gradient(circle, #262a34 0 9%, #d2a94e 9% 10.5%),
+    #1c1f27;
+  filter: drop-shadow(0 0 1px #fff1c9) drop-shadow(0 0 1px #fff1c9);
+}

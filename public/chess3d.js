@@ -412,7 +412,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
     return t;
   };
   const ready = (async () => {
-    const maps = { w: grainOf('#f1e0bb', '#c3a26c'), b: grainOf('#4a2c1a', '#150b05') };
+    const maps = { w: grainOf('#fbf1d8', '#d6bb88'), b: grainOf('#2a2e38', '#0b0c10') /* чёрные — холодный эбен: на красном дереве доски коричневые терялись */ };
     let glossy = null;
     try {
       const loader = new T.GLTFLoader();

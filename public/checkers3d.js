@@ -9,8 +9,8 @@ const COLORS = {
   light: 0xf0dcb0,
   dark: 0xa55a34, // красное дерево, но светлое — чёрные шашки на нём видны
   frame: 0x4a1f12,
-  white: 0xf4e9d2,
-  black: 0x3b2f2a,
+  white: 0xfff6e2,
+  black: 0x1e222b, // холодный эбен — не сливается с красным деревом клеток
   gold: 0xe8b830,
   sel: 0x3d9bff,
   target: 0x2fbf5f,
