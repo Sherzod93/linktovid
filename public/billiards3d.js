@@ -183,13 +183,13 @@ function frameTexture() {
   // борта: резина под сукном, концы у луз скруглены
   const cushion = (x0, z0, x1, z1) => {
     g.lineCap = 'round';
-    g.strokeStyle = '#147443';
+    g.strokeStyle = '#19905a';
     g.lineWidth = RAIL;
     g.beginPath();
     g.moveTo(x0, z0);
     g.lineTo(x1, z1);
     g.stroke();
-    g.strokeStyle = '#1f9a5c';
+    g.strokeStyle = '#2cc477';
     g.lineWidth = RAIL * 0.42;
     g.beginPath();
     g.moveTo(x0, z0);
@@ -239,7 +239,7 @@ function clothTexture() {
   c.width = 128;
   c.height = 256;
   const g = c.getContext('2d');
-  g.fillStyle = '#21a865'; // яркое сукно (владелец: «стол ярче»)
+  g.fillStyle = '#35dc7a'; // яркое сукно (владелец: «стол ярче», 23.12.2026 — ещё ярче)
   g.fillRect(0, 0, 128, 256);
   for (let i = 0; i < 3000; i++) {
     g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},${Math.random() * 0.05})`;
@@ -420,7 +420,7 @@ export function createBilliards3d(container, { background, onShot }) {
   cloth.rotation.x = -Math.PI / 2;
   scene.add(cloth);
   const pocketPts = HOLES.map((h) => new T.Vector3(h.x, 0, h.z));
-  const railMat = new T.MeshLambertMaterial({ color: 0x178049 });
+  const railMat = new T.MeshLambertMaterial({ color: 0x1fa55f });
   const woodMat = new T.MeshLambertMaterial({ color: 0x4f1d12 });
   const TOP = 0.042; // верх бортов и рамы
   const add = (geo, mat, x, y, z) => {

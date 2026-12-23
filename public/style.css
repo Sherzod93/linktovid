@@ -1001,3 +1001,14 @@ body.bd-full #board3d, body.bd-full #checkers3d { flex: 1 1 auto; min-height: 24
 body.bd-full #board3d canvas, body.bd-full #checkers3d canvas { height: 100% !important; border-radius: 0; }
 body.bd-full #actions { margin: 6px 0 0; padding: 0 8px; gap: 6px; }
 body.bd-full #actions button { padding: 6px 10px; font-size: 13px; }
+
+/* бура, мафия, миллионер на весь экран (владелец, 23.12.2026): страница — экран, заголовок игры убран, стол занимает
+   всю высоту; не поместилось (длинный журнал мафии) — прокручивается сам экран игры, а не страница */
+body.pg-full { overflow: hidden; }
+body.pg-full main { position: fixed; inset: 0; height: var(--vh, 100vh); max-width: none; margin: 0; padding: 6px 8px; display: flex; flex-direction: column; overflow-y: auto; }
+body.pg-full header h1 { display: none; }
+body.pg-full .status { margin: 0 0 6px; text-align: center; }
+body.pg-full .players { margin-bottom: 6px; }
+body.pg-full #table:not(:empty) { flex: 1 0 auto; }
+body.pg-full .felt.bura { flex: 1 1 auto; }
+body.pg-full #actions { margin-top: 8px; }
