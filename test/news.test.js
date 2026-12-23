@@ -280,11 +280,11 @@ test('намаз: Aladhan по дате Ташкента → блок из дв�
   const t = await fetchPrayer({ lat: 41.31, lon: 69.28 }, { now: Date.parse('2026-12-09T20:00:00Z'), fetchFn });
   assert.match(seen, /timings\/10-12-2026\?latitude=41.31&longitude=69.28&method=99&school=1&.*methodSettings=15%2Cnull%2C15/);
   const block = formatPrayer(t);
-  assert.equal(block, '🕌 <b>Namoz vaqtlari</b> (Toshkent)\n<blockquote>🌅 Bomdod <b>06:14</b> · Quyosh <b>07:37</b> · Peshin <b>12:15</b>\n🌇 Asr <b>15:13</b> · Shom <b>16:53</b> · Xufton <b>18:16</b></blockquote>');
+  assert.equal(block, '🕌 <b>Namoz vaqtlari</b> (Toshkent)\n<blockquote>🌅 Bomdod — <b>06:14</b>\n☀️ Quyosh — <b>07:37</b>\n🕛 Peshin — <b>12:15</b>\n🌤 Asr — <b>15:13</b>\n🌇 Shom — <b>16:53</b>\n🌙 Xufton — <b>18:16</b></blockquote>');
   await assert.rejects(fetchPrayer({ lat: 1, lon: 1 }, { fetchFn: async () => ({ ok: true, json: async () => ({ data: { timings: {} } }) }) }), /нет времени/);
   const rates = formatRates([{ Ccy: 'USD', Nominal: '1', Rate: '1', Diff: '0' }], ['USD']);
   const { html } = buildCaption([{ link: 'https://x.uz/1', topic: 'sport', headline: 'h' }], { weather: 'W', rates, prayer: block });
-  assert.match(html, /<\/b>\n\nW\n\n💱 <b>Valyuta kurslari<\/b>.*\n.*\n\n🕌 <b>Namoz vaqtlari<\/b>.*\n.*\n.*\n\n🥊/);
+  assert.match(html, /<\/b>\n\nW\n\n💱 <b>Valyuta kurslari<\/b>.*\n.*\n\n🕌 <b>Namoz vaqtlari<\/b>.*\n(.*\n){6}\n🥊/);
 });
 
 test('лимит на тему: футболу своё число, остальным default; модели это сказано', () => {

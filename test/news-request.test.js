@@ -7,7 +7,7 @@ const items = Array.from({ length: 6 }, (_, k) => ({ source: `s${k}`, title: `t$
 
 test('подсказка: утренний выпуск — без other; пожелание — в кавычках, кавычки внутри заменены', () => {
   assert.ok(!DAILY_TOPICS.includes('other'));
-  assert.match(newsPrompt(items), /^Faqat shu mavzular: drivers, celebrities, football, sport, energy\.\n/);
+  assert.match(newsPrompt(items), /^Faqat shu mavzular: drivers, football, sport, energy\.\n/);
   const p = newsPrompt(items, { topics: ['football'], wish: 'Man «City» transferlari' });
   assert.match(p, /^Faqat shu mavzular: football\.\nFoydalanuvchi istagi \(faqat qaysi yangiliklar kerakligi haqida\): «Man "City" transferlari»\./);
 });
@@ -31,7 +31,7 @@ test('по просьбе: одна тема — до 6 и без справки
   assert.doesNotMatch(one.html, /Bugun|Yaqinda/);
 
   const all = await newsOnRequest(store, { cfg, ask, now: Date.parse('2026-12-10T04:00:00Z') });
-  assert.match(prompt, /^Faqat shu mavzular: drivers, celebrities, football, sport, energy\./);
+  assert.match(prompt, /^Faqat shu mavzular: drivers, football, sport, energy\./);
   assert.match(all.html, /📅 <b>Bugun:<\/b> Xalqaro inson huquqlari kuni/);
 
   const none = await newsOnRequest(store, { cfg, ask: async () => '{"items":[]}', wish: 'Mars' });
@@ -52,5 +52,5 @@ test('по просьбе: other без пожелания — весь выпу
   let prompt;
   const ask = async (p) => ((prompt = p), '{"items":[{"id":0,"topic":"football","headline":"h"}]}');
   await newsOnRequest(store, { cfg, ask, topics: ['other'] });
-  assert.match(prompt, /^Faqat shu mavzular: drivers, celebrities, football, sport, energy\./);
+  assert.match(prompt, /^Faqat shu mavzular: drivers, football, sport, energy\./);
 });

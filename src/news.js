@@ -20,7 +20,7 @@ const TEXT_MAX = 4096; // обычное сообщение
 
 export const TOPICS = [
   { key: 'drivers', icon: '🚗', title: 'Haydovchilar uchun' },
-  { key: 'celebrities', icon: '⭐', title: 'Mashhurlar' },
+  // тема «Mashhurlar» (знаменитости) убрана совсем — владелец, 23.12.2026: «этот блок и категория не нужны»
   { key: 'football', icon: '⚽', title: 'Futbol' },
   { key: 'sport', icon: '🥊', title: 'Boshqa sport turlari (MMA, shaxmat, boks va b.)' },
   { key: 'energy', icon: '💡', title: 'Yoqilgʻi va kommunal' },
@@ -145,9 +145,6 @@ export const NEWS_SYSTEM =
   'avtomobilni roʻyxatdan oʻtkazish, texnik koʻrik, sugʻurta, yoʻl va parkovka qoidalari. Avtomobil zavodlari, ' +
   'avtomobil savdosi va narxlari, yoʻl-transport hodisasi haqidagi oddiy xabarlar, jinoyat, jamoat transporti, ' +
   'yoʻl qurilishi va yoqilgʻi narxi bu mavzuga kirmaydi;\n' +
-  '- celebrities: faqat oʻzbekistonlik sanʼat va shou-biznes vakillari — xonandalar, aktyorlar, sanʼatkorlar, ' +
-  'mashhur blogerlar. Chet elliklar (Ronaldu, Gollivud yulduzlari, boshqa davlatlar rahbarlari, masalan Ramzan ' +
-  'Qodirov), siyosatchilar va amaldorlar bu mavzuga kirmaydi;\n' +
   '- football: Yevropaning eng mashhur futbol klublari — Angliya klublari, ayniqsa Manchester Siti ' +
   '(Manchester Siti haqida yangilik boʻlsa — albatta ol), Real Madrid, Barselona, PSJ, Bavariya va shunga oʻxshash; ' +
   'Chempionlar ligasi, Angliya Premer-ligasi va boshqa mashhur turnirlar: transferlar, oʻyin natijalari, ' +
@@ -403,10 +400,8 @@ export function formatPrayer(t, name = 'Toshkent') {
   const at = (label, k) => `${label} <b>${t[k].slice(0, 5)}</b>`;
   return [
     `🕌 <b>Namoz vaqtlari</b> (${esc(name)})`,
-    quote([
-      [at('🌅 Bomdod', 'Fajr'), at('Quyosh', 'Sunrise'), at('Peshin', 'Dhuhr')].join(' · '),
-      [at('🌇 Asr', 'Asr'), at('Shom', 'Maghrib'), at('Xufton', 'Isha')].join(' · '),
-    ]),
+    // списком, по строке на намаз (владелец, 23.12.2026)
+    quote([at('🌅 Bomdod —', 'Fajr'), at('☀️ Quyosh —', 'Sunrise'), at('🕛 Peshin —', 'Dhuhr'), at('🌤 Asr —', 'Asr'), at('🌇 Shom —', 'Maghrib'), at('🌙 Xufton —', 'Isha')]),
   ].join('\n');
 }
 
@@ -715,7 +710,7 @@ export const NEWS_TOOL = {
         type: 'array',
         items: { type: 'string', enum: TOPICS.map((t) => t.key) },
         description:
-          'Qaysi mavzular: drivers — haydovchilar, celebrities — oʻzbek mashhurlari, football — futbol, sport — MMA, boks, ' +
+          'Qaysi mavzular: drivers — haydovchilar, football — futbol, sport — MMA, boks, ' +
           'shaxmat, energy — yoqilgʻi, gaz, elektr, kommunal toʻlovlar, other — boshqa (faqat wish bilan). Umuman yangilik ' +
           'soʻralsa («yangiliklarni yubor», «nima gaplar») — boʻsh qoldir.',
       },
