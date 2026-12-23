@@ -839,3 +839,8 @@ body.pg-full (bura, mafia, millioner): main — fixed flex-колонка, h1 с
 
 app.js checkersLast() разбирает v.last в номера клеток; 2D — класс .last, 3D — жёлтые плитки marks.last. Проверено
 в браузере: ход бота виден в 2D и 3D. Серия взятий (несколько клеток пути) не проверена.
+
+## 23.12.2026 — шашки: клетка «куда»; меню команд группами
+
+Последняя клетка пути — .to-last (2D) и marks.lastTo (3D). bot.js: gameCommands — общий список игр для лички и групп.
+Тесты 199/199; web.test.js делится через --test-name-pattern / --test-skip-pattern, самая долгая часть — 75 с.
