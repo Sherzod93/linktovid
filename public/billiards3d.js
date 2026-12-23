@@ -429,7 +429,7 @@ export function createBilliards3d(container, { background, onShot }) {
   // вид: '3d' — с наклона от игрока (по умолчанию, владелец 22.12.2026), '2d' — строго сверху, почти без перспективы
   let viewMode = localStorage.getItem('billiardsView') === '2d' ? '2d' : '3d';
   // free — игрок сам повернул или приблизил стол: камера больше не подгоняет расстояние, а держит его (base.d / zoom)
-  const view3d = { yaw: 0, tilt: null, shown: 0, zoom: 1, free: false, base: null, spin: 0 };
+  const view3d = { yaw: 0, tilt: null, shown: 0, zoom: 1, free: false, base: null };
   const eye = { on: false, pos: new T.Vector3(), look: new T.Vector3(), blend: null }; // вид от кия — cueCamera()
   scene.add(new T.HemisphereLight(0xffffff, 0x446644, 2.2));
   const lamp = new T.DirectionalLight(0xfff6e0, 2.2);
@@ -735,7 +735,6 @@ export function createBilliards3d(container, { background, onShot }) {
     '<div class="bl-row2">' +
     '<div class="bl-spin" title="Sharning qayeriga urish"><div class="bl-spin-dot"></div></div>' +
     '<div class="bl-fine"><button type="button" data-d="-1" aria-label="Moʻljal chapga">◀</button><button type="button" data-d="1" aria-label="Moʻljal oʻngga">▶</button></div>' +
-    '<div class="bl-rot"><button type="button" data-r="-1" aria-label="Stolni chapga burish">↺</button><button type="button" data-r="0" aria-label="Stolni joyiga qaytarish">⌂</button><button type="button" data-r="1" aria-label="Stolni oʻngga burish">↻</button></div>' +
     '</div>';
   const POWER_HINT = 'Kuch';
   container.append(ui);
@@ -807,23 +806,14 @@ export function createBilliards3d(container, { background, onShot }) {
     b.addEventListener('contextmenu', (e) => e.preventDefault());
   };
   for (const b of ui.querySelectorAll('.bl-fine button')) hold(b, (k) => (state.angle += Number(b.dataset.d) * 0.0025 * k));
-  for (const b of ui.querySelectorAll('.bl-rot button')) {
-    const dir = Number(b.dataset.r);
-    // поворот — плавно, по кадрам (frame): пока кнопку держат, стол вращается с постоянной скоростью
-    b.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      if (dir) {
-        view3d.free = true;
-        view3d.spin = dir;
-      } else {
-        Object.assign(view3d, { yaw: 0, tilt: null, zoom: 1, free: false, spin: 0 });
-        placeCamera();
-      }
-    });
-    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => (view3d.spin = 0));
-    b.addEventListener('contextmenu', (e) => e.preventDefault());
-  }
+  // вернуть вид от кия после поворота стола двумя пальцами: само — к следующему своему удару, сразу — двойным
+  // нажатием на стол. Кнопок ↺ ⌂ ↻ больше нет (владелец, 23.12.2026)
+  let backToCue = false;
+  const resetView = () => {
+    Object.assign(view3d, { yaw: 0, tilt: null, zoom: 1, free: false });
+    backToCue = false;
+    if (!state.canShoot || state.anim) placeCamera(); // в свой ход камеру плавно подведёт cueCamera
+  };
   // сила: тянуть вниз по полосе, отпустить — удар; вернуть палец наверх — отмена
   powerEl.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
@@ -879,6 +869,7 @@ export function createBilliards3d(container, { background, onShot }) {
   const touches = new Map();
   let twist = null;
   let angleBefore = 0;
+  let tap = { t: -1e4, x: 0, y: 0, angle: 0 }; // прошлое нажатие — для двойного
   const centre = () => {
     let x = 0;
     let y = 0;
@@ -890,7 +881,19 @@ export function createBilliards3d(container, { background, onShot }) {
   };
   renderer.domElement.addEventListener('pointerdown', (e) => {
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (touches.size === 1) angleBefore = state.angle;
+    if (touches.size === 1) {
+      const near = Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30;
+      if (view3d.free && viewMode === '3d' && near && e.timeStamp - tap.t < 320) {
+        // первое из двух нажатий успело навести кий на палец — возвращаем прицел, второе не наводит вовсе
+        state.angle = tap.angle;
+        drag = null;
+        tap.t = -1e4;
+        resetView();
+        return e.stopImmediatePropagation();
+      }
+      angleBefore = state.angle;
+      tap = { t: e.timeStamp, x: e.clientX, y: e.clientY, angle: state.angle };
+    } else tap.t = -1e4; // два пальца — это поворот, не нажатие
     if (touches.size === 2 && viewMode === '3d') {
       // первый палец успел повернуть кий — возвращаем прицел
       state.angle = angleBefore;
@@ -958,6 +961,7 @@ export function createBilliards3d(container, { background, onShot }) {
   }
 
   function shoot() {
+    backToCue = view3d.free;
     const c = cueBall();
     if (!state.canShoot || !c) return;
     state.canShoot = false;
@@ -1167,9 +1171,10 @@ export function createBilliards3d(container, { background, onShot }) {
   // ---------- вид от кия (владелец, 23.12.2026: «3D — как на картинке») ----------
   // Пока игрок целится, камера стоит низко позади битка и смотрит вдоль удара; палец влево-вправо поворачивает
   // прицел, и взгляд идёт за ним. После удара и в чужой ход камера плавно уходит на общий вид стола. Повернул
-  // стол сам (↺ ↻, два пальца) — вид свободный, ⌂ возвращает вид от кия.
+  // стол сам (два пальца) — вид свободный, возвращает его resetView().
   function cueCamera(dt) {
     const c = cueBall();
+    if (backToCue && state.canShoot && !state.anim && !state.shooting) resetView();
     if (viewMode === '3d' && !view3d.free && state.canShoot && !state.anim && c && !c.in) {
       if (drag === 'place' && eye.on) return; // биток несут рукой — камера ждёт, иначе точка под пальцем уезжает
       const b = S(c.x, c.z);
@@ -1367,10 +1372,6 @@ export function createBilliards3d(container, { background, onShot }) {
     const dt = Math.min(0.05, raw);
     prev = now;
     if (state.shooting) state.shooting.t += dt;
-    if (view3d.spin && viewMode === '3d') {
-      view3d.yaw += view3d.spin * dt * 1.3;
-      placeCamera();
-    }
     cueCamera(dt);
     // удар идёт по настоящим часам: свернули приложение или кадры редкие — показ не отстаёт от соперника
     if (state.anim) playStep(Math.min(1, raw));

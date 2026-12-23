@@ -617,11 +617,9 @@ body.qz-show .qz-modal-title { color: #ffd36b; }
 .bl-ui:not(.on) .bl-power, .bl-ui:not(.on) .bl-spin, .bl-ui:not(.on) .bl-fine { opacity: .35; pointer-events: none; }
 .bl-spin { position: relative; flex: none; width: 58px; height: 58px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff, #ddd 60%, #aaa); border: 2px solid rgba(0,0,0,.4); touch-action: none; }
 .bl-spin-dot { position: absolute; left: 50%; top: 50%; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border-radius: 50%; background: #d32f2f; box-shadow: 0 0 0 2px #fff; }
-.bl-fine, .bl-rot { display: flex; gap: 6px; flex: none; }
-.bl-fine button, .bl-rot button { width: 54px; height: 54px; border-radius: 14px; border: none; background: var(--card); color: var(--text); font-size: 22px; touch-action: none; -webkit-tap-highlight-color: transparent; }
-.bl-rot button { width: 44px; font-size: 21px; }
-.bl-fine button:active, .bl-rot button:active { background: var(--accent); color: #fff; }
-#billiards3d.bl-2d .bl-rot { display: none; }
+.bl-fine { display: flex; gap: 6px; flex: none; }
+.bl-fine button { width: 54px; height: 54px; border-radius: 14px; border: none; background: var(--card); color: var(--text); font-size: 22px; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.bl-fine button:active { background: var(--accent); color: #fff; }
 .bl-power { position: relative; height: 54px; border-radius: 27px; background: var(--card); border: 2px solid var(--accent); overflow: hidden; touch-action: none; }
 .bl-power::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(90deg, transparent 0, transparent calc(25% - 1px), rgba(128,128,128,.35) calc(25% - 1px), rgba(128,128,128,.35) 25%); }
 .bl-power-fill { height: 100%; width: 0%; }
@@ -951,7 +949,7 @@ body.bl-full #billiards3d { position: fixed; inset: 0; z-index: 20; width: 100vw
 body.bl-full .bl-stage, body.bl-full #billiards3d.bl-2d .bl-stage { height: 100%; }
 body.bl-full .bl-stage canvas { border-radius: 0; box-shadow: none; }
 body.bl-full .bl-ui { position: absolute; z-index: 5; left: 8px; right: 8px; bottom: 46px; margin: 0; }
-body.bl-full .bl-fine button, body.bl-full .bl-rot button { background: rgba(24, 12, 8, 0.72); color: #f3dfa8; border: 1px solid rgba(201, 162, 75, 0.6); }
+body.bl-full .bl-fine button { background: rgba(24, 12, 8, 0.72); color: #f3dfa8; border: 1px solid rgba(201, 162, 75, 0.6); }
 body.bl-full #status { position: fixed; z-index: 22; top: 6px; left: 8px; right: 8px; margin: 0; min-height: 0; padding: 4px 10px; border-radius: 12px; background: rgba(24, 12, 8, 0.72); color: #f3dfa8; font-size: 13px; line-height: 18px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.bl-full #table { margin: 0; }
 body.bl-full .bl-board { position: fixed; z-index: 22; top: 36px; left: 8px; right: 8px; margin: 0; gap: 2px; }
