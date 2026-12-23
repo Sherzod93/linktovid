@@ -96,8 +96,15 @@ const SM = 0.06; // полпроёма средней лузы
 const HOLES = [];
 for (const sx of [-1, 1]) {
   for (const sz of [-1, 1]) HOLES.push({ x: sx * (HZ + 0.014), z: sz * (HX + 0.014), r: 0.06 });
-  HOLES.push({ x: sx * (HZ + 0.024), z: 0, r: 0.055 });
+  HOLES.push({ x: sx * (HZ + 0.03), z: 0, r: 0.05 });
 }
+// луза — настоящее отверстие (владелец, 23.12.2026): вырез в сукне и раме, под ним стакан с глубиной.
+// back — направление от стола (угол цилиндра three: 0 — ось Z), arc — полуразмах кожаной стенки над сукном
+for (const h of HOLES) {
+  h.back = h.z ? Math.atan2(Math.sign(h.x), Math.sign(h.z)) : (Math.sign(h.x) * Math.PI) / 2;
+  h.arc = h.z ? 2.15 : 1.75;
+}
+const CUP = 0.17; // глубина стакана лузы под сукном
 function frameTexture() {
   const K = 700; // точек на метр
   const c = document.createElement('canvas');
@@ -175,7 +182,7 @@ function frameTexture() {
   g.fill();
   for (const h of HOLES) {
     g.beginPath();
-    g.arc(h.x, h.z, h.r + 0.02, 0, Math.PI * 2);
+    g.arc(h.x, h.z, h.r + 0.001, 0, Math.PI * 2);
     g.fill();
   }
   g.globalCompositeOperation = 'source-over';
@@ -201,32 +208,25 @@ function frameTexture() {
     cushion(s * (HZ + RAIL / 2), -SM, s * (HZ + RAIL / 2), -(HX - CM));
     cushion(-(HZ - CM), s * (HX + RAIL / 2), HZ - CM, s * (HX + RAIL / 2));
   }
-  // лузы: кожаная обкладка, стенка, чернота; тонкий блик по краю обкладки
+  // лузы: обкладка из тёмной кожи с латунным кантом — дугой позади отверстия; со стороны стола луза открыта
   for (const h of HOLES) {
     const R1 = h.r + 0.02;
-    let grad = g.createRadialGradient(h.x, h.z, h.r * 0.9, h.x, h.z, R1);
-    grad.addColorStop(0, '#1a1204');
-    grad.addColorStop(0.45, '#d2a544');
-    grad.addColorStop(0.8, '#8a6620');
-    grad.addColorStop(1, '#3a2a0a');
-    g.fillStyle = grad;
-    g.beginPath();
-    g.arc(h.x, h.z, R1, 0, Math.PI * 2);
-    g.fill();
-    grad = g.createRadialGradient(h.x, h.z, 0, h.x, h.z, h.r);
-    grad.addColorStop(0, '#000');
-    grad.addColorStop(0.6, '#030303');
-    grad.addColorStop(0.9, '#15120f');
-    grad.addColorStop(1, '#221b15');
-    g.fillStyle = grad;
-    g.beginPath();
-    g.arc(h.x, h.z, h.r, 0, Math.PI * 2);
-    g.fill();
-    g.strokeStyle = 'rgba(255,225,180,0.22)';
-    g.lineWidth = 0.0025;
-    g.beginPath();
-    g.arc(h.x, h.z, R1 - 0.003, -2.4, -0.6);
-    g.stroke();
+    const mid = Math.PI / 2 - h.back; // тот же угол в осях холста
+    const ring = (r, w, style) => {
+      g.lineCap = 'butt';
+      g.strokeStyle = style;
+      g.lineWidth = w;
+      g.beginPath();
+      g.arc(h.x, h.z, r, mid - h.arc, mid + h.arc);
+      g.stroke();
+    };
+    const grad = g.createRadialGradient(h.x, h.z, h.r, h.x, h.z, R1);
+    grad.addColorStop(0, '#0c0705'); // край уходит вниз, в тень
+    grad.addColorStop(0.35, '#4a3024');
+    grad.addColorStop(0.6, '#38231a');
+    grad.addColorStop(1, '#1c100b');
+    ring((h.r + R1) / 2, R1 - h.r, grad);
+    ring(R1 - 0.0015, 0.003, '#c9a24b');
   }
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
@@ -234,11 +234,15 @@ function frameTexture() {
   return t;
 }
 
+const CLOTH_W = W + 2 * RAIL + 0.06;
+const CLOTH_L = L + 2 * RAIL + 0.06;
 function clothTexture() {
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 256;
+  // холст крупный: по нему вырезаны отверстия луз, края должны быть ровными; рисуем в прежних координатах 128×256
+  c.width = 1024;
+  c.height = 2048;
   const g = c.getContext('2d');
+  g.scale(8, 8);
   g.fillStyle = '#35dc7a'; // яркое сукно (владелец: «стол ярче», 23.12.2026 — ещё ярче)
   g.fillRect(0, 0, 128, 256);
   for (let i = 0; i < 3000; i++) {
@@ -254,8 +258,27 @@ function clothTexture() {
   g.beginPath();
   g.arc(64, 192, 1.5, 0, Math.PI * 2);
   g.fill();
+  // лузы: сукно у края заворачивается вниз — темнеет, дальше отверстие
+  g.setTransform(1024 / CLOTH_W, 0, 0, 2048 / CLOTH_L, 512, 1024);
+  for (const h of HOLES) {
+    const roll = g.createRadialGradient(h.x, h.z, h.r, h.x, h.z, h.r + 0.022);
+    roll.addColorStop(0, 'rgba(0,30,12,0.75)');
+    roll.addColorStop(0.4, 'rgba(0,40,16,0.3)');
+    roll.addColorStop(1, 'rgba(0,40,16,0)');
+    g.fillStyle = roll;
+    g.beginPath();
+    g.arc(h.x, h.z, h.r + 0.022, 0, Math.PI * 2);
+    g.fill();
+    g.globalCompositeOperation = 'destination-out';
+    g.fillStyle = '#000';
+    g.beginPath();
+    g.arc(h.x, h.z, h.r, 0, Math.PI * 2);
+    g.fill();
+    g.globalCompositeOperation = 'source-over';
+  }
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
+  t.anisotropy = 8;
   return t;
 }
 
@@ -416,7 +439,7 @@ export function createBilliards3d(container, { background, onShot }) {
 
   // ---------- стол ----------
   // сукно — под бортами и выемками луз тоже: в проёмах оно видно до самой лузы
-  const cloth = new T.Mesh(new T.PlaneGeometry(W + 2 * RAIL + 0.06, L + 2 * RAIL + 0.06), new T.MeshLambertMaterial({ map: clothTexture() }));
+  const cloth = new T.Mesh(new T.PlaneGeometry(CLOTH_W, CLOTH_L), new T.MeshLambertMaterial({ map: clothTexture(), alphaTest: 0.5 }));
   cloth.rotation.x = -Math.PI / 2;
   scene.add(cloth);
   const pocketPts = HOLES.map((h) => new T.Vector3(h.x, 0, h.z));
@@ -439,15 +462,47 @@ export function createBilliards3d(container, { background, onShot }) {
     add(new T.BoxGeometry(W - 2 * CM, TOP, RAIL), railMat, 0, TOP / 2, s * (HX + RAIL / 2));
     for (const k of [-1, 1]) add(new T.CylinderGeometry(RAIL / 2, RAIL / 2, TOP, 28), railMat, k * (HZ - CM), TOP / 2, s * (HX + RAIL / 2));
   }
+  // стаканы луз: стенка под сукном — полный круг, над сукном — только сзади, чтобы со стороны стола луза была
+  // открыта. Видна внутренняя сторона (BackSide), ближняя к игроку стенка не рисуется и не загораживает.
+  const cupTex = (stops) => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 0, 128);
+    for (const [at, color] of stops) grad.addColorStop(at, color);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 256, 128);
+    const side = g.createLinearGradient(0, 0, 256, 0); // бока темнее середины — видно, что стенка вогнутая
+    side.addColorStop(0, 'rgba(0,0,0,0.55)');
+    side.addColorStop(0.5, 'rgba(0,0,0,0)');
+    side.addColorStop(1, 'rgba(0,0,0,0.55)');
+    g.fillStyle = side;
+    g.fillRect(0, 0, 256, 128);
+    const t = new T.CanvasTexture(c);
+    t.colorSpace = T.SRGBColorSpace;
+    return t;
+  };
+  const inside = (map) => new T.MeshBasicMaterial({ map, side: 1 /* BackSide */ });
+  const leatherMat = inside(cupTex([[0, '#4a3024'], [0.5, '#33201a'], [1, '#1d110c']]));
+  const cupMat = inside(cupTex([[0, '#1d110c'], [0.35, '#0d0705'], [1, '#000000']]));
+  const pitMat = new T.MeshBasicMaterial({ color: 0x000000 });
+  for (const h of HOLES) {
+    add(new T.CylinderGeometry(h.r, h.r, TOP, 32, 1, true, h.back - h.arc, 2 * h.arc), leatherMat, h.x, TOP / 2, h.z);
+    add(new T.CylinderGeometry(h.r, h.r * 0.86, CUP, 32, 1, true, h.back - Math.PI, 2 * Math.PI), cupMat, h.x, -CUP / 2, h.z);
+    add(new T.CircleGeometry(h.r, 32), pitMat, h.x, -CUP + 0.001, h.z).rotation.x = -Math.PI / 2;
+  }
   // рама: прямые стенки и четверти цилиндра на углах — внешний контур без единого острого угла
   const SKIRT = 0.2; // высота стенки рамы вниз от верха
+  const SIDE = 0.02;
   const wy = TOP - SKIRT / 2;
   for (const s of [-1, 1]) {
-    add(new T.BoxGeometry(WOOD, SKIRT, FRAME_L - 2 * FRAME_R), woodMat, s * (FRAME_W / 2 - WOOD / 2), wy, 0);
-    add(new T.BoxGeometry(FRAME_W - 2 * FRAME_R, SKIRT, WOOD), woodMat, 0, wy, s * (FRAME_L / 2 - WOOD / 2));
+    // стенки тонкие: сплошной брус заходил бы внутрь луз; верх рамы закрывает картинка
+    add(new T.BoxGeometry(SIDE, SKIRT, FRAME_L - 2 * FRAME_R), woodMat, s * (FRAME_W / 2 - SIDE / 2), wy, 0);
+    add(new T.BoxGeometry(FRAME_W - 2 * FRAME_R, SKIRT, SIDE), woodMat, 0, wy, s * (FRAME_L / 2 - SIDE / 2));
   }
   [[1, 1, 0], [1, -1, Math.PI / 2], [-1, -1, Math.PI], [-1, 1, 1.5 * Math.PI]].forEach(([sx, sz, a]) => {
-    add(new T.CylinderGeometry(FRAME_R, FRAME_R, SKIRT, 24, 1, false, a, Math.PI / 2), woodMat, sx * (FRAME_W / 2 - FRAME_R), wy, sz * (FRAME_L / 2 - FRAME_R));
+    add(new T.CylinderGeometry(FRAME_R, FRAME_R, SKIRT, 24, 1, true, a, Math.PI / 2), woodMat, sx * (FRAME_W / 2 - FRAME_R), wy, sz * (FRAME_L / 2 - FRAME_R));
   });
   // верх стола — нарисованная картинка (дерево, борта, лузы): лежит чуть выше брусков и закрывает их грани
   const top = new T.Mesh(new T.PlaneGeometry(FRAME_W, FRAME_L), new T.MeshBasicMaterial({ map: frameTexture(), transparent: true, depthWrite: false }));
@@ -682,12 +737,12 @@ export function createBilliards3d(container, { background, onShot }) {
     '<div class="bl-fine"><button type="button" data-d="-1" aria-label="Moʻljal chapga">◀</button><button type="button" data-d="1" aria-label="Moʻljal oʻngga">▶</button></div>' +
     '<div class="bl-rot"><button type="button" data-r="-1" aria-label="Stolni chapga burish">↺</button><button type="button" data-r="0" aria-label="Stolni joyiga qaytarish">⌂</button><button type="button" data-r="1" aria-label="Stolni oʻngga burish">↻</button></div>' +
     '</div>';
-  const POWER_HINT = 'Kuch ⇣';
+  const POWER_HINT = 'Kuch';
   container.append(ui);
   // сила — вертикальная полоса у правого края стола, как в образцах владельца (23.12.2026): тянуть вниз, отпустить — удар
   const powerEl = document.createElement('div');
   powerEl.className = 'bl-power';
-  powerEl.innerHTML = '<div class="bl-power-fill"></div><div class="bl-power-n"></div>';
+  powerEl.innerHTML = '<div class="bl-power-fill"></div><div class="bl-power-n"></div><div class="bl-power-arrow" aria-hidden="true"></div>';
   stageEl.append(powerEl);
   const fill = powerEl.querySelector('.bl-power-fill');
   const powerN = powerEl.querySelector('.bl-power-n');
@@ -782,6 +837,7 @@ export function createBilliards3d(container, { background, onShot }) {
       state.power = Math.max(0, Math.min(1, (ev.clientY - y0) / reach));
       fill.style.height = `${state.power * 100}%`;
       fill.style.background = `hsl(${120 - state.power * 120},85%,50%)`;
+      powerEl.classList.toggle('drag', state.power > 0.01); // тянут — стрелка-подсказка не нужна
       powerN.textContent = state.power > 0.01 ? `${Math.round(state.power * 100)}%` : POWER_HINT;
     };
     const mv = (ev) => set(ev);
@@ -789,6 +845,7 @@ export function createBilliards3d(container, { background, onShot }) {
       removeEventListener('pointermove', mv);
       removeEventListener('pointerup', up);
       removeEventListener('pointercancel', up);
+      powerEl.classList.remove('drag');
       if (state.power > 0.02) shoot();
       state.power = 0;
       fill.style.height = '0%';
@@ -1188,9 +1245,11 @@ export function createBilliards3d(container, { background, onShot }) {
         const s = a.sink[n];
         if (s) {
           s.t += dt;
-          const q = Math.min(1, s.t / 0.2);
+          const q = Math.min(1, s.t / 0.32);
           const m = balls[n];
-          m.position.set(s.x + (s.px - s.x) * q, R * m.scale.x * (1 - 2.2 * q * q), s.z + (s.pz - s.z) * q);
+          const to = Math.min(1, q * 1.8); // сначала докатывается до середины лузы, дальше падает на дно стакана
+          const fall = Math.max(0, q - 0.25) / 0.75;
+          m.position.set(s.x + (s.px - s.x) * to, R * m.scale.x - (CUP - 0.01) * fall * fall, s.z + (s.pz - s.z) * to);
           if (q >= 1) {
             m.visible = false;
             a.sink[n] = null;

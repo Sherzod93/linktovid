@@ -1027,3 +1027,23 @@ body.pg-full #actions { margin-top: 8px; }
 .pc.b .body .mane, .pc.b .body [fill="none"] { stroke: #e9e4d6; }
 .disc.w { border: 1.5px solid #1c1c1c; }
 .disc.b { border: 1.5px solid #e9e4d6; }
+
+/* заставка загрузки игры (владелец, 23.12.2026): бордовый зал, корона в золотом вращающемся кольце */
+.loader { position: fixed; inset: 0; z-index: 90; display: grid; place-content: center; justify-items: center; gap: 22px;
+  background: radial-gradient(circle at 50% 42%, #7d1830, #3a0a16 65%, #23060d); color: #f3d27a; }
+.loader[hidden] { display: none; }
+.loader > * { grid-column: 1; }
+.loader-crown, .loader-ring { grid-row: 1; align-self: center; }
+.loader-crown { font-size: 38px; line-height: 1; }
+.loader-ring { width: 92px; height: 92px; border-radius: 50%; border: 3px solid #e6bf5a33; border-top-color: #f0c860; animation: loader-spin 1s linear infinite; }
+.loader-text { font-family: Georgia, "Times New Roman", serif; font-size: 20px; text-align: center; padding: 0 24px; }
+@keyframes loader-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .loader-ring { animation-duration: 3s; } }
+
+/* стрелка на шкале силы (владелец, 23.12.2026): ходит вниз-вверх и показывает, что шкалу тянут вниз; видна в свой ход */
+.bl-power-arrow { position: absolute; z-index: 2; left: 50%; top: 5%; width: 16px; height: 34px; margin-left: -8px; pointer-events: none; animation: power-pull 1.5s ease-in-out infinite alternate; }
+.bl-power-arrow::before { content: ''; position: absolute; left: 6.5px; top: 0; width: 3px; height: 30px; border-radius: 2px; background: linear-gradient(180deg, #ffe08a00, #ffe08a); }
+.bl-power-arrow::after { content: ''; position: absolute; left: 2.5px; bottom: 3px; width: 8px; height: 8px; border: solid #ffe08a; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.bl-power.off .bl-power-arrow, .bl-power.drag .bl-power-arrow { display: none; }
+@keyframes power-pull { from { top: 4%; } to { top: 32%; } }
+@media (prefers-reduced-motion: reduce) { .bl-power-arrow { animation: none; top: 18%; } }

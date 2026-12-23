@@ -213,6 +213,7 @@ function toast(text) {
 }
 
 function fail(text) {
+  hideLoader();
   $('status').textContent = text;
   $('status').className = 'status alert';
 }
@@ -333,7 +334,29 @@ const againBtn = () => (solo ? button('🔄 Yana oʻynash', () => location.reloa
 
 // ---------- общая отрисовка ----------
 
+// ---------- заставка загрузки ----------
+// Пока игра создаётся на сервере и грузится её стол, показываем заставку, а не прежнее меню без оформления
+// (владелец, 23.12.2026). Заставка видна и при открытии страницы — разметка в index.html.
+function showLoader(text) {
+  $('loader-text').textContent = text ?? 'Yuklanmoqda…';
+  $('loader').hidden = false;
+}
+const hideLoader = () => ($('loader').hidden = true);
+// модули столов — по одному адресу везде: заранее загруженный модуль браузер второй раз не качает
+// ?v= — поднять при правке модуля
+const MODULES = { bowling: './bowling3d.js?v=8', billiards: './billiards3d.js?v=39' };
+const preload = (game) => MODULES[game] && import(MODULES[game]).catch(() => {});
+
 function render(v) {
+  const playing = !v.menu && v.phase !== 'waiting';
+  if (playing && ((v.game === 'billiards' && !bl) || (v.game === 'bowling' && !bw))) showLoader(v.title); // стол ещё не загружен
+  Promise.resolve(draw(v))
+    .catch((e) => console.error(e))
+    // небольшая пауза — первый кадр стола успевает нарисоваться под заставкой
+    .then(() => view === v && setTimeout(() => view && hideLoader(), playing ? 80 : 0));
+}
+
+function draw(v) {
   view = v;
   $('title').textContent = v.title;
   $('players').replaceChildren();
@@ -376,15 +399,18 @@ function renderMenu(v) {
   }
   $('title').textContent = g.title;
   const startSolo = async (body) => {
+    showLoader(g.title);
     try {
       const started = await api('solo', { game: g.key, ...body }, '/api/solo');
       roomId = started.id;
       render(started);
       listen();
     } catch (e) {
+      hideLoader();
       toast(e.message);
     }
   };
+  preload(g.key); // пока выбирают уровень, стол уже грузится
   const back = button('← Orqaga', () => ((menuGame = null), render(v)), 'danger');
   const box = el('div', 'choices');
   if (g.noBots) {
@@ -466,6 +492,7 @@ function drawClocks(v) {
 }
 
 function renderWaiting(v) {
+  preload(v.game);
   for (const name of v.waiting) $('players').append(playerRow(null, name, false, false));
   if (!v.levels) {
     // бура, мафия: набор за стол, начинает создатель комнаты
@@ -1483,7 +1510,7 @@ async function drawBowling3d() {
   }
   if (!bwCreating) {
     $('bowling3d').textContent = 'Yoʻlak yuklanmoqda…';
-    bwCreating = import('./bowling3d.js?v=8' /* ?v= — поднять при правке модуля */)
+    bwCreating = import(MODULES.bowling)
       .then((mod) => {
         bw = mod.createBowling3d($('bowling3d'), {
           background: 0x15171f,
@@ -1642,7 +1669,7 @@ async function drawBilliards3d() {
   }
   if (!blCreating) {
     $('billiards3d').textContent = 'Stol yuklanmoqda…';
-    blCreating = import('./billiards3d.js?v=38' /* ?v= — поднять при правке модуля */)
+    blCreating = import(MODULES.billiards)
       .then((mod) => {
         bl = mod.createBilliards3d($('billiards3d'), {
           background: 0x15171f,
