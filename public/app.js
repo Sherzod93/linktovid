@@ -134,7 +134,7 @@ async function drawCheckers3d(v) {
   if (!c3) {
     if (!c3Creating) {
       $('checkers3d').textContent = '3D taxta yuklanmoqda…';
-      c3Creating = Promise.all([loadLib(), import('./checkers3d.js?v=10') /* ?v= — поднять при правке модуля: Telegram держит кеш */])
+      c3Creating = Promise.all([loadLib(), import('./checkers3d.js?v=11') /* ?v= — поднять при правке модуля: Telegram держит кеш */])
         .then(([, mod]) => {
           c3 = mod.createCheckers3d($('checkers3d'), {
             background: sceneColor(),

@@ -1017,3 +1017,5 @@ body.pg-full #actions { margin-top: 8px; }
 .board.checkers .sq.last::before { background: #f6eb5a88; }
 /* клетка «куда» — плотный жёлтый и рамка: шашка закрывает почти всю клетку, видны только углы (владелец, 23.12.2026) */
 .board.checkers .sq.to-last::before { background: #ffe21fd9; box-shadow: inset 0 0 0 3px #fff3a0; }
+/* шашки: куда можно пойти — синяя точка вместо зелёной, в цвет кругов у шашек (владелец, 23.12.2026) */
+.board.checkers .sq.target::after { background: #2f9bff; box-shadow: 0 0 0 2px #ffffffb3; }

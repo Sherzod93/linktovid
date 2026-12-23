@@ -13,7 +13,7 @@ const COLORS = {
   black: 0x1e222b, // холодный эбен — не сливается с красным деревом клеток
   gold: 0xe8b830,
   sel: 0x3d9bff,
-  target: 0x2fbf5f,
+  target: 0x2f9bff,
   can: 0x4fc3ff,
 };
 
