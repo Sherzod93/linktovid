@@ -239,6 +239,9 @@ export function parsePicked(text, items, { maxItems = 8, maxPerTopic = 3, maxPer
 // --- Сообщение -------------------------------------------------------------------------
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// Тело каждого блока выпуска — цитатой: в Telegram это рамка с цветной полосой, блоки читаются карточками
+// (владелец, 23.12.2026: «сделай сообщение красивее»). Видимых знаков цитата не добавляет.
+const quote = (lines) => `<blockquote>${lines.join('\n')}</blockquote>`;
 const visible = (html) => decode(html.replace(/<[^>]+>/g, '')).length;
 
 export function uzDate(now = Date.now()) {
@@ -254,7 +257,7 @@ export function buildCaption(picked, { now = Date.now(), limit = CAPTION_MAX, we
   let items = [...picked];
   for (;;) {
     const lines = [`📰 <b>${uzDate(now)} yangiliklari</b>`];
-    if (dates) lines.push(dates);
+    if (dates) lines.push(quote([dates]));
     if (weather) lines.push('', weather);
     // курсы и намаз — готовый HTML блоками (formatRates, formatPrayer)
     if (rates) lines.push('', rates);
@@ -263,8 +266,7 @@ export function buildCaption(picked, { now = Date.now(), limit = CAPTION_MAX, we
     for (const t of TOPICS) {
       const list = items.filter((i) => i.topic === t.key);
       if (!list.length) continue;
-      lines.push('', `${t.icon} <b>${t.title}</b>`);
-      for (const i of list) lines.push(`${++n}. <a href="${esc(i.tgLink ?? i.link)}">${esc(i.headline)}</a>`);
+      lines.push('', `${t.icon} <b>${t.title}</b>`, quote(list.map((i) => `${++n}. <a href="${esc(i.tgLink ?? i.link)}">${esc(i.headline)}</a>`)));
     }
     const html = lines.join('\n');
     if (visible(html) <= limit || items.length <= 1) return { html, items };
@@ -319,13 +321,13 @@ const deg = (t) => `${Math.round(t) > 0 ? '+' : ''}${Math.round(t)}°`;
  */
 export function formatWeather(w) {
   const [, icon, word] = WEATHER.find(([codes]) => codes.includes(w.code)) ?? [null, '🌡', null];
-  const lines = [`${icon} <b>Ob-havo</b> (${esc(w.name ?? 'Toshkent')})${word ? `: ${word}` : ''}`];
-  lines.push(`🌡 Kunduzi <b>${deg(w.max)}</b>, kechasi <b>${deg(w.min)}</b>`);
+  const head = `${icon} <b>Ob-havo</b> (${esc(w.name ?? 'Toshkent')})${word ? `: ${word}` : ''}`;
+  const lines = [`🌡 Kunduzi <b>${deg(w.max)}</b>, kechasi <b>${deg(w.min)}</b>`];
   const more = [];
   if (typeof w.rain === 'number' && w.rain >= 20) more.push(`☔ Yogʻingarchilik ehtimoli <b>${Math.round(w.rain)}%</b>`);
   if (typeof w.wind === 'number') more.push(`💨 Shamol <b>${Math.round(w.wind)} km/soat</b>`);
   if (more.length) lines.push(more.join(' · '));
-  return lines.join('\n');
+  return `${head}\n${quote(lines)}`;
 }
 
 // --- Курсы валют ------------------------------------------------------------------------
@@ -372,7 +374,7 @@ export function formatRates(list, codes) {
     lines.push(`${flag} 1 ${esc(name)} = <b>${sum(rate)}</b> soʻm${change}`);
   }
   if (!lines.length) throw new Error(`нет курсов ${codes.join(', ')}`);
-  return ['💱 <b>Valyuta kurslari</b> (Markaziy bank)', ...lines].join('\n');
+  return `💱 <b>Valyuta kurslari</b> (Markaziy bank)\n${quote(lines)}`;
 }
 
 // --- Время намаза ---------------------------------------------------------------------
@@ -401,8 +403,10 @@ export function formatPrayer(t, name = 'Toshkent') {
   const at = (label, k) => `${label} <b>${t[k].slice(0, 5)}</b>`;
   return [
     `🕌 <b>Namoz vaqtlari</b> (${esc(name)})`,
-    [at('Bomdod', 'Fajr'), at('Quyosh', 'Sunrise'), at('Peshin', 'Dhuhr')].join(' · '),
-    [at('Asr', 'Asr'), at('Shom', 'Maghrib'), at('Xufton', 'Isha')].join(' · '),
+    quote([
+      [at('🌅 Bomdod', 'Fajr'), at('Quyosh', 'Sunrise'), at('Peshin', 'Dhuhr')].join(' · '),
+      [at('🌇 Asr', 'Asr'), at('Shom', 'Maghrib'), at('Xufton', 'Isha')].join(' · '),
+    ]),
   ].join('\n');
 }
 

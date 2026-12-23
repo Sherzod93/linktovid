@@ -76,8 +76,8 @@ test('подпись: темы с номерами и ссылками, HTML э�
   const { html, items: kept } = buildCaption(picked, { now });
   assert.equal(kept.length, 2);
   assert.match(html, /^📰 <b>9-dekabr yangiliklari<\/b>/);
-  assert.match(html, /🚗 <b>Haydovchilar uchun<\/b>\n1\. <a href="https:\/\/x\.uz\/a\?b=1&amp;c=2">Jarima &lt;yangi&gt;<\/a>/);
-  assert.match(html, /💡 <b>Yoqilgʻi va kommunal<\/b>\n2\. /);
+  assert.match(html, /🚗 <b>Haydovchilar uchun<\/b>\n<blockquote>1\. <a href="https:\/\/x\.uz\/a\?b=1&amp;c=2">Jarima &lt;yangi&gt;<\/a>/);
+  assert.match(html, /💡 <b>Yoqilgʻi va kommunal<\/b>\n<blockquote>2\. /);
 
   const many = Array.from({ length: 12 }, (_, k) => ({ link: `https://x.uz/${k}`, topic: k < 9 ? 'sport' : 'energy', headline: 'h'.repeat(120) }));
   const cut = buildCaption(many, { now });
@@ -240,11 +240,11 @@ test('погода: прогноз Open-Meteo → строка под загол
   assert.match(seen, /latitude=41.31&longitude=69.28.*timezone=Asia%2FTashkent/);
   assert.equal(
     formatWeather(w),
-    '🌦 <b>Ob-havo</b> (Toshkent): shivalab yomgʻir\n🌡 Kunduzi <b>+12°</b>, kechasi <b>0°</b>\n☔ Yogʻingarchilik ehtimoli <b>88%</b> · 💨 Shamol <b>17 km/soat</b>',
+    '🌦 <b>Ob-havo</b> (Toshkent): shivalab yomgʻir\n<blockquote>🌡 Kunduzi <b>+12°</b>, kechasi <b>0°</b>\n☔ Yogʻingarchilik ehtimoli <b>88%</b> · 💨 Shamol <b>17 km/soat</b></blockquote>',
   );
   assert.equal(
     formatWeather({ code: 0, max: 20, min: 8, rain: 0, wind: 5 }),
-    '☀️ <b>Ob-havo</b> (Toshkent): ochiq havo\n🌡 Kunduzi <b>+20°</b>, kechasi <b>+8°</b>\n💨 Shamol <b>5 km/soat</b>',
+    '☀️ <b>Ob-havo</b> (Toshkent): ochiq havo\n<blockquote>🌡 Kunduzi <b>+20°</b>, kechasi <b>+8°</b>\n💨 Shamol <b>5 km/soat</b></blockquote>',
   );
   const { html } = buildCaption([{ link: 'https://x.uz/1', topic: 'sport', headline: 'h' }], { weather: formatWeather(w) });
   assert.match(html, /^📰 <b>.*<\/b>\n\n🌦 <b>Ob-havo<\/b>/);
@@ -262,13 +262,13 @@ test('курсы: ЦБ → строка $ € ₽ ₸ со стрелками и
     formatRates(list, ['USD', 'EUR', 'RUB', 'KZT', 'XXX']),
     [
       '💱 <b>Valyuta kurslari</b> (Markaziy bank)',
-      '🇺🇸 1 AQSH dollari = <b>12 101,96</b> soʻm 🔺17,49',
+      '<blockquote>🇺🇸 1 AQSH dollari = <b>12 101,96</b> soʻm 🔺17,49',
       '🇪🇺 1 Yevro = <b>13 153,62</b> soʻm 🔺93,93',
       '🇷🇺 1 Rossiya rubli = <b>145,69</b> soʻm',
-      '🇰🇿 1 Qozogʻiston tengesi = <b>26,33</b> soʻm 🔻0,03',
+      '🇰🇿 1 Qozogʻiston tengesi = <b>26,33</b> soʻm 🔻0,03</blockquote>',
     ].join('\n'),
   );
-  assert.match(formatRates([{ Ccy: 'KZT', Nominal: '10', Rate: '263.30', Diff: '0' }], ['KZT']), /tengesi = <b>26,33<\/b> soʻm$/);
+  assert.match(formatRates([{ Ccy: 'KZT', Nominal: '10', Rate: '263.30', Diff: '0' }], ['KZT']), /tengesi = <b>26,33<\/b> soʻm<\/blockquote>$/);
   assert.throws(() => formatRates(list, ['XXX']), /нет курсов/);
 });
 
@@ -280,7 +280,7 @@ test('намаз: Aladhan по дате Ташкента → блок из дв�
   const t = await fetchPrayer({ lat: 41.31, lon: 69.28 }, { now: Date.parse('2026-12-09T20:00:00Z'), fetchFn });
   assert.match(seen, /timings\/10-12-2026\?latitude=41.31&longitude=69.28&method=99&school=1&.*methodSettings=15%2Cnull%2C15/);
   const block = formatPrayer(t);
-  assert.equal(block, '🕌 <b>Namoz vaqtlari</b> (Toshkent)\nBomdod <b>06:14</b> · Quyosh <b>07:37</b> · Peshin <b>12:15</b>\nAsr <b>15:13</b> · Shom <b>16:53</b> · Xufton <b>18:16</b>');
+  assert.equal(block, '🕌 <b>Namoz vaqtlari</b> (Toshkent)\n<blockquote>🌅 Bomdod <b>06:14</b> · Quyosh <b>07:37</b> · Peshin <b>12:15</b>\n🌇 Asr <b>15:13</b> · Shom <b>16:53</b> · Xufton <b>18:16</b></blockquote>');
   await assert.rejects(fetchPrayer({ lat: 1, lon: 1 }, { fetchFn: async () => ({ ok: true, json: async () => ({ data: { timings: {} } }) }) }), /нет времени/);
   const rates = formatRates([{ Ccy: 'USD', Nominal: '1', Rate: '1', Diff: '0' }], ['USD']);
   const { html } = buildCaption([{ link: 'https://x.uz/1', topic: 'sport', headline: 'h' }], { weather: 'W', rates, prayer: block });
