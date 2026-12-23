@@ -805,3 +805,51 @@ body.royal .tally { text-align: center; color: #f3d27a; }
 body.royal .tc-pick button { min-height: 42px; font-size: 14px; padding: 6px 4px; }
 body.royal .tc-pick button.go { background: linear-gradient(180deg, #f0cf72, #c9952e); color: #2a1400; text-shadow: none; border-color: #fff1c4; box-shadow: 0 0 10px #e6bf5a88; }
 .tc-pick button.go { min-width: 0; }
+
+/* ===== Millioner: королевский вид самой игры (владелец, 23.12.2026) — тронный зал: стёганый бархат,
+   заголовок с короной, золотые подсказки и лестница сумм, бордовое окно итога ===== */
+body.qz-show {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(236, 198, 106, 0.18) 0 1.6px, transparent 2.4px) 0 0 / 26px 26px,
+    repeating-linear-gradient(45deg, rgba(236, 198, 106, 0.07) 0 1px, transparent 1px 18.4px),
+    repeating-linear-gradient(-45deg, rgba(236, 198, 106, 0.07) 0 1px, transparent 1px 18.4px),
+    radial-gradient(120% 70% at 50% 0%, #8a2036 0%, #4a0f1d 45%, #170407 100%) fixed;
+  min-height: 100vh;
+}
+body.qz-show header { text-align: center; }
+body.qz-show header h1 { font-family: Georgia, "Times New Roman", serif; font-size: 24px; color: #f3d27a; border-bottom: none; padding: 0; text-shadow: 0 2px 6px #0009; }
+body.qz-show header h1::before { content: '♛'; display: block; font-size: 26px; line-height: 1; color: #f0c860; }
+body.qz-show header h1::after { content: ''; display: block; height: 2px; margin: 6px auto 0; width: 170px;
+  background: linear-gradient(90deg, transparent, #e6bf5a 20%, #fff1c4 50%, #e6bf5a 80%, transparent); }
+body.qz-show .status { color: #ecd6b0; }
+body.qz-show .player { background: #4a0f1dcc; border: 1px solid #c9a24b99; box-shadow: inset 0 0 0 2px #3a0a16; }
+body.qz-show .tally { text-align: center; color: #f3d27a; }
+.qz-ring { box-shadow: 0 0 0 2px #3a0a16, 0 0 0 3.5px #c9a24b, 0 0 16px #e6bf5a55; }
+.qz-ring-n { font-family: Georgia, "Times New Roman", serif; color: #fff3da; }
+.qz-prize { border: 2px solid #e6bf5a; box-shadow: inset 0 0 0 3px #3a0a16, inset 0 0 0 4px #c9a24b66, 0 0 14px #e6bf5a55; }
+.qz-prize b { font-family: Georgia, "Times New Roman", serif; }
+body.qz-show .qz-q { font-family: Georgia, "Times New Roman", serif; color: #fff6e6;
+  box-shadow: inset 0 0 0 3px #3a0a16, inset 0 0 0 4px #c9a24b66, 0 0 18px #e6bf5a33, inset 0 0 20px #0006; }
+body.qz-show .qz-opt { box-shadow: inset 0 1px 0 #ffffff1f, inset 0 0 0 3px #3a0a16, 0 3px 8px #0006; }
+body.qz-show .qz-opt .qz-l { color: #f0c860; font-family: Georgia, "Times New Roman", serif; }
+body.qz-show .qz-opt.pick { background: linear-gradient(180deg, #f0cf72, #c9952e); border-color: #fff1c4; color: #2a1400; box-shadow: 0 0 16px #e6bf5a99; }
+body.qz-show .qz-opt.pick .qz-l { color: #2a1400; }
+body.qz-show .qz-help { background: radial-gradient(circle at 35% 28%, #9a2a40, #4a0c1b 70%); border: 2px solid #e6bf5a; color: #fff3da;
+  box-shadow: inset 0 0 0 3px #3a0a16, inset 0 0 0 4px #c9a24b66, 0 4px 10px #0007; }
+body.qz-show .qz-help .qz-help-i { color: #f3d27a; }
+body.qz-show .qz-help .qz-help-t { color: #ecd6b0; }
+body.qz-show .qz-help.used::after { background: #f0c860; }
+body.qz-show .qz-step { background: #3a0a16cc; color: #c9a58a; border: 1px solid #c9a24b33; }
+body.qz-show .qz-step.safe { color: #f3d27a; border-color: #c9a24b99; }
+body.qz-show .qz-step.done { background: linear-gradient(180deg, #caa13f55, #8a651655); color: #fff3da; border-color: #c9a24b; }
+body.qz-show .qz-step.now { outline: 2px solid #f0c860; background: linear-gradient(180deg, #f0cf72, #c9952e); color: #2a1400; }
+body.qz-show .qz-friend, body.qz-show .qz-note { background: #4a0f1dcc; border: 1px solid #c9a24b66; }
+body.qz-show .qz-modal-box { background: linear-gradient(180deg, #7d1830, #360914); border: 2px solid #e6bf5a; color: #fff3da;
+  box-shadow: inset 0 0 0 4px #3a0a16, inset 0 0 0 5px #c9a24b66, 0 0 30px #e6bf5a66; }
+body.qz-show .qz-modal-title { color: #f3d27a; font-family: Georgia, "Times New Roman", serif; }
+body.qz-show footer button, body.qz-show .qz-modal-btns button { background: linear-gradient(180deg, #7d1830, #4a0c1b); color: #fff3da; border: 1.5px solid #e6bf5a;
+  box-shadow: inset 0 0 0 3px #3a0a16, 0 4px 10px #0007; }
+body.qz-show footer button.danger, body.qz-show footer button.ghost { background: transparent; border: 1px solid #c9a24b88; color: #ecd6b0; box-shadow: none; }
+/* корона в строке с названием — чтобы кнопки ответа внизу помещались на экран без прокрутки */
+body.qz-show header h1::before { display: inline; font-size: 20px; margin-right: 6px; }
+body.qz-show header h1::after { margin-top: 4px; }
