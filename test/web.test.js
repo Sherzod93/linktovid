@@ -192,7 +192,25 @@ test('шашки с ботом: уровень, бот отвечает сам',
   assert.ok(await waitFor(() => room.colors[room.state.turn] === 1 && room.state.last), 'снова ход человека');
 });
 
-test('бура: набор, ботов и старт — только создатель, чужие карты не уходят с сервера', async () => {
+/** Раздача буры без случайностей: козыри (♦) — в самом низу колоды. Иначе у первого игрока изредка бывает
+ *  три козыря, и по правилам партия кончается сразу на старте. */
+const fixedBuraDeck = (t) => {
+  const ranks = ['6', '7', '8', '9', 'V', 'D', 'K', '10', 'T'];
+  const deck = [...ranks.flatMap((r) => ['♠', '♣', '♥'].map((s) => ({ s, r }))), ...ranks.map((r) => ({ s: '♦', r }))];
+  const create = bura.create;
+  t.mock.method(bura, 'create', (ids) => create.call(bura, ids, structuredClone(deck)));
+};
+
+test('бура: три козыря у первого игрока на раздаче — партия сразу окончена', () => {
+  const card = (r, s) => ({ r, s });
+  const s = bura.create([1, 2], [card('6', '♦'), card('6', '♠'), card('7', '♦'), card('7', '♠'), card('8', '♦'), card('8', '♠'), card('9', '♦')]);
+  const end = bura.status(s);
+  assert.equal(end.over, true);
+  assert.deepEqual(end.winners, [1]);
+});
+
+test('бура: набор, ботов и старт — только создатель, чужие карты не уходят с сервера', async (t) => {
+  fixedBuraDeck(t);
   const room = createRoom({ game: 'bura', chatId: -5 });
   await call(room.id, 'join', 1);
   await call(room.id, 'join', 2);
@@ -432,16 +450,17 @@ test('отмена хода: шашки с ботом; в партии двух 
   assert.equal((await call(duo.id, 'undo', 1)).status, 409);
 });
 
-test('отмена хода: бура с ботами — мой ход и ходы ботов отменяются, рука и колода как были', async () => {
+test('отмена хода: бура с ботами — мой ход и ходы ботов отменяются, рука и колода как были', async (t) => {
+  fixedBuraDeck(t);
   const solo = (body) =>
     fetch(`${base}/api/solo`, { method: 'POST', headers: { Authorization: `tma ${init(99)}` }, body: JSON.stringify(body) }).then((r) => r.json());
   const room = getRoom((await solo({ game: 'bura', bots: 2 })).id);
   const mine = () => !room.over && bura.turn(room.state) === 99 && !room.botPending;
-  assert.ok(await waitFor(mine));
+  assert.ok(await waitFor(mine, 20000), 'мой первый ход');
   const before = JSON.stringify([room.state.hands[99], room.state.deck.length, room.state.table?.lead ?? null]);
   const need = room.state.table ? room.state.table.lead.length : 1;
   assert.equal((await call(room.id, 'move', 99, { cards: [...Array(need).keys()] })).status, 200);
-  assert.ok(await waitFor(() => mine() || room.over), 'боты сходили, снова мой ход');
+  assert.ok(await waitFor(() => mine() || room.over, 20000), 'боты сходили, снова мой ход'); // до 4 ходов ботов по 2,2 с — больше 8 с
   const u = await call(room.id, 'undo', 99);
   assert.equal(u.status, 200, u.body.error);
   assert.equal(JSON.stringify([room.state.hands[99], room.state.deck.length, room.state.table?.lead ?? null]), before);
