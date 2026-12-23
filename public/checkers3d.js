@@ -250,11 +250,17 @@ export function createCheckers3d(container, { onTap, background }) {
 
   const onResize = () => {
     renderer.setSize(width(), height());
-    camera.aspect = width() / height();
+    const a = width() / height();
+    camera.aspect = a;
+    // окно выше своей ширины (доска на весь экран) — угол обзора шире, чтобы доска входила по ширине
+    camera.fov = a < 1 ? (2 * Math.atan(Math.tan((42 * Math.PI) / 360) / a) * 180) / Math.PI : 42;
     camera.updateProjectionMatrix();
     dirty = true;
   };
   window.addEventListener('resize', onResize);
+  if (width() && height()) onResize();
+  const sizeWatch = new ResizeObserver(() => width() && height() && onResize());
+  sizeWatch.observe(container);
 
   let flipped = null;
   let prev = null; // прошлая доска и выбор — чтобы понять, что сдвинулось

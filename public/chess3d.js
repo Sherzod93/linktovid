@@ -781,11 +781,18 @@ export function createChess3d(container, { onTap, background, onReady }) {
     renderer.render(scene, camera);
   });
 
+  // окно выше своей ширины (доска на весь экран) — угол обзора шире, чтобы доска по-прежнему входила по ширине
+  const fitFov = () => {
+    const a = width() / height();
+    camera.fov = a < 1 ? (2 * Math.atan(Math.tan((44 * Math.PI) / 360) / a) * 180) / Math.PI : 44;
+  };
   const onResize = () => {
     renderer.setSize(width(), height());
     camera.aspect = width() / height();
+    fitFov();
     camera.updateProjectionMatrix();
   };
+  onResize();
   const ro = new ResizeObserver(onResize);
   ro.observe(container);
 

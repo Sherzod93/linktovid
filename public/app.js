@@ -46,6 +46,8 @@ function apply3d() {
   const bowl = view?.game === 'bowling' && !view.menu && view.phase !== 'waiting';
   const pool = view?.game === 'billiards' && !view.menu && view.phase !== 'waiting';
   $('stage').hidden = real || bowl || pool;
+  // шахматы и шашки — экран без прокрутки: доска от края до края, 3D-сцена на всю свободную высоту (владелец, 23.12.2026)
+  document.body.classList.toggle('bd-full', (view?.game === 'chess' || view?.game === 'checkers') && !view.menu && view.phase !== 'waiting');
   $('bowling3d').hidden = !bowl;
   document.body.classList.toggle('bw-full', Boolean(bowl)); // боулинг — дорожка на весь экран, как бильярд
   $('billiards3d').hidden = !pool;
@@ -102,7 +104,7 @@ async function drawChess3d(v) {
   if (!b3) {
     if (!b3Creating) {
       $('board3d').textContent = '3D taxta yuklanmoqda…';
-      b3Creating = import('./chess3d.js?v=23' /* ?v= — поднять при правке модуля */)
+      b3Creating = import('./chess3d.js?v=24' /* ?v= — поднять при правке модуля */)
         .then(async (mod) => {
           const board = mod.createChess3d($('board3d'), { background: sceneColor(), onTap: tap3d });
           await board.ready; // модели фигур (~4 МБ, затем из кеша)
@@ -130,7 +132,7 @@ async function drawCheckers3d(v) {
   if (!c3) {
     if (!c3Creating) {
       $('checkers3d').textContent = '3D taxta yuklanmoqda…';
-      c3Creating = Promise.all([loadLib(), import('./checkers3d.js?v=7') /* ?v= — поднять при правке модуля: Telegram держит кеш */])
+      c3Creating = Promise.all([loadLib(), import('./checkers3d.js?v=8') /* ?v= — поднять при правке модуля: Telegram держит кеш */])
         .then(([, mod]) => {
           c3 = mod.createCheckers3d($('checkers3d'), {
             background: sceneColor(),

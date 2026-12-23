@@ -985,3 +985,19 @@ body.bw-full .toast { z-index: 60; }
 /* табло и подсказка — одной колонкой под статусом: внизу подсказка закрывала шар */
 body.bw-full #table { position: fixed; z-index: 22; top: 36px; left: 8px; right: 8px; display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 4px; pointer-events: none; }
 body.bw-full .bw-board, body.bw-full .bw-tips { position: static; }
+
+/* шахматы и шашки на весь экран (владелец, 23.12.2026): страница — экран без прокрутки, доска 2D от края до края,
+   3D-сцена — на всю ширину и всю высоту между строками игроков */
+body.bd-full { overflow: hidden; --size: min(calc(100vw - 8px), calc(var(--vh, 100vh) - 300px), 560px); }
+body.bd-full main { position: fixed; inset: 0; height: var(--vh, 100vh); max-width: none; margin: 0; padding: 6px 0; display: flex; flex-direction: column; overflow-y: auto; }
+body.bd-full header { padding: 0 10px; }
+body.bd-full header h1 { display: none; }
+body.bd-full .status { margin: 0 0 6px; text-align: center; }
+body.bd-full .players { padding: 0 8px; margin-bottom: 6px; gap: 4px; }
+body.bd-full .players.bottom { margin: 6px 0 0; }
+body.bd-full #stage:not([hidden]) { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; }
+body.bd-full .frame { padding: 4px; width: calc(var(--size) + 8px); border-radius: 6px; }
+body.bd-full #board3d, body.bd-full #checkers3d { flex: 1 1 auto; min-height: 240px; width: 100%; max-width: none; aspect-ratio: auto; margin: 0; border-radius: 0; box-shadow: none; }
+body.bd-full #board3d canvas, body.bd-full #checkers3d canvas { height: 100% !important; border-radius: 0; }
+body.bd-full #actions { margin: 6px 0 0; padding: 0 8px; gap: 6px; }
+body.bd-full #actions button { padding: 6px 10px; font-size: 13px; }
