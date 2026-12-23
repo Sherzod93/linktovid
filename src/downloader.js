@@ -111,6 +111,8 @@ export async function download({ url, source }) {
     restrictFilenames: true,
     printJson: true,
   };
+  // пост Instagram бывает с фото: у фото нет видеоформатов, и без этого yt-dlp бросает весь пост вместе с видео
+  if (source === 'instagram') opts.ignoreNoFormatsError = true;
   if (source === 'youtube') {
     opts.noPlaylist = true;
     // YouTube требует выполнять свой JS; deno не ставим — даём тот же node, что крутит бота
@@ -130,17 +132,26 @@ export async function download({ url, source }) {
   let title = '';
   let description = '';
   const t0 = Date.now();
+  let failed = null;
+  let items = [];
   try {
-    const out = await ytdlp.exec(url, opts, { timeout: config.downloadTimeoutSec * 1000 });
-    const firstLine = String(out.stdout || '').split('\n').find((l) => l.trim().startsWith('{'));
-    if (firstLine) ({ title = '', description = '' } = JSON.parse(firstLine));
+    const out = await ytdlp.exec(url, opts, { timeout: config.downloadTimeoutSec * 1000 }).catch((err) => {
+      // на фото yt-dlp завершается с ошибкой, хотя видео из того же поста уже скачаны, — берём то, что есть
+      if (source !== 'instagram' || err.killed || !parseItems(err.stdout).length) throw err;
+      failed = err;
+      return err;
+    });
+    items = parseItems(out.stdout);
+    if (items.length) ({ title = '', description = '' } = items[0]);
   } catch (err) {
     await cleanup(dir);
-    throw new Error(humanError(err));
+    throw new Error(explain(err));
   }
+  if (source === 'instagram') await Promise.all(photosOf(items).map((p) => savePhoto(p, dir)));
 
   const files = [];
-  for (const name of (await fs.readdir(dir)).sort()) {
+  // порядок карточек поста — по номеру: «10-…» после «2-…»
+  for (const name of (await fs.readdir(dir)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))) {
     const ext = path.extname(name).toLowerCase();
     const kind = VIDEO_EXT.has(ext) ? 'video' : PHOTO_EXT.has(ext) ? 'photo' : null;
     if (!kind) continue;
@@ -150,6 +161,7 @@ export async function download({ url, source }) {
   }
   if (!files.length) {
     await cleanup(dir);
+    if (failed) throw new Error(explain(failed));
     throw new Error(`Fayl yuklanmadi: video ${config.maxFileMb} MB dan katta yoki mavjud emas boʻlishi mumkin.`);
   }
   const t1 = Date.now();
@@ -158,6 +170,39 @@ export async function download({ url, source }) {
   // секунды по шагам — в лог бота, чтобы было видно, где медленно
   const timing = { download: (t1 - t0) / 1000, phones: (Date.now() - t1) / 1000 };
   return { dir, title, phones, files, timing };
+}
+
+/** Записи yt-dlp из его вывода: по одной строке JSON на карточку поста. */
+export function parseItems(stdout) {
+  const items = [];
+  for (const line of String(stdout ?? '').split('\n')) {
+    if (!line.trim().startsWith('{')) continue;
+    try {
+      items.push(JSON.parse(line));
+    } catch {
+      /* оборванная строка — пропускаем */
+    }
+  }
+  return items;
+}
+
+/** Фото поста: карточки без видеоформатов, у каждой — самая большая картинка. */
+export function photosOf(items) {
+  const area = (t) => (t.width ?? 0) * (t.height ?? 0);
+  return items
+    .filter((d) => !d.formats?.length && d.thumbnails?.length)
+    .map((d) => ({ name: `${d.playlist_index ?? 0}-${String(d.id).replace(/[^\w-]/g, '')}.jpg`, url: d.thumbnails.reduce((a, b) => (area(b) > area(a) ? b : a)).url }));
+}
+
+/** Скачивает одно фото; не вышло — остальные карточки поста всё равно отправятся. */
+async function savePhoto({ name, url }, dir) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    await fs.writeFile(path.join(dir, name), Buffer.from(await res.arrayBuffer()));
+  } catch (e) {
+    console.error(new Date().toISOString(), 'instagram: фото не скачалось —', e.message);
+  }
 }
 
 /** Накладывает номер на каждое видео; не вышло — остаётся видео как было. */
@@ -184,13 +229,20 @@ export async function cleanup(dir) {
   await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
 }
 
-function humanError(err) {
+/** Текст ошибки человеку; полный текст yt-dlp — в лог бота. */
+function explain(err) {
+  console.error(new Date().toISOString(), 'yt-dlp:', String(err?.stderr || err?.message || err).trim().slice(0, 600));
+  return humanError(err);
+}
+
+export function humanError(err) {
   const text = `${err?.stderr ?? ''} ${err?.message ?? ''}`;
   if (/timed out|ETIMEDOUT|killed/i.test(text)) return 'Yuklash juda uzoq davom etdi — kutish vaqti tugadi.';
   if (/Sign in to confirm|age-restricted/i.test(text)) return 'YouTube kirishni talab qilyapti (botga tekshiruv yoki yosh cheklovi): YouTube cookies fayli kerak (README ga qarang).';
   if (/\[Instagram\].*(login|cookies|rate-limit|private|empty media)/i.test(text)) return 'Instagram videoni bermadi: post yopiq/oʻchirilgan yoki cookies fayli kerak (README ga qarang).';
   if (/unavailable|not available|removed|404/i.test(text)) return 'Video mavjud emas yoki oʻchirilgan.';
   if (/Unsupported URL/i.test(text)) return 'Bu havola qoʻllab-quvvatlanmaydi.';
-  const line = text.split('\n').find((l) => l.includes('ERROR')) ?? text.trim().slice(0, 300);
-  return `Yuklab boʻlmadi: ${line}`;
+  if (/No video formats found|no video in this post/i.test(text)) return 'Bu postdan video ham, rasm ham olib boʻlmadi.';
+  // сырой английский текст yt-dlp со ссылкой на GitHub в чат не шлём — он есть в логе
+  return 'Yuklab boʻlmadi: sayt javob bermadi yoki havola notoʻgʻri. Birozdan keyin qayta urinib koʻring.';
 }
