@@ -709,20 +709,27 @@ function startYoutubeCheck() {
   setInterval(run, (c.everyHours ?? 6) * 3600_000).unref();
 }
 
-// у игр в меню — только название (владелец, 17.12.2026); пустым описание Telegram не принимает
-const privateCommands = [
-  { command: 'ai', description: 'Sunʼiy intellektga savol berish' },
-  { command: 'chess', description: 'Shaxmat' },
+// Меню команд — группами (владелец, 23.12.2026): игры, потом ИИ и дни рождения, в конце служебные. Разделителей и
+// заголовков в меню Telegram нет — группы видны только порядком.
+// У игр — только название (владелец, 17.12.2026); пустым описание Telegram не принимает.
+const gameCommands = [
   { command: 'checkers', description: 'Shashka' },
+  { command: 'billiards', description: 'Bilyard' },
+  { command: 'chess', description: 'Shaxmat' },
+  { command: 'bowling', description: 'Bouling' },
   { command: 'bura', description: 'Bura' },
   { command: 'mafia', description: 'Mafiya' },
   { command: 'millioner', description: 'Millioner' },
-  { command: 'bowling', description: 'Bouling' },
-  { command: 'billiards', description: 'Bilyard' },
   { command: 'play', description: 'Oʻyinlar' },
-  { command: 'birthday', description: 'Tugʻilgan kun: /birthday 15.03' },
+];
+const birthdayCommand = { command: 'birthday', description: 'Tugʻilgan kun: /birthday 15.03' };
+const helpCommand = { command: 'help', description: 'Bot nima qila oladi' };
+const privateCommands = [
+  ...gameCommands,
+  { command: 'ai', description: 'Sunʼiy intellektga savol berish' },
+  birthdayCommand,
   { command: 'limit', description: 'Gemini limiti: bugun qancha ishlatildi' },
-  { command: 'help', description: 'Bot nima qila oladi' },
+  helpCommand,
 ];
 // Меню команд — после запуска опроса и без await на верхнем уровне: раньше любая ошибка setMyCommands
 // (429 «retry after» после частых перезапусков, сбой сети) роняла процесс до bot.start — бот не отвечал
@@ -733,21 +740,9 @@ async function setMenus() {
   await set(privateCommands, null, 'личка');
   // владельцу в личке — то же меню плюс /admin (страница управления); другим её не видно
   for (const id of owners)
-    await set([{ command: 'admin', description: 'Boshqaruv: guruhlar va kimlar foydalana oladi' }, ...privateCommands], { type: 'chat', chat_id: id }, `владельца ${id}`); // владелец мог ещё не писать боту
+    await set([...privateCommands, { command: 'admin', description: 'Boshqaruv: guruhlar va kimlar foydalana oladi' }], { type: 'chat', chat_id: id }, `владельца ${id}`); // владелец мог ещё не писать боту
   await set(
-    [
-      { command: 'ai', description: 'Sunʼiy intellektga savol: /ai savolingiz' },
-      { command: 'mafia', description: 'Mafiya' },
-      { command: 'chess', description: 'Shaxmat' },
-      { command: 'checkers', description: 'Shashka' },
-      { command: 'bura', description: 'Bura' },
-      { command: 'millioner', description: 'Millioner' },
-      { command: 'bowling', description: 'Bouling' },
-      { command: 'billiards', description: 'Bilyard' },
-      { command: 'play', description: 'Oʻyinlar' },
-      { command: 'birthday', description: 'Tugʻilgan kun: /birthday 15.03' },
-      { command: 'help', description: 'Bot nima qila oladi' },
-    ],
+    [...gameCommands, { command: 'ai', description: 'Sunʼiy intellektga savol: /ai savolingiz' }, birthdayCommand, helpCommand],
     { type: 'all_group_chats' },
     'группы',
   );
