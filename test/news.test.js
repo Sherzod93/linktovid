@@ -261,14 +261,16 @@ test('курсы: ЦБ → строка $ € ₽ ₸ со стрелками и
   assert.equal(
     formatRates(list, ['USD', 'EUR', 'RUB', 'KZT', 'XXX']),
     [
-      '💱 <b>Valyuta kurslari</b> (Markaziy bank)',
-      '<blockquote>🇺🇸 1 AQSH dollari = <b>12 101,96</b> soʻm 🔺17,49',
-      '🇪🇺 1 Yevro = <b>13 153,62</b> soʻm 🔺93,93',
-      '🇷🇺 1 Rossiya rubli = <b>145,69</b> soʻm',
-      '🇰🇿 1 Qozogʻiston tengesi = <b>26,33</b> soʻm 🔻0,03</blockquote>',
+      '💱 <b>Valyuta kurslari</b> (Markaziy bank, soʻmda)',
+      '<blockquote>🇺🇸 <code>Dollar  12 101,96</code> 🔺17,49',
+      '🇪🇺 <code>Yevro   13 153,62</code> 🔺93,93',
+      '🇷🇺 <code>Rubl       145,69</code>',
+      '🇰🇿 <code>Tenge       26,33</code> 🔻0,03</blockquote>',
     ].join('\n'),
   );
-  assert.match(formatRates([{ Ccy: 'KZT', Nominal: '10', Rate: '263.30', Diff: '0' }], ['KZT']), /tengesi = <b>26,33<\/b> soʻm<\/blockquote>$/);
+  assert.match(formatRates([{ Ccy: 'KZT', Nominal: '10', Rate: '263.30', Diff: '0' }], ['KZT']), /<code>Tenge  26,33<\/code><\/blockquote>$/);
+  // круглый курс — тоже с копейками, иначе запятые не встанут друг под другом
+  assert.match(formatRates([{ Ccy: 'USD', Nominal: '1', Rate: '12100', Diff: '0' }], ['USD']), /Dollar  12 100,00</);
   assert.throws(() => formatRates(list, ['XXX']), /нет курсов/);
 });
 

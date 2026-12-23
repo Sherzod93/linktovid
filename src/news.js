@@ -331,12 +331,13 @@ export function formatWeather(w) {
 // Официальный курс ЦБ Узбекистана (cbu.uz, без ключа), строкой под погодой.
 
 const CURRENCY = {
-  USD: ['🇺🇸', 'AQSH dollari'],
+  // названия короткие: строка моноширинная и должна помещаться на экране телефона, страну показывает флаг
+  USD: ['🇺🇸', 'Dollar'],
   EUR: ['🇪🇺', 'Yevro'],
-  RUB: ['🇷🇺', 'Rossiya rubli'],
-  KZT: ['🇰🇿', 'Qozogʻiston tengesi'],
-  CNY: ['🇨🇳', 'Xitoy yuani'],
-  GBP: ['🇬🇧', 'Angliya funti'],
+  RUB: ['🇷🇺', 'Rubl'],
+  KZT: ['🇰🇿', 'Tenge'],
+  CNY: ['🇨🇳', 'Yuan'],
+  GBP: ['🇬🇧', 'Funt'],
 };
 
 /** Курсы ЦБ: [{ Ccy, Rate, Diff, Nominal, Date }]. */
@@ -355,11 +356,13 @@ const sum = (n) => {
 
 /**
  * Блок курсов, по строке на валюту, за 1 единицу и изменение за день:
- * 💱 <b>Valyuta kurslari</b> (Markaziy bank)
- * 🇺🇸 1 AQSH dollari = <b>12 101,96</b> soʻm 🔺17,49
+ * 💱 <b>Valyuta kurslari</b> (Markaziy bank, soʻmda)
+ * 🇺🇸 <code>Dollar  12 101,96</code> 🔺17,49
+ * Название и курс — моноширинным, курс прижат вправо: числа стоят колонкой, запятая под запятой
+ * (владелец, 23.12.2026).
  */
 export function formatRates(list, codes) {
-  const lines = [];
+  const rows = [];
   for (const code of codes) {
     const r = list.find((x) => x.Ccy === code);
     const nominal = Number(r?.Nominal) || 1;
@@ -368,10 +371,14 @@ export function formatRates(list, codes) {
     const diff = Number(r.Diff) / nominal;
     const change = diff > 0 ? ` 🔺${sum(diff)}` : diff < 0 ? ` 🔻${sum(diff)}` : '';
     const [flag, name] = CURRENCY[code] ?? ['💵', code];
-    lines.push(`${flag} 1 ${esc(name)} = <b>${sum(rate)}</b> soʻm${change}`);
+    const value = sum(rate);
+    rows.push({ flag, name, value: value.includes(',') ? value : `${value},00`, change });
   }
-  if (!lines.length) throw new Error(`нет курсов ${codes.join(', ')}`);
-  return `💱 <b>Valyuta kurslari</b> (Markaziy bank)\n${quote(lines)}`;
+  if (!rows.length) throw new Error(`нет курсов ${codes.join(', ')}`);
+  const nameW = Math.max(...rows.map((r) => r.name.length));
+  const valueW = Math.max(...rows.map((r) => r.value.length));
+  const lines = rows.map((r) => `${r.flag} <code>${esc(r.name.padEnd(nameW))}  ${r.value.padStart(valueW)}</code>${r.change}`);
+  return `💱 <b>Valyuta kurslari</b> (Markaziy bank, soʻmda)\n${quote(lines)}`;
 }
 
 // --- Время намаза ---------------------------------------------------------------------
