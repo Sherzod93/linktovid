@@ -919,3 +919,13 @@ body.mafia-royal .moves.feed .ev { background: #0000002e; }
 body.mafia-royal .moves.feed .ev:first-child { background: #e6bf5a2e; color: #fff1c4; }
 body.mafia-royal footer button { background: linear-gradient(180deg, #7d1830, #4a0c1b); color: #fff3da; border: 1.5px solid #e6bf5a; box-shadow: inset 0 0 0 3px #3a0a16, 0 4px 10px #0007; }
 body.mafia-royal footer button.danger, body.mafia-royal footer button.ghost, body.mafia-royal footer button.soft { background: transparent; border: 1px solid #c9a24b88; color: #ecd6b0; box-shadow: none; }
+
+/* ===== Шахматы 2D: фигуры сплошным цветом (владелец, 23.12.2026) — без градиента, блика и золота ===== */
+.pc.w .body > *, .pc.w .body .gold, .pc.w .body > g > * { fill: #ffffff; stroke: #1c1c1c; stroke-width: 2.8; }
+.pc.b .body > *, .pc.b .body .gold, .pc.b .body > g > * { fill: #1c1c1c; stroke: #000000; stroke-width: 2.8; }
+.pc .body .mane, .pc .body [fill="none"] { fill: none !important; }
+.pc.w .body .mane, .pc.w .body [fill="none"] { stroke: #1c1c1c; }
+.pc.b .body .mane, .pc.b .body [fill="none"] { stroke: #9a9a9a; }
+.pc.w .body .eye { fill: #1c1c1c; stroke: none; }
+.pc.b .body .eye { fill: #ffffff; stroke: none; }
+.pc .gloss { display: none; }

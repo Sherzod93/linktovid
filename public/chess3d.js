@@ -433,15 +433,16 @@ export function createChess3d(container, { onTap, background, onReady }) {
       let mat;
       if (glossy) {
         mat = glossy.clone();
-        mat.color.set(0xffffff);
-        mat.map = maps[c];
+        // сплошной цвет без рисунка дерева (владелец, 23.12.2026)
+        mat.color.set(c === 'w' ? 0xf7f1e3 : 0x1b1d22);
+        mat.map = null;
         mat.metalness = 0;
         mat.roughness = c === 'w' ? 0.34 : 0.26;
         mat.needsUpdate = true;
       } else {
-        mat = new T.MeshLambertMaterial({ map: maps[c] });
+        mat = new T.MeshLambertMaterial({ color: c === 'w' ? 0xf7f1e3 : 0x1b1d22 });
       }
-      for (const t of 'pnbrqk') proto[c + t] = { scene: sculpt(t, mat, gilt) };
+      for (const t of 'pnbrqk') proto[c + t] = { scene: sculpt(t, mat, mat) }; // крест и бусины — тем же сплошным цветом
     }
   })();
 
