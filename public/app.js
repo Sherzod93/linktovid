@@ -134,7 +134,7 @@ async function drawCheckers3d(v) {
   if (!c3) {
     if (!c3Creating) {
       $('checkers3d').textContent = '3D taxta yuklanmoqda…';
-      c3Creating = Promise.all([loadLib(), import('./checkers3d.js?v=9') /* ?v= — поднять при правке модуля: Telegram держит кеш */])
+      c3Creating = Promise.all([loadLib(), import('./checkers3d.js?v=10') /* ?v= — поднять при правке модуля: Telegram держит кеш */])
         .then(([, mod]) => {
           c3 = mod.createCheckers3d($('checkers3d'), {
             background: sceneColor(),
@@ -746,6 +746,7 @@ function drawCheckers(v) {
       if (r === 7) cell.append(coord('file', 'abcdefgh'[i % 8]));
       if (dark) {
         if (last.includes(i)) cell.classList.add('last');
+        if (i === last.at(-1)) cell.classList.add('to-last');
         if (v.sel === i) cell.classList.add('sel');
         if (v.targets.includes(i)) cell.classList.add('target', 'empty');
         if (v.sel === null && v.movable.includes(i)) cell.classList.add('can');
