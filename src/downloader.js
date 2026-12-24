@@ -5,6 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { findPhones, burnPhones } from './phone.js';
+import { shrink } from './shrink.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const config = JSON.parse(await fs.readFile(path.join(root, 'config.json'), 'utf8'));
@@ -91,13 +92,16 @@ const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp']);
  * Скачивает медиа по ссылке во временную папку.
  * Возвращает { dir, title, phones, files: [{ path, kind: 'video'|'photo', sizeMb }] }.
  * Номер телефона из подписи поста Instagram накладывается на видео (config.phoneSubtitle).
+ * Видео Instagram больше лимита Telegram сжимается под него; onShrink — сказать человеку, что это займёт время.
  * Папку dir вызывающий удаляет сам через cleanup().
  */
-export async function download({ url, source }) {
+export async function download({ url, source }, { onShrink } = {}) {
   if (source === 'instagram') url = await resolveShare(url);
   const dir = path.join(root, config.tempDir, crypto.randomUUID());
   await fs.mkdir(dir, { recursive: true });
 
+  // Instagram: качаем и то, что больше лимита Telegram, — потом сожмём
+  const maxMb = source === 'instagram' ? Math.max(config.maxFileMb, config.instagramMaxSourceMb ?? 0) : config.maxFileMb;
   const h = config.maxHeight;
   const opts = {
     output: path.join(dir, '%(playlist_index|0)s-%(id)s.%(ext)s'),
@@ -105,7 +109,7 @@ export async function download({ url, source }) {
     format: `bv*[height<=${h}][ext=mp4]+ba[ext=m4a]/b[height<=${h}][ext=mp4]/bv*[height<=${h}]+ba/b[height<=${h}]/b`,
     mergeOutputFormat: 'mp4',
     ffmpegLocation: ffmpegPath,
-    maxFilesize: `${config.maxFileMb}M`,
+    maxFilesize: `${maxMb}M`,
     noWarnings: true,
     noProgress: true,
     restrictFilenames: true,
@@ -162,14 +166,32 @@ export async function download({ url, source }) {
   if (!files.length) {
     await cleanup(dir);
     if (failed) throw new Error(explain(failed));
-    throw new Error(`Fayl yuklanmadi: video ${config.maxFileMb} MB dan katta yoki mavjud emas boʻlishi mumkin.`);
+    throw new Error(`Fayl yuklanmadi: video ${maxMb} MB dan katta yoki mavjud emas boʻlishi mumkin.`);
   }
   const t1 = Date.now();
   const phones = source === 'instagram' && config.phoneSubtitle ? findPhones(description ?? '') : [];
   if (phones.length) await addPhones(files, phones);
+  const t2 = Date.now();
+  if (source === 'instagram') await fitTelegram(files, onShrink);
   // секунды по шагам — в лог бота, чтобы было видно, где медленно
-  const timing = { download: (t1 - t0) / 1000, phones: (Date.now() - t1) / 1000 };
+  const timing = { download: (t1 - t0) / 1000, phones: (t2 - t1) / 1000, shrink: (Date.now() - t2) / 1000 };
   return { dir, title, phones, files, timing };
+}
+
+/** Сжимает видео, которые Telegram не примет из-за размера; не вышло — файл остаётся, бот скажет, что он велик. */
+async function fitTelegram(files, onShrink) {
+  const big = files.filter((f) => f.kind === 'video' && f.sizeMb > config.maxFileMb);
+  if (big.length) onShrink?.();
+  for (const f of big) {
+    try {
+      const out = await shrink(f.path, config.maxFileMb, { timeoutSec: config.downloadTimeoutSec });
+      if (!out) continue;
+      f.path = out;
+      f.sizeMb = (await fs.stat(out)).size / 1024 / 1024;
+    } catch (err) {
+      console.error(new Date().toISOString(), 'видео не сжалось:', err.message);
+    }
+  }
 }
 
 /** Записи yt-dlp из его вывода: по одной строке JSON на карточку поста. */

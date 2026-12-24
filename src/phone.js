@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import crypto from 'node:crypto';
+import os from 'node:os';
 import path from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
 
@@ -105,9 +106,17 @@ async function videoSize(videoPath) {
   return { width, height };
 }
 
-function run(cmd, args, timeoutMs, cwd) {
+/** Запуск программы с ограничением по времени; nice — уступать процессор остальным (0…19). */
+export function run(cmd, args, timeoutMs, cwd, nice = 0) {
   return new Promise((resolve, reject) => {
     const p = spawn(cmd, args, { cwd, stdio: ['ignore', 'ignore', 'pipe'] });
+    if (nice && p.pid) {
+      try {
+        os.setPriority(p.pid, nice);
+      } catch {
+        /* не дали — работает с обычным приоритетом */
+      }
+    }
     let err = '';
     p.stderr.on('data', (d) => (err += d));
     const t = setTimeout(() => p.kill('SIGKILL'), timeoutMs);

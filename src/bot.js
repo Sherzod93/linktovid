@@ -173,7 +173,8 @@ const HELP =
   'Qoʻllab-quvvatlanadi:\n' +
   '• YouTube — video, Shorts\n' +
   '• Instagram — Reels, postlar (karusellar ham)\n\n' +
-  `Telegram botlar uchun cheklovi — fayl ${config.maxFileMb} MB gacha, sifat ${config.maxHeight}p gacha.\n\n` +
+  `Telegram botlar uchun cheklovi — fayl ${config.maxFileMb} MB gacha, sifat ${config.maxHeight}p gacha. ` +
+  `Instagramdagi katta videolarni (${config.instagramMaxSourceMb} MB gacha) oʻzim siqib yuboraman.\n\n` +
   'Sunʼiy intellektga savol: /ai savolingiz — yoki xabarga javob qilib /ai. ' +
   'Bot javobiga javob yozsangiz, suhbat davom etadi.\n\n' +
   'Oʻyinlar Telegram oynasida (Mini App) — guruhda odamlar bilan, shaxsiy chatda bot bilan:\n' +
@@ -606,9 +607,11 @@ bot.on('message:text', async (ctx) => {
 async function loadVideo(ctx, link, replyTo, queued) {
   // качать начинаем сразу, а «⏳» и «загружает видео» шлём параллельно — не ждём Telegram перед yt-dlp
   const started = Date.now();
-  const job = download(link);
-  job.catch(() => {}); // ошибку разберёт await ниже; без этого — «необработанный отказ», пока шлём «⏳»
+  // большое видео Instagram сжимается под лимит Telegram — это до пары минут, человек должен видеть, что работа идёт
+  const onShrink = () => status && ctx.api.editMessageText(ctx.chat.id, status.message_id, '⏳ Video katta — siqilyapti, 1–3 daqiqa kuting…').catch(() => {});
   let status = null;
+  const job = download(link, { onShrink });
+  job.catch(() => {}); // ошибку разберёт await ниже; без этого — «необработанный отказ», пока шлём «⏳»
   let result;
   try {
     status = await queued;
@@ -638,7 +641,7 @@ async function loadVideo(ctx, link, replyTo, queued) {
     const mb = result.files.reduce((s, f) => s + f.sizeMb, 0);
     console.log(
       `${new Date().toISOString()} ${link.source} готово за ${((Date.now() - started) / 1000).toFixed(1)} с: скачать ${t.download?.toFixed(1)} с, ` +
-        `номер ${t.phones?.toFixed(1)} с, отправить ${((Date.now() - downloaded) / 1000).toFixed(1)} с, ${mb.toFixed(1)} МБ`,
+        `номер ${t.phones?.toFixed(1)} с, сжать ${t.shrink?.toFixed(1)} с, отправить ${((Date.now() - downloaded) / 1000).toFixed(1)} с, ${mb.toFixed(1)} МБ`,
     );
     await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
     // в группе удалить чужое сообщение бот может, только если он админ с правом удалять
