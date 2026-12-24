@@ -478,8 +478,8 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
   const camera = new T.PerspectiveCamera(28, width() / height(), 0.05, 120);
   // вид: '3d' — с наклона от игрока (по умолчанию, владелец 22.12.2026), '2d' — строго сверху, почти без перспективы
   let viewMode = localStorage.getItem('billiardsView') === '2d' ? '2d' : '3d';
-  // free — игрок сам повернул или приблизил стол: камера больше не подгоняет расстояние, а держит его (base.d / zoom)
-  const view3d = { yaw: 0, tilt: null, shown: 0, zoom: 1, free: false, base: null };
+  // free — игрок сам повернул стол: камера больше не подгоняет расстояние, а держит его (base.d)
+  const view3d = { yaw: 0, tilt: null, shown: 0, free: false, base: null };
   const eye = { on: false, pos: new T.Vector3(), look: new T.Vector3(), blend: null }; // вид от кия — cueCamera()
   scene.add(new T.HemisphereLight(0xffffff, 0x446644, 2.2));
   const lamp = new T.DirectionalLight(0xfff6e0, 2.2);
@@ -871,7 +871,7 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
   // нажатием на стол. Кнопок ↺ ⌂ ↻ больше нет (владелец, 23.12.2026)
   let backToCue = false;
   const resetView = () => {
-    Object.assign(view3d, { yaw: 0, tilt: null, zoom: 1, free: false });
+    Object.assign(view3d, { yaw: 0, tilt: null, free: false });
     backToCue = false;
     if (!state.canShoot || state.anim) placeCamera(); // в свой ход камеру плавно подведёт cueCamera
   };
@@ -922,11 +922,7 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
   let drag = null;
   let turnX = 0;
   renderer.domElement.style.touchAction = 'none';
-  // два пальца на столе (3D): развести или свести — приблизить и отдалить, вести вбок — поворот, вверх-вниз — наклон камеры
-  const spread = () => {
-    const [a, b] = [...touches.values()];
-    return Math.hypot(a.x - b.x, a.y - b.y) || 1;
-  };
+  // два пальца на столе (3D): вести вбок — поворот, вверх-вниз — наклон камеры. Масштаба нет (владелец, 24.12.2026)
   const touches = new Map();
   let twist = null;
   let angleBefore = 0;
@@ -960,7 +956,7 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
       state.angle = angleBefore;
       drag = null;
       view3d.free = true;
-      twist = { ...centre(), yaw: view3d.yaw, tilt: view3d.shown, zoom: view3d.zoom, spread: spread() };
+      twist = { ...centre(), yaw: view3d.yaw, tilt: view3d.shown };
     }
   });
   addEventListener('pointermove', (e) => {
@@ -970,7 +966,6 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
     const c = centre();
     view3d.yaw = twist.yaw - (c.x - twist.x) * 0.008;
     view3d.tilt = Math.max(0.12, Math.min(1.15, twist.tilt - (c.y - twist.y) * 0.005));
-    view3d.zoom = Math.max(0.5, Math.min(3.5, (twist.zoom * spread()) / twist.spread));
     placeCamera();
   });
   for (const ev of ['pointerup', 'pointercancel']) {
@@ -1226,7 +1221,7 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
       // свободный вид: вращение вокруг стола на одном расстоянии — без подгонки, иначе стол «дышит» при повороте
       const b = view3d.base;
       const t = view3d.tilt ?? b.tilt;
-      const d = b.d / view3d.zoom;
+      const d = b.d;
       view3d.shown = t;
       camera.position.set(hx * (b.tz + d * Math.sin(t)), d * Math.cos(t), hz * (b.tz + d * Math.sin(t)));
       camera.lookAt(hx * b.tz, 0, hz * b.tz);

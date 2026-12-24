@@ -607,7 +607,7 @@ body.qz-show .qz-modal-title { color: #ffd36b; }
 .bw-tip.short { justify-content: center; color: var(--hint); }
 
 /* бильярд: стол во всю ширину и почти во всю высоту экрана, управление — панелью под столом */
-#billiards3d { width: min(100vw - 8px, 560px); margin: 0 0 0 calc((100% - min(100vw - 8px, 560px)) / 2); /* шире поля страницы — по центру, а не со сдвигом вправо */ aspect-ratio: auto; height: auto; touch-action: auto; /* листать страницу можно за всё, кроме стола и ручек управления */ }
+#billiards3d { width: min(100vw - 8px, 560px); margin: 0 0 0 calc((100% - min(100vw - 8px, 560px)) / 2); /* шире поля страницы — по центру, а не со сдвигом вправо */ aspect-ratio: auto; height: auto; touch-action: pan-x pan-y; /* листать страницу можно за всё, кроме стола и ручек управления; масштаба пальцами нет */ }
 .bl-stage { width: 100%; height: clamp(300px, calc(var(--vh, 100vh) - 318px), 900px); }
 .bl-stage canvas { display: block; width: 100% !important; height: 100% !important; border-radius: 12px; touch-action: none; }
 /* управление: полоса силы во всю ширину, под ней ряд крупных кнопок (палец — от 52 точек) */

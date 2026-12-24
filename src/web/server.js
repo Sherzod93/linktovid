@@ -131,7 +131,7 @@ export function createWebServer({ botToken, checkMember, isOwner, admin = null }
         return send(res, 200, await admin.list());
       }
 
-      const m = /^\/api\/room\/([a-z0-9]+)\/(stream|join|move|aim|resign|undo|rematch|auto|hint|bot|start|tc)$/.exec(url.pathname);
+      const m = /^\/api\/room\/([a-z0-9]+)\/(stream|join|move|aim|resign|undo|rematch|auto|hint|bot|start|tc|cat)$/.exec(url.pathname);
       if (!m) {
         if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Bunday manzil yoʻq.' });
         if (req.method !== 'GET') return send(res, 405, { error: 'Bu usul qoʻllab-quvvatlanmaydi.' });

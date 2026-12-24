@@ -692,3 +692,15 @@ test('бильярд: прицел сразу видят остальные, с�
   assert.deepEqual(got[shooter], []);
   abort.abort();
 });
+
+test('Millioner: тему вопросов выбирает создатель комнаты через API', async () => {
+  const room = createRoom({ game: 'millioner', chatId: -5 });
+  const { cats, cat } = (await call(room.id, 'join', 1)).body;
+  const other = cats.find((c) => c.key !== cat).key;
+  await call(room.id, 'join', 2);
+  assert.equal((await call(room.id, 'cat', 2, { cat: other })).status, 409, 'не создатель');
+  assert.equal((await call(room.id, 'cat', 1, { cat: 'nosuch' })).status, 409);
+  const ok = await call(room.id, 'cat', 1, { cat: other });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.cat, other);
+});

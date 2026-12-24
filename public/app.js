@@ -348,7 +348,7 @@ function showLoader(text) {
 const hideLoader = () => ($('loader').hidden = true);
 // модули столов — по одному адресу везде: заранее загруженный модуль браузер второй раз не качает
 // ?v= — поднять при правке модуля
-const MODULES = { bowling: './bowling3d.js?v=8', billiards: './billiards3d.js?v=49' };
+const MODULES = { bowling: './bowling3d.js?v=8', billiards: './billiards3d.js?v=50' };
 const preload = (game) => MODULES[game] && import(MODULES[game]).catch(() => {});
 
 function render(v) {
@@ -504,6 +504,12 @@ function renderWaiting(v) {
       ? v.you.creator ? 'Hamma yigʻilgach «Boshlash»ni bosing — yolgʻiz ham oʻynasa boʻladi.' : 'Xonani ochgan odam boshlaydi.'
       : v.you.creator ? `Kamida ${v.min} kishi kerak — kam boʻlsa botlarni qoʻshing va «Boshlash»ni bosing.` : 'Xonani ochgan odam boshlaydi.';
     setStatus(`Oʻyinchilar: ${v.waiting.length} / ${v.max}. Shu havolani ochganlar qoʻshiladi. ${lead}`);
+    if (v.cats) {
+      // викторина: тему вопросов выбирает создатель, остальные видят выбранную
+      const cur = v.cats.find((c) => c.key === v.cat);
+      if (v.you.creator) $('table').append(el('p', 'tc-now', 'Savollar mavzusi:'), tcPicker(v.cats, v.cat, (key) => run('cat', { cat: key })));
+      else $('table').append(el('p', 'tc-now', `Savollar mavzusi: ${cur?.label ?? ''}`));
+    }
     if (!v.you.creator) return actions();
     if (v.botLevels && v.waiting.length < v.max) {
       // боулинг: бот нужной силы
@@ -521,11 +527,6 @@ function renderWaiting(v) {
     // шахматы: режим часов — выбирает создатель, остальные видят выбранный
     const cur = v.tcs.find((t) => t.key === v.tc);
     $('table').append(v.you.creator ? tcPicker(v.tcs, v.tc, (key) => run('tc', { tc: key })) : el('p', 'tc-now', `⏱ Rejim: ${cur?.label ?? ''}`));
-  }
-  if (v.cats && v.phase === 'waiting') {
-    // викторина: категорию вопросов выбирает создатель, остальные видят выбранную
-    const cur = v.cats.find((c) => c.key === v.cat);
-    $('table').append(v.you.creator ? tcPicker(v.cats, v.cat, (key) => run('cat', { cat: key })) : el('p', 'tc-now', `Savollar mavzusi: ${cur?.label ?? ''}`));
   }
   if (!v.you.player) return actions();
   if (!picking) return actions(button('🤖 Bot bilan oʻynash', () => ((picking = true), render(view))));
@@ -1751,7 +1752,7 @@ async function renderBilliards(v) {
         ? ['👆', 'Kiyni barmoq bilan ushlab, oq shar atrofida aylantiring — shar kiyning qarama-qarshi tomoniga ketadi. ◀ ▶ — aniq toʻgʻrilash']
         : ['👆', 'Barmoqni stol ustida chapga-oʻngga suring — kiy buriladi, nigoh kiy ortidan boradi. ◀ ▶ — aniq toʻgʻrilash'],
       ['⬇️', 'Stolning oʻng chetidagi «Kuch» chizigʻini pastga torting va qoʻyib yuboring — zarba'],
-      ['🔄', '3D: ikki barmoq bilan stolni aylantiring, ochib-yopib kattalashtiring. Stolni ikki marta bossangiz — kiy ortidagi koʻrinish qaytadi'],
+      ['🔄', '3D: ikki barmoq bilan stolni aylantiring. Stolni ikki marta bossangiz — kiy ortidagi koʻrinish qaytadi'],
       ['⚪', 'Pastdagi oq doira: tepasini bossangiz — shar oldinga ketadi, pastini — orqaga qaytadi, chap-oʻngini — bortdan oʻsha tomonga buriladi'],
     ].filter(Boolean);
     const box = el('div', 'bw-tips');
