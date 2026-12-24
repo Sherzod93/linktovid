@@ -1,5 +1,5 @@
-// Видео больше лимита Telegram (боту — 50 МБ) сжимается под этот лимит. Нужно для Instagram: там ролики
-// до 300 МБ (config.instagramMaxSourceMb), а отправить файл больше 50 МБ обычный Bot API не даёт.
+// Видео больше лимита Telegram (боту — 50 МБ) сжимается под этот лимит. Скачиваем ролики
+// до config.maxSourceMb, а отправить файл больше 50 МБ обычный Bot API не даёт.
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
@@ -46,6 +46,7 @@ export function shrink(file, targetMb, { timeoutSec = 300 } = {}) {
     await run(ffmpegPath, [
       '-hide_banner', '-loglevel', 'error', '-y', '-i', file,
       ...(plan.small ? ['-vf', "scale='if(lt(iw,ih),min(480,iw),-2)':'if(lt(iw,ih),-2,min(480,ih))'"] : []),
+      '-fpsmax', '30', // 60 кадров сжимаются вдвое дольше, а при таком битрейте выглядят хуже
       '-c:v', 'libx264', '-preset', 'superfast', '-b:v', `${plan.kbps}k`, '-maxrate', `${Math.round(plan.kbps * 1.3)}k`, '-bufsize', `${plan.kbps * 2}k`,
       '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', `${AUDIO_KBPS}k`, '-ac', '2', '-movflags', '+faststart', out,
     ], timeoutSec * 1000, path.dirname(file), 10);

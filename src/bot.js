@@ -174,7 +174,7 @@ const HELP =
   '• YouTube — video, Shorts\n' +
   '• Instagram — Reels, postlar (karusellar ham)\n\n' +
   `Telegram botlar uchun cheklovi — fayl ${config.maxFileMb} MB gacha, sifat ${config.maxHeight}p gacha. ` +
-  `Instagramdagi katta videolarni (${config.instagramMaxSourceMb} MB gacha) oʻzim siqib yuboraman.\n\n` +
+  `Kattaroq videolarni (${config.maxSourceMb} MB gacha) oʻzim siqib yuboraman.\n\n` +
   'Sunʼiy intellektga savol: /ai savolingiz — yoki xabarga javob qilib /ai. ' +
   'Bot javobiga javob yozsangiz, suhbat davom etadi.\n\n' +
   'Oʻyinlar Telegram oynasida (Mini App) — guruhda odamlar bilan, shaxsiy chatda bot bilan:\n' +
@@ -607,8 +607,8 @@ bot.on('message:text', async (ctx) => {
 async function loadVideo(ctx, link, replyTo, queued) {
   // качать начинаем сразу, а «⏳» и «загружает видео» шлём параллельно — не ждём Telegram перед yt-dlp
   const started = Date.now();
-  // большое видео Instagram сжимается под лимит Telegram — это до пары минут, человек должен видеть, что работа идёт
-  const onShrink = () => status && ctx.api.editMessageText(ctx.chat.id, status.message_id, '⏳ Video katta — siqilyapti, 1–3 daqiqa kuting…').catch(() => {});
+  // большое видео сжимается под лимит Telegram — это до пары минут, человек должен видеть, что работа идёт
+  const onShrink = () => status && ctx.api.editMessageText(ctx.chat.id, status.message_id, '⏳ Video katta — siqilyapti, bir necha daqiqa kuting…').catch(() => {});
   let status = null;
   const job = download(link, { onShrink });
   job.catch(() => {}); // ошибку разберёт await ниже; без этого — «необработанный отказ», пока шлём «⏳»

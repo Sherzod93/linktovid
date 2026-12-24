@@ -1,7 +1,7 @@
 // Загрузчик: пост Instagram с фото и видео, понятные тексты ошибок. Данные выдуманные, сети нет.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { humanError, parseItems, photosOf } from '../src/downloader.js';
+import { humanError, parseItems, photosOf, videoFormat } from '../src/downloader.js';
 
 const photo = { id: 'AAA_1-x', playlist_index: 1, formats: [], thumbnails: [
   { url: 'https://example.test/s.jpg', width: 150, height: 150 },
@@ -30,4 +30,13 @@ test('ошибка человеку — без текста yt-dlp и ссылк
     'ERROR: [Instagram] X: No video formats found!; please report this issue on https://github.com/yt-dlp/yt-dlp/issues',
     'ERROR: [generic] something odd; please report this issue on https://github.com/yt-dlp/yt-dlp/issues',
   ]) assert.doesNotMatch(humanError({ stderr }), /ERROR|github|report/i);
+});
+
+test('YouTube: сначала качество, которое само влезает в лимит; Instagram — обычный выбор', () => {
+  const yt = videoFormat('youtube', 720, 50);
+  const usual = videoFormat('instagram', 720, 50);
+  assert.doesNotMatch(usual, /filesize/);
+  assert.ok(yt.endsWith(`/${usual}`), 'не нашлось — обычный выбор');
+  const [v, a] = [...yt.matchAll(/filesize<(\d+)M/g)].map((m) => Number(m[1]));
+  assert.ok(v + a < 50, 'видео и звук вместе меньше лимита');
 });

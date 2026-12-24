@@ -1,6 +1,6 @@
 {
   "maxFileMb": 50,
-  "instagramMaxSourceMb": 300,
+  "maxSourceMb": 300,
   "maxHeight": 720,
   "downloadTimeoutSec": 300,
   "tempDir": "tmp",

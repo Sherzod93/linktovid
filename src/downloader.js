@@ -92,7 +92,7 @@ const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp']);
  * Скачивает медиа по ссылке во временную папку.
  * Возвращает { dir, title, phones, files: [{ path, kind: 'video'|'photo', sizeMb }] }.
  * Номер телефона из подписи поста Instagram накладывается на видео (config.phoneSubtitle).
- * Видео Instagram больше лимита Telegram сжимается под него; onShrink — сказать человеку, что это займёт время.
+ * Видео больше лимита Telegram сжимается под него; onShrink — сказать человеку, что это займёт время.
  * Папку dir вызывающий удаляет сам через cleanup().
  */
 export async function download({ url, source }, { onShrink } = {}) {
@@ -100,13 +100,13 @@ export async function download({ url, source }, { onShrink } = {}) {
   const dir = path.join(root, config.tempDir, crypto.randomUUID());
   await fs.mkdir(dir, { recursive: true });
 
-  // Instagram: качаем и то, что больше лимита Telegram, — потом сожмём
-  const maxMb = source === 'instagram' ? Math.max(config.maxFileMb, config.instagramMaxSourceMb ?? 0) : config.maxFileMb;
+  // качаем и то, что больше лимита Telegram, — потом сожмём
+  const maxMb = Math.max(config.maxFileMb, config.maxSourceMb ?? 0);
   const h = config.maxHeight;
   const opts = {
     output: path.join(dir, '%(playlist_index|0)s-%(id)s.%(ext)s'),
     // mp4 с ограничением высоты; без ffmpeg-склейки, если есть готовый файл
-    format: `bv*[height<=${h}][ext=mp4]+ba[ext=m4a]/b[height<=${h}][ext=mp4]/bv*[height<=${h}]+ba/b[height<=${h}]/b`,
+    format: videoFormat(source, h, config.maxFileMb),
     mergeOutputFormat: 'mp4',
     ffmpegLocation: ffmpegPath,
     maxFilesize: `${maxMb}M`,
@@ -172,10 +172,24 @@ export async function download({ url, source }, { onShrink } = {}) {
   const phones = source === 'instagram' && config.phoneSubtitle ? findPhones(description ?? '') : [];
   if (phones.length) await addPhones(files, phones);
   const t2 = Date.now();
-  if (source === 'instagram') await fitTelegram(files, onShrink);
+  await fitTelegram(files, onShrink);
   // секунды по шагам — в лог бота, чтобы было видно, где медленно
   const timing = { download: (t1 - t0) / 1000, phones: (t2 - t1) / 1000, shrink: (Date.now() - t2) / 1000 };
   return { dir, title, phones, files, timing };
+}
+
+/**
+ * Какое качество просить у yt-dlp. YouTube называет размер каждого варианта заранее, поэтому сначала берём лучший
+ * из тех, что сами влезают в лимит (от 360p): 10 минут 720p60 — 100 МБ, и сжимать их — минуты работы сервера,
+ * а готовые 480p скачиваются за секунды. Нет такого — обычный выбор, большое потом сожмём.
+ */
+export function videoFormat(source, h, limitMb) {
+  const usual = `bv*[height<=${h}][ext=mp4]+ba[ext=m4a]/b[height<=${h}][ext=mp4]/bv*[height<=${h}]+ba/b[height<=${h}]/b`;
+  if (source !== 'youtube') return usual;
+  // видео и звук вместе — 98 % лимита: остальное займут служебные данные mp4
+  const v = Math.floor(limitMb * 0.76);
+  const a = Math.floor(limitMb * 0.22);
+  return `bv*[height<=${h}][height>=360][ext=mp4][filesize<${v}M]+ba[ext=m4a][filesize<${a}M]/${usual}`;
 }
 
 /** Сжимает видео, которые Telegram не примет из-за размера; не вышло — файл остаётся, бот скажет, что он велик. */
@@ -184,7 +198,7 @@ async function fitTelegram(files, onShrink) {
   if (big.length) onShrink?.();
   for (const f of big) {
     try {
-      const out = await shrink(f.path, config.maxFileMb, { timeoutSec: config.downloadTimeoutSec });
+      const out = await shrink(f.path, config.maxFileMb, { timeoutSec: config.downloadTimeoutSec * 2 });
       if (!out) continue;
       f.path = out;
       f.sizeMb = (await fs.stat(out)).size / 1024 / 1024;
