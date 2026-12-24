@@ -5,7 +5,7 @@
 // (выше центра — накат, ниже — оттяжка). Шар в руке — перетащить биток пальцем.
 // Сцена: стол лежит длинной стороной вдоль экрана — x стола (к пирамиде) уходит вдаль (−Z сцены), z стола — вправо (X).
 
-import { clack, cueHit, room } from './billiard-sound.js?v=3';
+import { clack, cueHit, room } from './billiard-sound.js?v=4';
 import * as T from './vendor/three/three-lite.js?v=1';
 
 const L = 2.54;
@@ -335,7 +335,16 @@ function createSound() {
     master = ctx.createGain();
     master.gain.value = muted ? 0 : 1;
     const comp = ctx.createDynamicsCompressor(); // разбой — десятки ударов разом, не хрипеть
-    master.connect(comp).connect(ctx.destination);
+    // удары громкие (владелец, 24.12.2026): что выше потолка — мягко скругляем, а не режем с хрипом
+    const soft = ctx.createWaveShaper();
+    soft.curve = Float32Array.from({ length: 2049 }, (_, i) => {
+      const x = i / 1024 - 1;
+      const a = Math.abs(x) * 2;
+      return Math.sign(x) * (a < 0.6 ? a : 0.6 + 0.38 * Math.tanh((a - 0.6) / 0.38));
+    });
+    const half = ctx.createGain(); // кривая принимает −1…1, а сумма ударов бывает до 2
+    half.gain.value = 0.5;
+    master.connect(comp).connect(half).connect(soft).connect(ctx.destination);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -387,9 +396,9 @@ function createSound() {
     src.start(t, Math.random() * 0.5);
     src.stop(t + dur + 0.02);
   };
-  // удар: a — громкость и сила 0…1, cutoff — приглушить (шар в лузе), from — чей звук
-  const knock = (t, a, cutoff = 0, from = clacks) => {
-    const set = from[a < 0.3 ? 0 : a < 0.65 ? 1 : 2];
+  // удар: a — громкость, cutoff — приглушить (шар в лузе), from — чей звук, hard — сила 0…1
+  const knock = (t, a, cutoff = 0, from = clacks, hard = a) => {
+    const set = from[hard < 0.3 ? 0 : hard < 0.65 ? 1 : 2];
     const src = ctx.createBufferSource();
     src.buffer = set[Math.floor(Math.random() * set.length)];
     src.playbackRate.value = 0.96 + Math.random() * 0.08;
@@ -427,7 +436,8 @@ function createSound() {
     // шар о шар, v — скорость сближения, м/с
     ball(v, delay = 0) {
       if (!ready()) return;
-      knock(ctx.currentTime + delay, Math.max(0.04, lvl(v, 4) ** 0.75 * 0.9));
+      const hard = lvl(v, 4);
+      knock(ctx.currentTime + delay, Math.max(0.12, hard ** 0.5 * 1.5), 0, clacks, hard ** 0.75);
     },
     // о резиновый борт: глухой мягкий удар с деревом под обивкой, без звона
     rail(v, delay = 0) {
