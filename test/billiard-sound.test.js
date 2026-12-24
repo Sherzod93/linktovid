@@ -1,7 +1,7 @@
 // Стук бильярдных шаров: короткий, громкий удар ярче слабого, отдельной «ноты» нет.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clack, room } from '../public/billiard-sound.js';
+import { clack, cueHit, room } from '../public/billiard-sound.js';
 
 const RATE = 48000;
 const seeded = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
@@ -31,6 +31,16 @@ test('сильный удар ярче слабого, и ни одна част
   const [soft, loud] = [0.1, 1].map((h) => spectrum(clack(RATE, h, seeded(3))));
   assert.ok(centre(loud) > centre(soft) * 1.15, `${centre(soft)} → ${centre(loud)}`);
   for (const sp of [soft, loud]) assert.ok(Math.max(...sp.map(([, p]) => p)) / sp.reduce((s, [, p]) => s + p, 0) < 0.25); // у прежнего звука было 0,61
+});
+
+test('удар кия глуше стука шаров, короткий и без ноты', () => {
+  for (const hard of [0.1, 0.5, 1]) {
+    const cue = cueHit(RATE, hard, seeded(9));
+    const sp = spectrum(cue);
+    assert.ok(centre(sp) < centre(spectrum(clack(RATE, hard, seeded(9)))) * 0.8, `сила ${hard}`);
+    assert.ok(Math.max(...sp.map(([, p]) => p)) / sp.reduce((s, [, p]) => s + p, 0) < 0.35);
+    assert.ok(Math.abs(cue.at(-1)) < 0.001);
+  }
 });
 
 test('отзвук зала затухает', () => {
