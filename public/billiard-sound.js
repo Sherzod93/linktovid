@@ -72,6 +72,51 @@ export const cueHit = (rate, hard, rnd = Math.random) =>
     noiseSec: 0.0022, // шорох мела и кожи
   });
 
+/**
+ * Шар о борт: басовитый «бум» стола без верха (владелец, 24.12.2026). Основа — 70–180 Гц для наушников, 265 и 390 Гц
+ * держат удар слышным в динамике телефона.
+ */
+export const thud = (rate, hard, rnd = Math.random) =>
+  strike(rate, rnd, {
+    sec: 0.3,
+    w: 0.0021 - hard * 0.0006,
+    modes: [
+      [72, 0.8, 0.05],
+      [116, 1, 0.04],
+      [178, 0.85, 0.03],
+      [265, 0.75, 0.022],
+      [390, 0.3 + hard * 0.15, 0.013],
+    ],
+    noise: 0,
+    noiseSec: 1,
+  });
+
+/** Шар в лузу: удар о кожу кармана, следом падение на дно и низкий рокот, пока шар укатывается под стол. */
+export function drop(rate, rnd = Math.random) {
+  const out = new Float32Array(Math.round(rate * 0.75));
+  const add = (x, atSec, vol) => {
+    const from = Math.round(atSec * rate);
+    for (let i = 0; i < x.length && from + i < out.length; i++) out[from + i] += x[i] * vol;
+  };
+  add(thud(rate, 0.8, rnd), 0, 1);
+  add(thud(rate, 0.2, rnd), 0.1 + rnd() * 0.03, 0.65);
+  let a = 0;
+  let b = 0;
+  const k = 1 - Math.exp((-2 * Math.PI * 170) / rate); // рокот — шум ниже 170 Гц
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate;
+    a += (rnd() * 2 - 1 - a) * k;
+    b += (a - b) * k;
+    if (t > 0.12) out[i] += b * 2.6 * Math.min(1, (t - 0.12) / 0.05) * Math.exp(-(t - 0.12) / 0.16) * (1 + 0.5 * Math.sin(2 * Math.PI * 13 * t));
+  }
+  let peak = 0;
+  for (let i = 0; i < out.length; i++) {
+    out[i] *= Math.min(1, (out.length - 1 - i) / (rate * 0.05));
+    peak = Math.max(peak, Math.abs(out[i]));
+  }
+  return out.map((v) => v / peak);
+}
+
 /** Отзвук зала: затухающий шум, глуше к концу. */
 export function room(rate, sec = 0.45, rnd = Math.random) {
   const out = new Float32Array(Math.round(rate * sec));

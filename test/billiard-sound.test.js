@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { clack, CUTS, cueHit, cut, isCrash, room } from '../public/billiard-sound.js';
+import { clack, CUTS, cueHit, cut, drop, isCrash, room, thud } from '../public/billiard-sound.js';
 
 const RATE = 48000;
 const seeded = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
@@ -70,4 +70,14 @@ test('разбивка — сильный удар и россыпь; обычн
   assert.equal(isCrash(rack, 3, 4), false, 'ещё не докатился');
   assert.equal(isCrash([[10, 0, 700], [12, 0, 100], [13, 1, 300]], 9, 10), false);
   assert.equal(isCrash(rack.map(([f, k, v]) => [f, k, v / 5]), 9, 10), false, 'слабый толчок пирамиды');
+});
+
+test('борт и луза — бас: выше 500 Гц почти ничего, но телефону слышно', () => {
+  for (const [name, x] of [['борт слабо', thud(RATE, 0.1, seeded(4))], ['борт сильно', thud(RATE, 1, seeded(4))], ['луза', drop(RATE, seeded(4))]]) {
+    const sp = Array.from({ length: 200 }, (_, i) => [30 + i * 20, power(x, 30 + i * 20)]);
+    const share = (a, b) => sp.filter(([f]) => f >= a && f < b).reduce((s, [, p]) => s + p, 0) / sp.reduce((s, [, p]) => s + p, 0);
+    assert.ok(share(500, 9999) < 0.03, `${name}: верха ${share(500, 9999)}`);
+    assert.ok(share(200, 500) > 0.03, `${name}: в телефоне ${share(200, 500)}`);
+    assert.ok(Math.abs(x.at(-1)) < 0.005, name);
+  }
 });

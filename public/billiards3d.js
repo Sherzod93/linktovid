@@ -5,7 +5,7 @@
 // (выше центра — накат, ниже — оттяжка). Шар в руке — перетащить биток пальцем.
 // Сцена: стол лежит длинной стороной вдоль экрана — x стола (к пирамиде) уходит вдаль (−Z сцены), z стола — вправо (X).
 
-import { clack, CUTS, cueHit, cut, isCrash, room } from './billiard-sound.js?v=5';
+import { clack, CUTS, cueHit, cut, drop, isCrash, room, thud } from './billiard-sound.js?v=6';
 import * as T from './vendor/three/three-lite.js?v=1';
 
 const L = 2.54;
@@ -322,10 +322,12 @@ const MUTE_KEY = 'billiardsMuted';
 function createSound() {
   let ctx = null;
   let master = null;
-  let noiseBuf = null;
   let hall = null; // сюда — всё, что должно отзываться в зале
   const clacks = []; // заготовки стуков: сила × варианты
   const cues = []; // то же для кия
+  const thuds = []; // борт
+  const drops = []; // луза
+  const LOW = 22050; // басу хватает, а готовится вдвое быстрее: иначе телефон дёргается на первом касании
   let crashBuf = null; // вся разбивка из записи
   // качаем заранее, а разбираем, когда звук включится
   const record = fetch('vendor/billiard-hit.wav')
@@ -350,18 +352,17 @@ function createSound() {
     const half = ctx.createGain(); // кривая принимает −1…1, а сумма ударов бывает до 2
     half.gain.value = 0.5;
     master.connect(comp).connect(half).connect(soft).connect(ctx.destination);
-    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-    const d = noiseBuf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const wave = (data) => {
-      const b = ctx.createBuffer(1, data.length, ctx.sampleRate);
+    const wave = (data, rate = ctx.sampleRate) => {
+      const b = ctx.createBuffer(1, data.length, rate);
       b.getChannelData(0).set(data);
       return b;
     };
     for (const hard of [0.1, 0.5, 1]) {
       clacks.push(Array.from({ length: 5 }, () => wave(clack(ctx.sampleRate, hard))));
       cues.push(Array.from({ length: 3 }, () => wave(cueHit(ctx.sampleRate, hard))));
+      thuds.push([wave(thud(LOW, hard), LOW)]);
     }
+    drops.push(...Array(3).fill([wave(drop(LOW), LOW)])); // луза одна на любую силу
     record
       .then((bytes) => bytes && ctx.decodeAudioData(bytes))
       .then((rec) => {
@@ -385,32 +386,6 @@ function createSound() {
   const ready = () => {
     if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx && ctx.state === 'running';
-  };
-  const tone = (t, freq, end, dur, vol) => {
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.frequency.setValueAtTime(freq, t);
-    o.frequency.exponentialRampToValueAtTime(end, t + dur);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + 0.002);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(master);
-    o.start(t);
-    o.stop(t + dur + 0.02);
-  };
-  const hiss = (t, type, freq, q, dur, vol) => {
-    const src = ctx.createBufferSource();
-    src.buffer = noiseBuf;
-    const f = ctx.createBiquadFilter();
-    f.type = type;
-    f.frequency.value = freq;
-    f.Q.value = q;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(Math.max(0.0002, vol), t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f).connect(g).connect(master);
-    src.start(t, Math.random() * 0.5);
-    src.stop(t + dur + 0.02);
   };
   // удар: a — громкость, cutoff — приглушить (шар в лузе), from — чей звук, hard — сила 0…1
   const knock = (t, a, cutoff = 0, from = clacks, hard = a) => {
@@ -466,26 +441,18 @@ function createSound() {
       src.start();
       return true;
     },
-    // о резиновый борт: глухой мягкий удар с деревом под обивкой, без звона
+    // о борт: басовитый удар стола
     rail(v, delay = 0) {
       if (!ready()) return;
-      const t = ctx.currentTime + delay;
-      const a = lvl(v, 4) ** 0.8;
-      tone(t, 190, 95, 0.09, a * 0.55);
-      tone(t, 410, 300, 0.035, a * 0.22);
-      hiss(t, 'lowpass', 900, 0.6, 0.045, a * 0.45);
+      const hard = lvl(v, 4);
+      knock(ctx.currentTime + delay, Math.max(0.12, hard ** 0.6 * 1.2), 700, thuds, hard);
     },
-    // в лузу: шлепок о кожу кармана, потом шар постукивает о шары внутри
+    // в лузу: глухой удар о карман и рокот, внутри шар мягко стукает о другой
     pocket(delay = 0) {
       if (!ready()) return;
       const t = ctx.currentTime + delay;
-      tone(t, 150, 70, 0.14, 0.55);
-      hiss(t, 'lowpass', 650, 0.7, 0.09, 0.5);
-      let at = t + 0.13 + Math.random() * 0.05;
-      for (const vol of [0.42, 0.22, 0.1]) {
-        knock(at, vol, 2600);
-        at += 0.06 + Math.random() * 0.05;
-      }
+      knock(t, 1.1, 600, drops);
+      knock(t + 0.2 + Math.random() * 0.06, 0.3, 900);
     },
   };
 }
