@@ -94,12 +94,34 @@ test('правила: промах возвращает один, последн
   assert.ok(s.pocketed.w.includes(5));
 });
 
-test('правила: биток в лузе — возвращается на стол, ход переходит', () => {
+test('правила: белый задел шар и упал в лузу — очко и ещё удар, сам снова на столе', () => {
+  // шар 2 у лузы, накат тянет биток следом
+  const st = straight(2, [{ n: 3, x: 0, z: -0.4 }]);
+  const s = game([]);
+  s.balls = st.balls;
+  assert.equal(b.shoot(s, 'w', { shot: { ...st.shot, power: 0.4, spin: 0.9 } }, 0), null);
+  assert.deepEqual([...s.pocketed.w].sort(), [0, 2]);
+  assert.equal(s.turn, 'w');
+  assert.equal(s.last.foul, '');
+  assert.equal(s.balls.find((q) => q.n === 0).in, false);
+  // промах: на стол идёт цветной шар, очко за белый остаётся; следующий промах снимает и его
+  const miss = { shot: { angle: Math.PI, power: 0.05 } };
+  b.shoot(s, 'w', miss, 0);
+  assert.equal(s.last.returned, 2);
+  assert.deepEqual(s.pocketed.w, [0]);
+  s.turn = 'w';
+  b.shoot(s, 'w', miss, 0);
+  assert.equal(s.last.returned, 0);
+  assert.deepEqual(s.pocketed.w, []);
+});
+
+test('правила: белый упал, никого не задев, — промах: возвращается на стол, ход переходит', () => {
   const st = straight(2);
   const s = game([]);
   s.balls = [{ ...st.balls[1], n: 0 }, { n: 2, x: 0, z: -0.4, in: false }];
   assert.equal(b.shoot(s, 'w', { shot: st.shot }, 0), null);
-  assert.equal(s.last.foul, 'Oq shar luzaga tushdi');
+  assert.equal(s.last.foul, 'Oq shar hech bir sharga tegmadi');
+  assert.deepEqual(s.pocketed.w, []);
   assert.equal(s.turn, 'b');
   assert.equal(s.balls.find((q) => q.n === 0).in, false);
   assert.equal(b.canPlace(s, 5, 0), false);

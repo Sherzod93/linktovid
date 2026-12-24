@@ -302,7 +302,8 @@ export function simulate(ballsIn, shotIn) {
 
 // ---------- правила: свободная игра ----------
 // Владелец, 22.12.2026: «убери все правила, просто показывай забитые шары». Бить можно по любому шару;
-// забил хоть один — бьёшь ещё, нет — ход сопернику. Биток в лузе — возвращается на линию дома, ход переходит.
+// забил хоть один — бьёшь ещё, нет — ход сопернику. Белый — такой же шар: коснулся другого и упал в лузу —
+// очко (0 в pocketed) и ещё удар, а сам возвращается на линию дома (владелец, 24.12.2026).
 // Биток не коснулся ни одного шара — последний забитый шар бьющего возвращается на стол (владелец, 24.12.2026).
 // Шары на столе кончились — побеждает тот, кто забил больше (поровну — ничья).
 
@@ -345,21 +346,24 @@ export function shoot(s, c, body, now = Date.now()) {
   s.balls = res.balls;
   s.n++;
   s.breakShot = false;
-  const pocketed = res.pocketed.filter((n) => n !== 0);
+  const pocketed = res.first === null ? [] : res.pocketed; // упал, никого не задев, — не очко, а промах
   s.pocketed[c].push(...pocketed);
-  let text = pocketed.length ? `Tushdi: ${pocketed.join(', ')}.` : '';
+  let text = pocketed.length ? `Tushdi: ${pocketed.map((n) => n || 'oq shar').join(', ')}.` : '';
   if (res.cueIn) {
     const cue = s.balls.find((b) => b.n === 0);
     cue.in = false;
     spot(s, cue, HEAD_X);
-    text = `${text} Oq shar luzaga tushdi — navbat raqibga.`.trim();
   }
-  let foul = res.cueIn ? 'Oq shar luzaga tushdi' : '';
+  let foul = '';
   let returned = null;
   if (res.first === null) {
-    foul ||= 'Oq shar hech bir sharga tegmadi';
-    returned = s.pocketed[c].pop() ?? null; // забитых ещё нет — возвращать нечего, только переход хода
-    if (returned !== null) {
+    foul = 'Oq shar hech bir sharga tegmadi';
+    // последний цветной; одни белые — снимается очко (сам белый и так на столе); пусто — только переход хода
+    const own = s.pocketed[c];
+    const at = own.findLastIndex((n) => n !== 0);
+    returned = own.splice(at, 1)[0] ?? null;
+    if (returned === 0) foul += ' — 1 ochko olib tashlandi';
+    else if (returned !== null) {
       const ball = s.balls.find((b) => b.n === returned);
       ball.in = false;
       spot(s, ball);
@@ -367,7 +371,7 @@ export function shoot(s, c, body, now = Date.now()) {
     }
     text = `${foul}. Navbat raqibga.`;
   }
-  if (!pocketed.length || res.cueIn) s.turn = other(c);
+  if (!pocketed.length) s.turn = other(c);
   if (!targets(s).length) {
     s.done = true;
     const w = s.pocketed.w.length;

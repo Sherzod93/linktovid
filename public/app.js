@@ -1722,7 +1722,7 @@ function billiardsBoard(v) {
     row.append(el('span', 'bl-name', `${p.side === 'w' ? '⚪' : '⚫'} ${p.name ?? ''}${p.id === v.you.id ? ' (siz)' : ''}`));
     // только забитые этим игроком шары (владелец: «просто показывай забитые шары»)
     const balls = el('span', 'bl-balls');
-    for (const n of p.pocketed ?? []) balls.append(el('span', `bl-dot b${n}`, String(n)));
+    for (const n of p.pocketed ?? []) balls.append(el('span', `bl-dot b${n}`, n ? String(n) : ''));
     if (!p.pocketed?.length) balls.append(el('span', 'bl-open', 'hali yoʻq'));
     row.append(balls, el('span', 'bl-count', String(p.pocketed?.length ?? 0)));
     box.append(row);
@@ -1738,7 +1738,7 @@ async function renderBilliards(v) {
     const started = bl.update({ balls: v.balls, last: v.last, canShoot: v.myTurn && !blAnim, inHand: v.myTurn ? v.inHand : null, targets: v.targets, live: !v.myTurn && !v.status.over }, (last) => {
       blAnim = false;
       if (last.foul) toast(`⚠️ ${last.foul}`);
-      else if (last.pocketed.length) toast(`🎱 Tushdi: ${last.pocketed.join(', ')}`);
+      else if (last.pocketed.length) toast(`🎱 Tushdi: ${last.pocketed.map((n) => n || 'oq shar').join(', ')}`);
       render(view);
     });
     if (started) blAnim = true;
