@@ -5,6 +5,7 @@
 // (выше центра — накат, ниже — оттяжка). Шар в руке — перетащить биток пальцем.
 // Сцена: стол лежит длинной стороной вдоль экрана — x стола (к пирамиде) уходит вдаль (−Z сцены), z стола — вправо (X).
 
+import { clack, room } from './billiard-sound.js?v=1';
 import * as T from './vendor/three/three-lite.js?v=1';
 
 const L = 2.54;
@@ -314,7 +315,7 @@ function clothTexture() {
 }
 
 // ---------- звук: синтез Web Audio, без файлов ----------
-// Удар кия (кожаная наклейка — короткий глухой щелчок), стук шаров (фенол — звонкий короткий «клак»),
+// Удар кия (кожаная наклейка — короткий глухой щелчок), стук шаров (сухой «клак», волна — billiard-sound.js),
 // глухой удар о резиновый борт, падение в лузу с перекатом внутри, тихий шорох катящихся шаров по сукну.
 // Когда что звучит — пишет сервер (last.sounds: кадр, вид, сила). Браузер играет звук только после касания экрана.
 const MUTE_KEY = 'billiardsMuted';
@@ -323,6 +324,8 @@ function createSound() {
   let master = null;
   let noiseBuf = null;
   let rollGain = null;
+  let hall = null; // сюда — всё, что должно отзываться в зале
+  const clacks = []; // заготовки стуков: сила × варианты
   let muted = localStorage.getItem(MUTE_KEY) === '1';
   const init = () => {
     if (ctx) return ctx.state === 'suspended' ? ctx.resume() : null;
@@ -336,6 +339,17 @@ function createSound() {
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const wave = (data) => {
+      const b = ctx.createBuffer(1, data.length, ctx.sampleRate);
+      b.getChannelData(0).set(data);
+      return b;
+    };
+    for (const hard of [0.1, 0.5, 1]) clacks.push(Array.from({ length: 5 }, () => wave(clack(ctx.sampleRate, hard))));
+    const conv = ctx.createConvolver();
+    conv.buffer = wave(room(ctx.sampleRate));
+    hall = ctx.createGain();
+    hall.gain.value = 0.22;
+    hall.connect(conv).connect(master);
     // шорох качения: шум через низкий фильтр, громкость — от суммарной скорости шаров
     const src = ctx.createBufferSource();
     src.buffer = noiseBuf;
@@ -382,6 +396,24 @@ function createSound() {
     src.start(t, Math.random() * 0.5);
     src.stop(t + dur + 0.02);
   };
+  // стук шара: a — громкость и сила 0…1, cutoff — приглушить (шар в лузе)
+  const knock = (t, a, cutoff = 0) => {
+    const set = clacks[a < 0.3 ? 0 : a < 0.65 ? 1 : 2];
+    const src = ctx.createBufferSource();
+    src.buffer = set[Math.floor(Math.random() * set.length)];
+    src.playbackRate.value = 0.96 + Math.random() * 0.08;
+    const g = ctx.createGain();
+    g.gain.value = a;
+    if (cutoff) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = cutoff;
+      src.connect(f).connect(g);
+    } else src.connect(g);
+    g.connect(master);
+    g.connect(hall);
+    src.start(t);
+  };
   const lvl = (v, full) => Math.min(1, v / full);
   return {
     get muted() {
@@ -404,30 +436,27 @@ function createSound() {
     // шар о шар, v — скорость сближения, м/с
     ball(v, delay = 0) {
       if (!ready()) return;
-      const t = ctx.currentTime + delay;
-      const a = lvl(v, 3) ** 0.7;
-      const f = 2900 + Math.random() * 900;
-      tone(t, f, f * 0.92, 0.035, a * 0.55);
-      tone(t, f * 1.47, f * 1.4, 0.02, a * 0.25);
-      hiss(t, 'highpass', 2500, 0.7, 0.018, a * 0.6);
+      knock(ctx.currentTime + delay, Math.max(0.04, lvl(v, 4) ** 0.75 * 0.9));
     },
-    // о резиновый борт
+    // о резиновый борт: глухой мягкий удар с деревом под обивкой, без звона
     rail(v, delay = 0) {
       if (!ready()) return;
       const t = ctx.currentTime + delay;
-      const a = lvl(v, 3) ** 0.8;
-      tone(t, 140, 70, 0.11, a * 0.7);
-      hiss(t, 'lowpass', 700, 0.8, 0.07, a * 0.5);
+      const a = lvl(v, 4) ** 0.8;
+      tone(t, 190, 95, 0.09, a * 0.55);
+      tone(t, 410, 300, 0.035, a * 0.22);
+      hiss(t, 'lowpass', 900, 0.6, 0.045, a * 0.45);
     },
-    // в лузу: удар о стенку кармана и перекат внутри
+    // в лузу: шлепок о кожу кармана, потом шар постукивает о шары внутри
     pocket(delay = 0) {
       if (!ready()) return;
       const t = ctx.currentTime + delay;
-      tone(t, 110, 55, 0.18, 0.7);
-      hiss(t, 'lowpass', 400, 1, 0.25, 0.55);
-      for (const [dt, vol] of [[0.14, 0.3], [0.23, 0.18], [0.3, 0.1]]) {
-        const f = 900 + Math.random() * 500;
-        tone(t + dt, f, f * 0.8, 0.04, vol, 'triangle');
+      tone(t, 150, 70, 0.14, 0.55);
+      hiss(t, 'lowpass', 650, 0.7, 0.09, 0.5);
+      let at = t + 0.13 + Math.random() * 0.05;
+      for (const vol of [0.42, 0.22, 0.1]) {
+        knock(at, vol, 2600);
+        at += 0.06 + Math.random() * 0.05;
       }
     },
     // шорох: speed — суммарная скорость шаров, м/с
