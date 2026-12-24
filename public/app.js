@@ -348,7 +348,7 @@ function showLoader(text) {
 const hideLoader = () => ($('loader').hidden = true);
 // модули столов — по одному адресу везде: заранее загруженный модуль браузер второй раз не качает
 // ?v= — поднять при правке модуля
-const MODULES = { bowling: './bowling3d.js?v=8', billiards: './billiards3d.js?v=48' };
+const MODULES = { bowling: './bowling3d.js?v=8', billiards: './billiards3d.js?v=49' };
 const preload = (game) => MODULES[game] && import(MODULES[game]).catch(() => {});
 
 function render(v) {

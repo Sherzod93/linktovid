@@ -1030,6 +1030,7 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
     sound.cue(state.power);
     const body = { shot: { angle: state.angle, power: state.power, spin: state.spin, side: state.side } };
     if (state.inHand) body.cue = { x: c.x, z: c.z };
+    setSpin(0, 0); // точка удара — снова в центр: винт выбирают на каждый удар заново (владелец, 24.12.2026)
     onShot(body); // сразу: пока кий бьёт на экране, ответ сервера уже в пути
   }
 
