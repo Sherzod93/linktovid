@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyInitData } from './auth.js';
-import { getRoom, view, broadcast, seen, setTimeControl, setCategory, join, act, resign, undo, rematch, setAuto, suggest, addBot, start, createRoom, GAMES, gameList } from './rooms.js';
+import { getRoom, view, broadcast, seen, setTimeControl, setCategory, join, act, resign, undo, rematch, setAuto, suggest, addBot, start, createRoom, GAMES, gameList, aim, lastAim } from './rooms.js';
 
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8' };
@@ -131,7 +131,7 @@ export function createWebServer({ botToken, checkMember, isOwner, admin = null }
         return send(res, 200, await admin.list());
       }
 
-      const m = /^\/api\/room\/([a-z0-9]+)\/(stream|join|move|resign|undo|rematch|auto|hint|bot|start|tc)$/.exec(url.pathname);
+      const m = /^\/api\/room\/([a-z0-9]+)\/(stream|join|move|aim|resign|undo|rematch|auto|hint|bot|start|tc)$/.exec(url.pathname);
       if (!m) {
         if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Bunday manzil yoʻq.' });
         if (req.method !== 'GET') return send(res, 405, { error: 'Bu usul qoʻllab-quvvatlanmaydi.' });
@@ -150,10 +150,13 @@ export function createWebServer({ botToken, checkMember, isOwner, admin = null }
       if (action === 'stream') {
         if (req.method !== 'GET') return send(res, 405, { error: 'GET kerak.' });
         res.writeHead(200, { ...SECURITY, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' });
-        const sub = { uid, send: (v) => res.write(`data: ${JSON.stringify(v)}\n\n`) };
+        // прицел соперника — отдельным коротким сообщением: состояние комнаты с ударом весит до 30 КБ
+        const sub = { uid, send: (v) => res.write(`data: ${JSON.stringify(v)}\n\n`), aim: (a) => res.write(`aim: ${JSON.stringify(a)}\n\n`) };
         room.subs.add(sub);
         seen(room, uid); // вернулся — следующее уведомление снова можно
         broadcast(room); // остальные видят нового зрителя
+        const now = lastAim(room);
+        if (now) sub.aim(now);
         const ping = setInterval(() => res.write(': ping\n\n'), 25_000); // чтобы прокси не рвал соединение
         req.on('close', () => {
           clearInterval(ping);
@@ -166,6 +169,10 @@ export function createWebServer({ botToken, checkMember, isOwner, admin = null }
       if (req.method !== 'POST') return send(res, 405, { error: 'POST kerak.' });
       const body = await readJson(req).catch(() => null);
       if (body === null) return send(res, 400, { error: 'Notoʻgʻri soʻrov.' });
+      if (action === 'aim') {
+        aim(room, uid, body); // устаревший прицел просто не рассылается — игроку об этом знать незачем
+        return send(res, 200, {});
+      }
       let error = null;
       if (action === 'join') join(room, who.user);
       if (action === 'move') error = act(room, uid, body);

@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import { Chess } from 'chess.js';
 import { ADAPTERS, BOT_ID, isBot } from './adapters.js';
+import { aimOf } from '../games/billiards.js';
 import { rid, userName } from '../games/util.js';
 
 const IDLE_MS = 24 * 3600 * 1000;
@@ -650,6 +651,21 @@ export function act(room, uid, body) {
   room.undoNo = null;
   settle(room, 'move');
   return null;
+}
+
+// Прицел бильярда вживую (владелец, 24.12.2026): пока игрок целится, остальные видят его кий. Это не ход:
+// не сохраняется, часы и состояние не трогает. Последний прицел помнится — для того, кто открыл стол посреди хода.
+const aims = new WeakMap(); // состояние партии → { uid, aim }
+export function aim(room, uid, body) {
+  if (room.game !== 'billiards' || !room.state || room.over || rules(room).turnId(room) !== uid) return;
+  const data = aimOf(room.state, body);
+  if (!data) return;
+  aims.set(room.state, { uid, aim: data });
+  for (const sub of room.subs) if (sub.uid !== uid) sub.aim?.(data);
+}
+export function lastAim(room) {
+  const a = room.state && !room.over ? aims.get(room.state) : null;
+  return a && a.aim.n === room.state.n && rules(room).turnId(room) === a.uid ? a.aim : null;
 }
 
 /** Прежнее имя для хода в шахматах. */

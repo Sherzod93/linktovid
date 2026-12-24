@@ -275,6 +275,10 @@ async function listen() {
           buf = buf.slice(i + 2);
           const line = chunk.split('\n').find((l) => l.startsWith('data: '));
           if (line) render(JSON.parse(line.slice(6)));
+          else if (chunk.startsWith('aim: ')) {
+            blAim = JSON.parse(chunk.slice(5)); // соперник целится
+            bl?.watch(blAim);
+          }
         }
       }
     } catch {
@@ -344,7 +348,7 @@ function showLoader(text) {
 const hideLoader = () => ($('loader').hidden = true);
 // модули столов — по одному адресу везде: заранее загруженный модуль браузер второй раз не качает
 // ?v= — поднять при правке модуля
-const MODULES = { bowling: './bowling3d.js?v=8', billiards: './billiards3d.js?v=47' };
+const MODULES = { bowling: './bowling3d.js?v=8', billiards: './billiards3d.js?v=48' };
 const preload = (game) => MODULES[game] && import(MODULES[game]).catch(() => {});
 
 function render(v) {
@@ -1660,6 +1664,24 @@ let bl = null;
 let blCreating = null;
 let blAnim = false;
 let blPrev = null;
+let blAim = null; // последний прицел соперника
+
+// Свой прицел — остальным: не чаще 12 раз в секунду и не больше одного запроса разом; на медленной связи
+// промежуточные положения пропускаются, уходит последнее
+let aimNext = null;
+let aimBusy = false;
+async function sendAim(a) {
+  if (view?.vsBot && !view.viewers?.length) return; // с ботом и без зрителей показывать некому
+  aimNext = a;
+  if (aimBusy) return;
+  aimBusy = true;
+  while (aimNext) {
+    const body = aimNext;
+    aimNext = null;
+    await Promise.all([api('aim', body).catch(() => {}), new Promise((r) => setTimeout(r, 80))]);
+  }
+  aimBusy = false;
+}
 
 async function drawBilliards3d() {
   if (bl) return true;
@@ -1673,11 +1695,14 @@ async function drawBilliards3d() {
       .then((mod) => {
         bl = mod.createBilliards3d($('billiards3d'), {
           background: 0x15171f,
+          onAim: sendAim,
           onShot: async (body) => {
+            aimNext = null;
             localStorage.setItem('billiardsShots', String(Number(localStorage.getItem('billiardsShots') ?? 0) + 1));
             if (!(await run('move', body))) render(view);
           },
         });
+        if (blAim) bl.watch(blAim);
       })
       .catch((e) => {
         console.error(e);
@@ -1709,7 +1734,7 @@ async function renderBilliards(v) {
   if (view !== v) return;
   const me = v.me;
   if (ok) {
-    const started = bl.update({ balls: v.balls, last: v.last, canShoot: v.myTurn && !blAnim, inHand: v.myTurn ? v.inHand : null, targets: v.targets }, (last) => {
+    const started = bl.update({ balls: v.balls, last: v.last, canShoot: v.myTurn && !blAnim, inHand: v.myTurn ? v.inHand : null, targets: v.targets, live: !v.myTurn && !v.status.over }, (last) => {
       blAnim = false;
       if (last.foul) toast(`⚠️ ${last.foul}`);
       else if (last.pocketed.length) toast(`🎱 Tushdi: ${last.pocketed.join(', ')}`);

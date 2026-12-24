@@ -457,7 +457,7 @@ function createSound() {
   };
 }
 
-export function createBilliards3d(container, { background, onShot }) {
+export function createBilliards3d(container, { background, onShot, onAim }) {
   const sound = createSound();
   // стол — в своей рамке (.bl-stage), управление — панелью под ним, чтобы ничего не закрывало борта и лузы
   const stageEl = document.createElement('div');
@@ -820,6 +820,9 @@ export function createBilliards3d(container, { background, onShot }) {
     lastN: undefined,
     shooting: false,
     onDone: null,
+    live: false, // ходит другой — показывать его кий
+    watch: null, // его прицел: to — последний присланный, остальное — плавно догоняет
+    sent: '', // какой свой прицел уже отправлен
   };
   const live = () => (state.pos ?? []).filter((b) => !b.in);
   const cueBall = () => state.pos?.find((b) => b.n === 0);
@@ -1027,20 +1030,59 @@ export function createBilliards3d(container, { background, onShot }) {
     sound.cue(state.power);
     const body = { shot: { angle: state.angle, power: state.power, spin: state.spin, side: state.side } };
     if (state.inHand) body.cue = { x: c.x, z: c.z };
-    setTimeout(() => onShot(body), 120);
+    onShot(body); // сразу: пока кий бьёт на экране, ответ сервера уже в пути
+  }
+
+  // ---------- прицел вживую: свой — остальным, чужой — на стол ----------
+  const watching = () => (state.live && !state.canShoot && !state.anim && !state.shooting && state.watch?.to.n === (state.lastN ?? 0) ? state.watch : null);
+  function watch(to) {
+    // новый удар — кий встаёт сразу, дальше поворачивается плавно
+    if (state.watch?.to.n === to.n) state.watch.to = to;
+    else state.watch = { ...to, to };
+  }
+  function liveAim(dt) {
+    if (state.canShoot && !state.anim) {
+      const c = cueBall();
+      if (!c || !onAim) return;
+      const round = (v) => Math.round(v * 1000) / 1000;
+      const a = { angle: Math.round(state.angle * 1e4) / 1e4, power: Math.round(state.power * 100) / 100, side: round(state.side) };
+      if (state.inHand) Object.assign(a, { x: round(c.x), z: round(c.z) });
+      const key = `${state.lastN}|${Object.values(a).join()}`;
+      if (key === state.sent) return;
+      state.sent = key;
+      onAim(a);
+      return;
+    }
+    state.sent = '';
+    const w = watching();
+    if (!w) return;
+    const k = 1 - Math.exp(-dt * 14);
+    const d = w.to.angle - w.angle;
+    w.angle += Math.atan2(Math.sin(d), Math.cos(d)) * k; // короткой стороной
+    w.power += (w.to.power - w.power) * k;
+    w.side = w.to.side;
+    const c = cueBall();
+    if (c && w.to.x !== undefined) {
+      c.x += (w.to.x - c.x) * k;
+      c.z += (w.to.z - c.z) * k;
+      place(0, c.x, c.z, false);
+    }
   }
 
   // ---------- прицел: первый шар на пути, «призрачный шар», куда пойдут оба ----------
   function guide() {
-    const c = cueBall();
-    const show = state.canShoot && c && !c.in;
+    // чужой кий: пока соперник целится — как свой, в миг удара — бьёт по битку там, где тот стоял
+    const strike = state.anim?.t < 0 ? state.anim.strike : null;
+    const aim = strike ?? watching() ?? state;
+    const c = strike ?? cueBall();
+    const show = !strike && (state.canShoot || aim !== state) && c && !c.in;
     for (const m of [aimLine, objLine, cueLine, bankLine, ghost, bad]) m.visible = false;
-    cue.visible = Boolean(show || state.shooting);
+    cue.visible = Boolean(show || state.shooting || strike);
     if (!c || c.in) return;
-    const ux = Math.cos(state.angle);
-    const uz = Math.sin(state.angle);
+    const ux = Math.cos(aim.angle);
+    const uz = Math.sin(aim.angle);
     // кий: позади битка, отходит назад, пока тянут силу
-    const pull = state.shooting ? Math.max(0, 0.02 + state.shooting.power * 0.25 - state.shooting.t * 3) : 0.02 + state.power * 0.25;
+    const pull = state.shooting ? Math.max(0, 0.02 + state.shooting.power * 0.25 - state.shooting.t * 3) : 0.02 + (strike ? -state.anim.t * 3 : aim.power * 0.25);
     const back = S(c.x - ux * (R + pull), c.z - uz * (R + pull));
     cue.position.set(back.x, R + 0.012, back.z);
     cue.rotation.set(0, Math.atan2(-uz, ux), 0); // локальная +z группы — назад от битка
@@ -1072,9 +1114,9 @@ export function createBilliards3d(container, { background, onShot }) {
       segment(aimLine, c.x, c.z, wx, wz);
       // куда биток пойдёт от борта: те же числа, что у сервера (rail в src/games/billiards.js). Скорость к борту
       // берём примерно — после проскальзывания остаётся около 3/4, боковое вращение гаснет на 1 м/с за секунду
-      const v0 = 0.3 + (state.power || 0.5) * 6.7;
+      const v0 = 0.3 + (aim.power || 0.5) * 6.7;
       const v = v0 * 0.75;
-      let ws = 1.25 * v0 * state.side;
+      let ws = 1.25 * v0 * aim.side;
       ws -= Math.sign(ws) * Math.min(Math.abs(ws), wall / v);
       let rx = ux * v;
       let rz = uz * v;
@@ -1116,9 +1158,9 @@ export function createBilliards3d(container, { background, onShot }) {
     const cut = ux * nx + uz * nz;
     // трение шара о шар — те же числа, что у сервера (src/games/billiards.js): на резке и от бокового винта
     // прицельный шар уводит в сторону от линии центров («отброс»), биток — в обратную
-    const v0 = 0.3 + (state.power || 0.5) * 6.7;
+    const v0 = 0.3 + (aim.power || 0.5) * 6.7;
     const v = v0 * 0.75;
-    let ws = 1.25 * v0 * state.side;
+    let ws = 1.25 * v0 * aim.side;
     ws -= Math.sign(ws) * Math.min(Math.abs(ws), best / v);
     const px = -nz;
     const pz = nx;
@@ -1288,6 +1330,9 @@ export function createBilliards3d(container, { background, onShot }) {
   function playStep(dt) {
     const a = state.anim;
     a.t += dt;
+    if (a.t < 0) return; // кий соперника ещё идёт к битку
+    if (a.knock) sound.cue(a.knock); // удар соперника или бота — свой уже прозвучал
+    a.knock = 0;
     const f = a.t * FPS;
     const i = Math.floor(f);
     const k = f - i;
@@ -1376,16 +1421,20 @@ export function createBilliards3d(container, { background, onShot }) {
   }
 
   /** Новое состояние. Вернёт true, если начался показ удара; onDone(last) — когда он кончится. */
-  function update({ balls: list, last, canShoot, inHand, targets }, onDone) {
+  function update({ balls: list, last, canShoot, inHand, targets, live: theirs }, onDone) {
+    const seen = watching();
+    const from = cueBall();
     state.targets = targets ?? [];
     state.inHand = inHand;
     const first = state.lastN === undefined;
     const fresh = last && last.n !== state.lastN;
     state.lastN = last ? last.n : null;
+    state.live = Boolean(theirs);
     state.pos = structuredClone(list);
     if (!first && fresh) {
-      state.anim = { frames: last.frames, t: 0, i: -1, last, seen: Array(16).fill(true), sink: [] };
-      if (!state.shooting && last.power) sound.cue(last.power); // удар соперника или бота — свой уже прозвучал
+      // прицел соперника был на экране — его кий доходит до битка (до 0,08 с), потом едут шары
+      const strike = seen && from ? { x: from.x, z: from.z, angle: last.angle ?? seen.angle, power: last.power } : null;
+      state.anim = { frames: last.frames, t: strike ? (-last.power * 0.25) / 3 : 0, i: -1, last, strike, knock: state.shooting ? 0 : last.power, seen: Array(16).fill(true), sink: [] };
       state.onDone = onDone;
       state.shooting = false;
       state.canShoot = false;
@@ -1432,6 +1481,7 @@ export function createBilliards3d(container, { background, onShot }) {
     cueCamera(dt);
     // удар идёт по настоящим часам: свернули приложение или кадры редкие — показ не отстаёт от соперника
     if (state.anim) playStep(Math.min(1, raw));
+    liveAim(dt);
     guide();
     shine();
     ui.classList.toggle('on', state.canShoot);
@@ -1451,6 +1501,7 @@ export function createBilliards3d(container, { background, onShot }) {
 
   return {
     update,
+    watch,
     resize,
     busy: () => Boolean(state.anim),
     get view() {

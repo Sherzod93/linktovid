@@ -325,6 +325,15 @@ export function canPlace(s, x, z) {
   return s.balls.every((b) => b.in || b.n === 0 || Math.hypot(b.x - x, b.z - z) >= 2 * R + 0.001);
 }
 
+/** Прицел игрока для показа сопернику: направление, сила, винт и место битка «в руке». Чепуха — null. */
+export function aimOf(s, body) {
+  const shot = validShot(body);
+  if (!shot || s.done) return null;
+  const aim = { n: s.n, angle: shot.angle, power: Math.min(1, Math.max(0, Number(body.power))), side: shot.side };
+  if (s.inHand && canPlace(s, body.x, body.z)) Object.assign(aim, { x: body.x, z: body.z });
+  return aim;
+}
+
 /** Удар стороны c. body: { shot }. Ошибка или null. */
 export function shoot(s, c, body, now = Date.now()) {
   if (s.done) return 'Oʻyin tugagan.';
@@ -353,7 +362,7 @@ export function shoot(s, c, body, now = Date.now()) {
     text = w === b ? `Durang: ${w}–${b}.` : `${Math.max(w, b)}–${Math.min(w, b)} hisobida gʻalaba!`;
   }
   s.text = text;
-  s.last = { n: s.n, by: c, frames: res.frames, sounds: res.sounds, power: shot.power, pocketed, foul: res.cueIn ? 'Oq shar luzaga tushdi' : '', first: res.first };
+  s.last = { n: s.n, by: c, frames: res.frames, sounds: res.sounds, power: shot.power, angle: shot.angle, pocketed, foul: res.cueIn ? 'Oq shar luzaga tushdi' : '', first: res.first };
   s.deadline = s.done ? null : now + TURN_SEC * 1000;
   return null;
 }

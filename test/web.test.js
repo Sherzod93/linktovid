@@ -2,7 +2,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWebServer } from '../src/web/server.js';
-import { createRoom, getRoom, tallyLines } from '../src/web/rooms.js';
+import { createRoom, getRoom, tallyLines, view } from '../src/web/rooms.js';
 import { bura } from '../src/games/bura.js';
 import { mafia as mafiaCore } from '../src/games/mafia-core.js';
 import { quietMoves } from '../src/games/checkers.js';
@@ -650,4 +650,45 @@ test('викторина: категорию вопросов выбирает �
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(asked, 'sport');
   assert.match(setCategory(room, 1, 'geo'), /Oʻyin ketyapti/);
+});
+
+test('бильярд: прицел сразу видят остальные, сам игрок — нет; чужой ход и чепуха не проходят', async () => {
+  const room = createRoom({ game: 'billiards', chatId: -5 });
+  await call(room.id, 'join', 1);
+  await call(room.id, 'join', 2);
+  await call(room.id, 'start', 1);
+  const shooter = [1, 2].find((id) => view(room, id).myTurn);
+  const rival = 3 - shooter;
+  const got = { [shooter]: [], [rival]: [], 3: [] };
+  const abort = new AbortController();
+  const open = async (id) => {
+    const res = await fetch(`${base}/api/room/${room.id}/stream`, { headers: { Authorization: `tma ${init(id)}` }, signal: abort.signal });
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    (async () => {
+      for (;;) {
+        buf += dec.decode((await reader.read()).value, { stream: true });
+        for (let i; (i = buf.indexOf('\n\n')) >= 0; buf = buf.slice(i + 2)) if (buf.startsWith('aim: ')) got[id].push(JSON.parse(buf.slice(5, i)));
+      }
+    })().catch(() => {});
+  };
+  const until = async (ok) => {
+    for (let k = 0; k < 100 && !ok(); k++) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(ok());
+  };
+  await open(shooter);
+  await open(rival);
+  await call(room.id, 'aim', rival, { angle: 2, power: 0 });
+  await call(room.id, 'aim', shooter, { angle: 'x', power: 0 });
+  assert.equal((await call(room.id, 'aim', shooter, { angle: 0.5, power: 0 })).status, 200);
+  await until(() => got[rival].length);
+  assert.deepEqual(got[rival], [{ n: 0, angle: 0.5, power: 0, side: 0 }]);
+  assert.equal(room.state.n, 0, 'прицел — не удар');
+  await open(3);
+  await until(() => got[3].length); // открыл стол посреди прицеливания — кий уже виден
+  await call(room.id, 'move', shooter, { shot: { angle: 0.5, power: 0.3 } });
+  assert.equal(room.state.last.angle, 0.5);
+  assert.deepEqual(got[shooter], []);
+  abort.abort();
 });
