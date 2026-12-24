@@ -1294,9 +1294,9 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
     if (eye.on) {
       eye.on = false;
       if (viewMode === '3d') {
-        const from = { pos: eye.pos.clone(), look: eye.look.clone(), fov: camera.fov };
+        const from = { pos: camera.position.clone(), turn: camera.quaternion.clone(), fov: camera.fov };
         placeCamera();
-        eye.blend = { t: 0, from, to: { pos: camera.position.clone(), look: view3d.look.clone(), fov: camera.fov } };
+        eye.blend = { t: 0, from, to: { pos: camera.position.clone(), turn: camera.quaternion.clone(), fov: camera.fov } };
       }
     }
     if (eye.blend) {
@@ -1305,7 +1305,9 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
       const t = eye.blend.t;
       const e = t * t * (3 - 2 * t);
       camera.position.copy(from.pos).lerp(to.pos, e);
-      camera.lookAt(from.look.clone().lerp(to.look, e));
+      // между готовыми поворотами, а не lookAt: над столом камера смотрит отвесно, «верх» там не определён, и от
+      // ошибки округления стол вставал перевёрнутым на 180°
+      camera.quaternion.slerpQuaternions(from.turn, to.turn, e);
       camera.fov = from.fov + (to.fov - from.fov) * e;
       camera.updateProjectionMatrix();
       if (t >= 1) eye.blend = null;
