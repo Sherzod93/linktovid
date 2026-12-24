@@ -1,0 +1,28 @@
+// Выгрузка cookies YouTube: формат файла, отбор сайта, проверка входа. Значения выдуманные.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { doneToday, loggedIn, onlyYoutube, toNetscape } from '../scripts/youtube-cookies.mjs';
+
+const c = (o) => ({ domain: '.youtube.com', path: '/', secure: true, httpOnly: false, expires: -1, value: 'x', ...o });
+
+test('формат Netscape: httpOnly, срок, сеансовые', () => {
+  const text = toNetscape([c({ name: 'LOGIN_INFO', httpOnly: true, expires: 1800000000.7 }), c({ name: 'YSC', domain: 'www.youtube.com' })]);
+  assert.equal(text, '# Netscape HTTP Cookie File\n#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t1800000000\tLOGIN_INFO\tx\nwww.youtube.com\tFALSE\t/\tTRUE\t0\tYSC\tx\n');
+});
+
+test('на сервер — только youtube.com', () => {
+  const all = [c({ name: 'a' }), c({ name: 'b', domain: '.google.com' }), c({ name: 'd', domain: 'www.youtube.com' }), c({ name: 'e', domain: '.notyoutube.com' })];
+  assert.deepEqual(onlyYoutube(all).map((x) => x.name), ['a', 'd']);
+});
+
+test('без входа в аккаунт cookies не годятся', () => {
+  assert.equal(loggedIn([c({ name: 'YSC' }), c({ name: 'LOGIN_INFO' })]), false);
+  assert.equal(loggedIn([c({ name: '__Secure-3PSID' }), c({ name: 'LOGIN_INFO' })]), true);
+});
+
+test('раз в день', () => {
+  const now = new Date(2026, 11, 24, 9);
+  assert.equal(doneToday({ okAt: new Date(2026, 11, 24, 1).toISOString() }, now), true);
+  assert.equal(doneToday({ okAt: new Date(2026, 11, 23, 23).toISOString() }, now), false);
+  assert.equal(doneToday({}, now), false);
+});
