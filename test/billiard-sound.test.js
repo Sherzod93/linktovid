@@ -1,7 +1,8 @@
 // Стук бильярдных шаров: короткий, громкий удар ярче слабого, отдельной «ноты» нет.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clack, cueHit, room } from '../public/billiard-sound.js';
+import fs from 'node:fs';
+import { clack, CUTS, cueHit, cut, isCrash, room } from '../public/billiard-sound.js';
 
 const RATE = 48000;
 const seeded = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
@@ -47,4 +48,26 @@ test('отзвук зала затухает', () => {
   const r = room(RATE, 0.45, seeded(5));
   const rms = (a) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
   assert.ok(rms(r.slice(-2000)) < rms(r.slice(500, 2500)) * 0.05);
+});
+
+test('запись: каждый кусок начинается с удара, края плавные', () => {
+  const wav = fs.readFileSync(new URL('../public/vendor/billiard-hit.wav', import.meta.url));
+  assert.equal(wav.readUInt32LE(24), 44100);
+  const at = wav.indexOf('data') + 8;
+  const data = Float32Array.from({ length: (wav.length - at) / 2 }, (_, i) => wav.readInt16LE(at + i * 2) / 32768);
+  for (const [name, c] of Object.entries(CUTS)) {
+    const x = cut(data, 44100, c);
+    const peakAt = x.findIndex((v) => Math.abs(v) > 0.5) / 44.1;
+    assert.ok(peakAt < 6, `${name}: удар через ${peakAt} мс — было бы заметное опоздание`);
+    assert.equal(Math.abs(x[0]), 0);
+    assert.ok(Math.abs(x.at(-1)) < 0.001, `${name}: обрывается щелчком`);
+  }
+});
+
+test('разбивка — сильный удар и россыпь; обычный удар — нет', () => {
+  const rack = [[10, 0, 700], ...Array.from({ length: 9 }, (_, i) => [10 + (i % 5), 0, 150])];
+  assert.equal(isCrash(rack, 9, 10), true);
+  assert.equal(isCrash(rack, 3, 4), false, 'ещё не докатился');
+  assert.equal(isCrash([[10, 0, 700], [12, 0, 100], [13, 1, 300]], 9, 10), false);
+  assert.equal(isCrash(rack.map(([f, k, v]) => [f, k, v / 5]), 9, 10), false, 'слабый толчок пирамиды');
 });

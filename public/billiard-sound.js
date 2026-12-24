@@ -83,3 +83,36 @@ export function room(rate, sec = 0.45, rnd = Math.random) {
   }
   return out;
 }
+
+// ---------- запись настоящей партии (владелец, 24.12.2026): vendor/billiard-hit.wav, 44,1 кГц ----------
+// Одна разбивка: удар кия, треск пирамиды, в конце — одиночный стук шара. [начало мс, длина мс, затухание мс]
+export const CUTS = {
+  cue: [10.1, 78, 30],
+  crack: [89.6, 110, 14], // начало треска: дальше в записи уже другие шары, поэтому гасим быстро
+  crackLong: [89.6, 140, 24],
+  click: [765.8, 60, 14],
+  crash: [89.6, 1050, 0], // вся разбивка, без затухания
+};
+
+/** Кусок записи: с плавными краями, пик 1. */
+export function cut(data, rate, [from, len, fade]) {
+  const start = Math.round((from * rate) / 1000);
+  const out = Float32Array.from(data.subarray(start, start + Math.round((len * rate) / 1000)));
+  const rise = rate * 0.0004;
+  const tail = out.length * 0.2;
+  let peak = 1e-9;
+  for (let i = 0; i < out.length; i++) {
+    out[i] *= Math.min(1, i / rise) * Math.min(1, (out.length - 1 - i) / tail) * (fade ? Math.exp((-i / rate) * (1000 / fade)) : 1);
+    peak = Math.max(peak, Math.abs(out[i]));
+  }
+  return out.map((v) => v / peak);
+}
+
+/**
+ * Разбита ли пирамида: сильный удар, за которым на ближайших кадрах сразу россыпь стуков.
+ * sounds — [кадр, вид, см/с] от сервера, вид 0 — шар о шар; from…to — кадры, которые показываются сейчас.
+ */
+export function isCrash(sounds, from, to) {
+  const near = sounds.filter(([fr, kind]) => kind === 0 && fr > from && fr <= to + 5);
+  return near.length >= 8 && near.some(([fr, , v]) => fr <= to && v >= 250);
+}

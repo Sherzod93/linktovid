@@ -5,7 +5,7 @@
 // (выше центра — накат, ниже — оттяжка). Шар в руке — перетащить биток пальцем.
 // Сцена: стол лежит длинной стороной вдоль экрана — x стола (к пирамиде) уходит вдаль (−Z сцены), z стола — вправо (X).
 
-import { clack, cueHit, room } from './billiard-sound.js?v=4';
+import { clack, CUTS, cueHit, cut, isCrash, room } from './billiard-sound.js?v=5';
 import * as T from './vendor/three/three-lite.js?v=1';
 
 const L = 2.54;
@@ -314,7 +314,7 @@ function clothTexture() {
   return t;
 }
 
-// ---------- звук: синтез Web Audio, без файлов ----------
+// ---------- звук: запись настоящих ударов; не загрузилась — синтез Web Audio ----------
 // Удар кия (кожа по шару и отклик дерева), стук шаров (камень о камень, волна — billiard-sound.js),
 // глухой удар о резиновый борт, падение в лузу. Катятся шары беззвучно (владелец, 24.12.2026).
 // Когда что звучит — пишет сервер (last.sounds: кадр, вид, сила). Браузер играет звук только после касания экрана.
@@ -326,6 +326,11 @@ function createSound() {
   let hall = null; // сюда — всё, что должно отзываться в зале
   const clacks = []; // заготовки стуков: сила × варианты
   const cues = []; // то же для кия
+  let crashBuf = null; // вся разбивка из записи
+  // качаем заранее, а разбираем, когда звук включится
+  const record = fetch('vendor/billiard-hit.wav')
+    .then((r) => (r.ok ? r.arrayBuffer() : null))
+    .catch(() => null);
   let muted = localStorage.getItem(MUTE_KEY) === '1';
   const init = () => {
     if (ctx) return ctx.state === 'suspended' ? ctx.resume() : null;
@@ -357,6 +362,17 @@ function createSound() {
       clacks.push(Array.from({ length: 5 }, () => wave(clack(ctx.sampleRate, hard))));
       cues.push(Array.from({ length: 3 }, () => wave(cueHit(ctx.sampleRate, hard))));
     }
+    record
+      .then((bytes) => bytes && ctx.decodeAudioData(bytes))
+      .then((rec) => {
+        if (!rec) return;
+        const part = (name) => wave(cut(rec.getChannelData(0), ctx.sampleRate, CUTS[name]));
+        const [crack, long, click] = [part('crack'), part('crackLong'), part('click')];
+        clacks.splice(0, 3, [click], [click, crack], [crack, long]);
+        cues.splice(0, 3, ...Array(3).fill([part('cue')]));
+        crashBuf = part('crash');
+      })
+      .catch((e) => console.warn('запись ударов не разобрана:', e.message)); // остаётся синтез
     const conv = ctx.createConvolver();
     conv.buffer = wave(room(ctx.sampleRate));
     hall = ctx.createGain();
@@ -434,10 +450,21 @@ function createSound() {
       ctx?.resume().then(() => performance.now() - at < 400 && hit(), () => {});
     },
     // шар о шар, v — скорость сближения, м/с
-    ball(v, delay = 0) {
+    ball(v, delay = 0, vol = 1) {
       if (!ready()) return;
       const hard = lvl(v, 4);
-      knock(ctx.currentTime + delay, Math.max(0.12, hard ** 0.5 * 1.5), 0, clacks, hard ** 0.75);
+      knock(ctx.currentTime + delay, Math.max(0.12, hard ** 0.5 * 1.5) * vol, 0, clacks, hard ** 0.75);
+    },
+    // разбивка: v — скорость битка. false — записи нет, пусть стучат отдельные шары
+    crash(v) {
+      if (!ready() || !crashBuf) return false;
+      const src = ctx.createBufferSource();
+      src.buffer = crashBuf;
+      const g = ctx.createGain();
+      g.gain.value = 0.6 + 0.6 * lvl(v, 8);
+      src.connect(g).connect(master);
+      src.start();
+      return true;
     },
     // о резиновый борт: глухой мягкий удар с деревом под обивкой, без звона
     rail(v, delay = 0) {
@@ -1337,9 +1364,12 @@ export function createBilliards3d(container, { background, onShot }) {
       if (a.last.sounds) {
         const now = a.last.sounds.filter(([fr]) => fr > a.i && fr <= i);
         now.sort((p, q) => q[2] - p[2]);
+        if (a.crash === undefined && isCrash(a.last.sounds, a.i, i) && sound.crash(now.find(([, kind]) => kind === 0)[2] / 100)) a.crash = i;
+        // пока звучит запись разбивки, её шары уже слышны — свои стуки тише
+        const vol = a.crash !== undefined && i - a.crash < FPS * 0.7 ? 0.25 : 1;
         now.slice(0, 6).forEach(([, kind, v], k) => {
           const delay = k * 0.006 + Math.random() * 0.004;
-          if (kind === 0) sound.ball(v / 100, delay);
+          if (kind === 0) sound.ball(v / 100, delay, vol);
           else if (kind === 1) sound.rail(v / 100, delay);
           else sound.pocket(delay);
         });
