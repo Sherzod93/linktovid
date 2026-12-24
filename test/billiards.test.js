@@ -63,11 +63,35 @@ test('правила: забил любой шар — он твой и бьёш
   assert.deepEqual(s.pocketed.w, [12]);
   assert.equal(s.turn, 'w');
   assert.equal(b.shoot(s, 'b', { shot: st.shot }, 0), 'Hozir sizning navbatingiz emas.');
-  // мимо всего — ход сопернику, без штрафов
+  // мимо всего — ход сопернику, забитый шар возвращается на стол
   assert.equal(b.shoot(s, 'w', { shot: { angle: Math.PI, power: 0.1 } }, 0), null);
   assert.equal(s.turn, 'b');
   assert.equal(s.inHand, null);
-  assert.deepEqual(b.targets(s), [3]);
+  assert.deepEqual(b.targets(s).sort((x, y) => x - y), [3, 12]);
+  assert.deepEqual(s.pocketed.w, []);
+  assert.equal(s.last.returned, 12);
+  assert.match(s.last.foul, /12-shar stolga qaytdi/);
+  // у соперника забитых нет — возвращать нечего, ход просто переходит
+  assert.equal(b.shoot(s, 'b', { shot: { angle: Math.PI, power: 0.1 } }, 0), null);
+  assert.equal(s.turn, 'w');
+  assert.equal(s.last.returned, null);
+  assert.equal(b.targets(s).length, 2);
+});
+
+test('правила: промах возвращает один, последний шар — на свободное место', () => {
+  // точка пирамиды занята шаром 3
+  const s = game([{ n: 3, x: b.FOOT_X, z: 0 }, { n: 5, x: 0, z: 0, in: true }, { n: 9, x: 0, z: 0, in: true }], { pocketed: { w: [5, 9], b: [] } });
+  assert.equal(b.shoot(s, 'w', { shot: { angle: Math.PI, power: 0.1 } }, 0), null);
+  assert.deepEqual(s.pocketed.w, [5]);
+  const nine = s.balls.find((q) => q.n === 9);
+  assert.equal(nine.in, false);
+  assert.ok(Math.hypot(nine.x - b.FOOT_X, nine.z) >= 2 * b.R, 'не поверх другого шара');
+  // коснулся, но не забил — забитое остаётся
+  s.turn = 'w';
+  assert.equal(b.shoot(s, 'w', { shot: { angle: 0, power: 0.4 } }, 0), null);
+  assert.notEqual(s.last.first, null);
+  assert.equal(s.last.returned, null);
+  assert.ok(s.pocketed.w.includes(5));
 });
 
 test('правила: биток в лузе — возвращается на стол, ход переходит', () => {

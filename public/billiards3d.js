@@ -47,7 +47,8 @@ function ballTexture(n) {
   deep.addColorStop(0.7, 'rgba(0,0,0,0)');
   deep.addColorStop(1, 'rgba(0,0,0,0.16)');
   g.fillStyle = deep;
-  g.fillRect(0, 0, 256, 128);
+  // биток — обычный белый шар, без точек и оттенков (владелец, 24.12.2026)
+  if (n > 0) g.fillRect(0, 0, 256, 128);
   if (n > 0) {
     // номер — на двух сторонах шара, в белом кружке с тонкой каймой
     for (const cx of [64, 192]) {
@@ -69,16 +70,6 @@ function ballTexture(n) {
       if (n === 6 || n === 9) g.fillRect(-6, 10, 12, 1.6); // черта: шестёрку не спутать с девяткой
       g.restore();
     }
-  } else {
-    // красные точки на битке — видно вращение (как у тренировочного битка)
-    g.fillStyle = '#c62828';
-    for (const [cx, cy] of [[64, 64], [192, 64], [0, 64], [128, 64], [256, 64]]) {
-      g.beginPath();
-      g.ellipse(cx, cy, 4, 6, 0, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.fillRect(0, 0, 256, 5);
-    g.fillRect(0, 123, 256, 5);
   }
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
@@ -553,7 +544,7 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
     add(new T.CircleGeometry(h.r, 32), pitMat, h.x, -CUP + 0.001, h.z).rotation.x = -Math.PI / 2;
   }
   // рама: прямые стенки и четверти цилиндра на углах — внешний контур без единого острого угла
-  const SKIRT = 0.2; // высота стенки рамы вниз от верха
+  const SKIRT = 0.215; // высота стенки рамы вниз от верха: закрывает стаканы луз (CUP) целиком
   const SIDE = 0.02;
   const wy = TOP - SKIRT / 2;
   for (const s of [-1, 1]) {
@@ -570,6 +561,64 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
   top.position.y = TOP + 0.0008;
   top.renderOrder = 3;
   scene.add(top);
+  // Ножки (владелец, 24.12.2026): шесть точёных, как у старинного стола, — по углам и посередине длинных сторон.
+  // Начинаются под стаканами луз, иначе дерево видно в лузе. Точёной формы (Lathe) в урезанной сборке нет — строим сами.
+  const FLOOR = -0.75;
+  const legTop = TOP - SKIRT;
+  const lathe = (profile, seg = 20) => {
+    // нормаль в точке профиля — поперёк направления на соседей: бока гладкие
+    const pts = profile.map(([r, y], i) => {
+      const [r0, y0] = profile[Math.max(0, i - 1)];
+      const [r1, y1] = profile[Math.min(profile.length - 1, i + 1)];
+      const l = Math.hypot(r1 - r0, y1 - y0) || 1;
+      return { r, y, nr: (y0 - y1) / l, ny: (r1 - r0) / l };
+    });
+    const pos = [];
+    const nor = [];
+    const put = (p, a) => {
+      pos.push(p.r * Math.cos(a), p.y, p.r * Math.sin(a));
+      nor.push(p.nr * Math.cos(a), p.ny, p.nr * Math.sin(a));
+    };
+    for (let i = 0; i + 1 < pts.length; i++)
+      for (let k = 0; k < seg; k++) {
+        const a = (k / seg) * 2 * Math.PI;
+        const b = ((k + 1) / seg) * 2 * Math.PI;
+        const [u, d] = [pts[i], pts[i + 1]];
+        put(u, a), put(u, b), put(d, b), put(u, a), put(d, b), put(d, a);
+      }
+    const geo = new Geo();
+    geo.setAttribute('position', new Attr(pos, 3));
+    geo.setAttribute('normal', new Attr(nor, 3));
+    return geo;
+  };
+  const legMat = new T.MeshLambertMaterial({ color: 0x6a2a1a });
+  const goldMat = new T.MeshLambertMaterial({ color: 0xd9ae4c });
+  const legBlock = new T.BoxGeometry(0.135, 0.07, 0.135);
+  const legGeo = lathe([[0.046, -0.24], [0.046, -0.27], [0.06, -0.3], [0.069, -0.34], [0.07, -0.38], [0.063, -0.43], [0.05, -0.49], [0.039, -0.55], [0.034, -0.6], [0.034, -0.64], [0.05, -0.66], [0.06, -0.69], [0.058, -0.72], [0.045, FLOOR]]);
+  const ring = (r, y) => lathe([[r - 0.012, y + 0.012], [r, y + 0.006], [r, y - 0.006], [r - 0.012, y - 0.012]]);
+  const legRings = [ring(0.06, -0.255), ring(0.047, -0.625)];
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 0, 1]) {
+      const x = sx * (FRAME_W / 2 - 0.085);
+      const z = sz * (FRAME_L / 2 - 0.085);
+      add(legBlock, woodMat, x, legTop - 0.035, z);
+      add(legGeo, legMat, x, 0, z);
+      for (const g of legRings) add(g, goldMat, x, 0, z);
+    }
+  // мягкая тень стола на ковре — ножки стоят на полу, а не висят над ним
+  const shade = (() => {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 224;
+    const g = c.getContext('2d');
+    for (let i = 0; i < 24; i++) {
+      g.fillStyle = 'rgba(0,0,0,0.035)';
+      g.fillRect(i, i, 128 - 2 * i, 224 - 2 * i);
+    }
+    return new T.CanvasTexture(c);
+  })();
+  const shadow = add(new T.PlaneGeometry(FRAME_W + 0.35, FRAME_L + 0.35), new T.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false }), 0, FLOOR + 0.004, 0);
+  shadow.rotation.x = -Math.PI / 2;
   // пол под столом, чтобы не висел в пустоте
   // пол — бордовый ковёр с золотым ромбом
   const carpet = (() => {
@@ -610,7 +659,7 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
   })();
   const floor = new T.Mesh(new T.PlaneGeometry(8, 8), new T.MeshLambertMaterial({ map: carpet }));
   floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -0.75;
+  floor.position.y = FLOOR;
   scene.add(floor);
 
   // ---------- шары ----------

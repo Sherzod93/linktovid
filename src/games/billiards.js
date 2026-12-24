@@ -303,6 +303,7 @@ export function simulate(ballsIn, shotIn) {
 // ---------- правила: свободная игра ----------
 // Владелец, 22.12.2026: «убери все правила, просто показывай забитые шары». Бить можно по любому шару;
 // забил хоть один — бьёшь ещё, нет — ход сопернику. Биток в лузе — возвращается на линию дома, ход переходит.
+// Биток не коснулся ни одного шара — последний забитый шар бьющего возвращается на стол (владелец, 24.12.2026).
 // Шары на столе кончились — побеждает тот, кто забил больше (поровну — ничья).
 
 export const TURN_SEC = 60;
@@ -353,6 +354,19 @@ export function shoot(s, c, body, now = Date.now()) {
     spot(s, cue, HEAD_X);
     text = `${text} Oq shar luzaga tushdi — navbat raqibga.`.trim();
   }
+  let foul = res.cueIn ? 'Oq shar luzaga tushdi' : '';
+  let returned = null;
+  if (res.first === null) {
+    foul ||= 'Oq shar hech bir sharga tegmadi';
+    returned = s.pocketed[c].pop() ?? null; // забитых ещё нет — возвращать нечего, только переход хода
+    if (returned !== null) {
+      const ball = s.balls.find((b) => b.n === returned);
+      ball.in = false;
+      spot(s, ball);
+      foul += ` — ${returned}-shar stolga qaytdi`;
+    }
+    text = `${foul}. Navbat raqibga.`;
+  }
   if (!pocketed.length || res.cueIn) s.turn = other(c);
   if (!targets(s).length) {
     s.done = true;
@@ -362,7 +376,7 @@ export function shoot(s, c, body, now = Date.now()) {
     text = w === b ? `Durang: ${w}–${b}.` : `${Math.max(w, b)}–${Math.min(w, b)} hisobida gʻalaba!`;
   }
   s.text = text;
-  s.last = { n: s.n, by: c, frames: res.frames, sounds: res.sounds, power: shot.power, angle: shot.angle, pocketed, foul: res.cueIn ? 'Oq shar luzaga tushdi' : '', first: res.first };
+  s.last = { n: s.n, by: c, frames: res.frames, sounds: res.sounds, power: shot.power, angle: shot.angle, pocketed, foul, returned, first: res.first };
   s.deadline = s.done ? null : now + TURN_SEC * 1000;
   return null;
 }
