@@ -474,13 +474,15 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
   const scene = new T.Scene();
   void background;
   scene.background = new T.Color(0x2a0810); // королевский зал: бордовый полумрак
-  // узкий угол обзора и камера почти сверху — меньше искажений, шары у дальнего борта не мельчают
   const camera = new T.PerspectiveCamera(28, width() / height(), 0.05, 120);
   // вид: '3d' — с наклона от игрока (по умолчанию, владелец 22.12.2026), '2d' — строго сверху, почти без перспективы
   let viewMode = localStorage.getItem('billiardsView') === '2d' ? '2d' : '3d';
   // free — игрок сам повернул стол: камера больше не подгоняет расстояние, а держит его (base.d)
-  const view3d = { yaw: 0, tilt: null, shown: 0, free: false, base: null };
-  const eye = { on: false, pos: new T.Vector3(), look: new T.Vector3(), blend: null }; // вид от кия — cueCamera()
+  const view3d = { yaw: 0, tilt: null, shown: 0, free: false, base: null, side: 0 };
+  // Общий вид в 3D — глазами зрителя у стола (владелец, 24.12.2026): камера стоит у короткого борта, с которого били
+  // (side: 0 или π), и смотрит под наклоном, а не сверху
+  const VISITOR = { tilt: 0.85, fov: 42 };
+  const eye = { on: false, t: 0, pos: new T.Vector3(), look: new T.Vector3(), blend: null }; // вид от кия — cueCamera()
   scene.add(new T.HemisphereLight(0xffffff, 0x446644, 2.2));
   const lamp = new T.DirectionalLight(0xfff6e0, 2.2);
   lamp.position.set(0.3, 4, 0.5);
@@ -1021,6 +1023,7 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
     const c = cueBall();
     if (!state.canShoot || !c) return;
     state.canShoot = false;
+    view3d.side = Math.cos(state.angle) < 0 ? Math.PI : 0; // смотреть остаёмся с той же стороны
     state.shooting = { t: 0, power: state.power };
     sound.cue(state.power);
     const body = { shot: { angle: state.angle, power: state.power, spin: state.spin, side: state.side } };
@@ -1187,10 +1190,7 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
     const ct = 0.4; // в обоих видах
     cue.scale.set(ct, ct, 1);
     bad.scale.setScalar(bs);
-    // Стол вдвое длиннее ширины, а экран телефона шире — сверху по бокам оставались пустые полосы.
-    // Камера смотрит со стороны игрока под наклоном: длина стола сокращается, и он встаёт на всю ширину.
-    // Наклон — сколько нужно под пропорции экрана (0…40°); расстояние — минимальное, при котором
-    // все углы стола с бортами (и лузами) в кадре.
+    // Расстояние камеры — минимальное, при котором все углы стола с бортами (и лузами) в кадре.
     // 2D: рамка выше (класс bl-2d), поля вокруг сукна с бортами — минимальные: стол как можно шире
     container.classList.toggle('bl-2d', viewMode === '2d');
     renderer.setSize(width(), height()); // высота рамки зависит от вида
@@ -1202,7 +1202,7 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
   function placeCamera() {
     eye.blend = null;
     const flat = viewMode === '2d';
-    const yaw = flat ? 0 : view3d.yaw;
+    const yaw = flat ? 0 : view3d.yaw + view3d.side;
     const cy = Math.abs(Math.cos(yaw));
     const sy = Math.abs(Math.sin(yaw));
     const ex = FRAME_W / 2 + (flat ? 0.004 : 0.01);
@@ -1210,10 +1210,8 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
     const corners = [];
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) corners.push(new T.Vector3(sx * ex, 0.05, sz * ez));
     const span = ez * cy + ex * sy; // полудлина стола вдоль взгляда
-    const tableAspect = (ex * cy + ez * sy) / span;
-    camera.fov = viewMode === '2d' ? 8 : 28; // узкий угол издалека — как плоская схема
-    const auto = Math.max(yaw ? 0.45 : 0, Math.min(0.7, Math.acos(Math.min(1, tableAspect / camera.aspect)) * 0.9));
-    const tilt = flat ? 0 : (view3d.tilt ?? auto);
+    camera.fov = flat ? 8 : VISITOR.fov; // 2D — узкий угол издалека, как плоская схема
+    const tilt = flat ? 0 : (view3d.tilt ?? VISITOR.tilt);
     view3d.shown = tilt;
     const hx = Math.sin(yaw);
     const hz = Math.cos(yaw);
@@ -1279,10 +1277,15 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
       if (!eye.on) {
         eye.on = true;
         eye.blend = null;
+        eye.t = 0;
         eye.pos.copy(camera.position);
-        eye.look.copy(view3d.look ?? b);
+        // откуда камера смотрит на самом деле: прошлый переход мог не кончиться — иначе взгляд дёрнется
+        const far = camera.position.distanceTo(view3d.look ?? b);
+        eye.look.set(0, 0, -1).applyQuaternion(camera.quaternion).multiplyScalar(far).add(camera.position);
       }
-      const k = 1 - Math.exp(-dt * 9);
+      // к кию камера трогается мягко и разгоняется за полторы секунды, дальше идёт за прицелом без отставания
+      eye.t += dt;
+      const k = 1 - Math.exp(-dt * (1.2 + 7.8 * Math.min(1, eye.t / 1.5) ** 2));
       eye.pos.lerp(new T.Vector3(b.x - fx * 0.85, 0.62, b.z - fz * 0.85), k);
       eye.look.lerp(new T.Vector3(b.x + fx * 0.42, 0, b.z + fz * 0.42), k);
       camera.fov += (50 - camera.fov) * k;
@@ -1301,9 +1304,9 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
     }
     if (eye.blend) {
       const { from, to } = eye.blend;
-      eye.blend.t = Math.min(1, eye.blend.t + dt * 1.5);
+      eye.blend.t = Math.min(1, eye.blend.t + dt / 2.2); // 2,2 с: плавно, без рывка (владелец, 24.12.2026)
       const t = eye.blend.t;
-      const e = t * t * (3 - 2 * t);
+      const e = t * t * t * (t * (6 * t - 15) + 10); // мягкий старт и мягкая остановка
       camera.position.copy(from.pos).lerp(to.pos, e);
       // между готовыми поворотами, а не lookAt: над столом камера смотрит отвесно, «верх» там не определён, и от
       // ошибки округления стол вставал перевёрнутым на 180°
@@ -1476,7 +1479,7 @@ export function createBilliards3d(container, { background, onShot, onAim }) {
     const dt = Math.min(0.05, raw);
     prev = now;
     if (state.shooting) state.shooting.t += dt;
-    cueCamera(dt);
+    cueCamera(Math.min(0.25, raw)); // по настоящим часам: на слабом телефоне камера не должна тянуться дольше
     // удар идёт по настоящим часам: свернули приложение или кадры редкие — показ не отстаёт от соперника
     if (state.anim) playStep(Math.min(1, raw));
     liveAim(dt);
