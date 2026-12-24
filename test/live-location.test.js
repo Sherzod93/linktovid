@@ -51,6 +51,13 @@ test('геопозиция уходит только в заданную гру�
   assert.equal(live.msg, null);
 });
 
+test('без подписи в настройке в группу уходит только сама точка', async () => {
+  const { api, calls } = fake();
+  const live = new LiveLocation(api, { chatId: -100500, userId: 42, now: () => T('2026-03-10T14:30:00Z'), log: () => {} });
+  await live.onLocation(42, 'private', { latitude: 41.3, longitude: 69.2 });
+  assert.deepEqual(calls.map((c) => c[0]), ['send']);
+});
+
 test('окно укоротили при идущей точке: вторая точка не отправляется, прежняя гаснет в новый конец', async () => {
   const { api, calls } = fake();
   let now = T('2026-03-10T14:30:00Z'); // 19:30
