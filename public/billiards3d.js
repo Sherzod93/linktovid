@@ -5,7 +5,7 @@
 // (выше центра — накат, ниже — оттяжка). Шар в руке — перетащить биток пальцем.
 // Сцена: стол лежит длинной стороной вдоль экрана — x стола (к пирамиде) уходит вдаль (−Z сцены), z стола — вправо (X).
 
-import { clack, cueHit, room } from './billiard-sound.js?v=2';
+import { clack, cueHit, room } from './billiard-sound.js?v=3';
 import * as T from './vendor/three/three-lite.js?v=1';
 
 const L = 2.54;
@@ -315,15 +315,14 @@ function clothTexture() {
 }
 
 // ---------- звук: синтез Web Audio, без файлов ----------
-// Удар кия (кожа по шару и отклик дерева), стук шаров (сухой «клак», волна — billiard-sound.js),
-// глухой удар о резиновый борт, падение в лузу с перекатом внутри, тихий шорох катящихся шаров по сукну.
+// Удар кия (кожа по шару и отклик дерева), стук шаров (камень о камень, волна — billiard-sound.js),
+// глухой удар о резиновый борт, падение в лузу. Катятся шары беззвучно (владелец, 24.12.2026).
 // Когда что звучит — пишет сервер (last.sounds: кадр, вид, сила). Браузер играет звук только после касания экрана.
 const MUTE_KEY = 'billiardsMuted';
 function createSound() {
   let ctx = null;
   let master = null;
   let noiseBuf = null;
-  let rollGain = null;
   let hall = null; // сюда — всё, что должно отзываться в зале
   const clacks = []; // заготовки стуков: сила × варианты
   const cues = []; // то же для кия
@@ -352,19 +351,8 @@ function createSound() {
     const conv = ctx.createConvolver();
     conv.buffer = wave(room(ctx.sampleRate));
     hall = ctx.createGain();
-    hall.gain.value = 0.22;
+    hall.gain.value = 0.12;
     hall.connect(conv).connect(master);
-    // шорох качения: шум через низкий фильтр, громкость — от суммарной скорости шаров
-    const src = ctx.createBufferSource();
-    src.buffer = noiseBuf;
-    src.loop = true;
-    const f = ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.value = 260;
-    rollGain = ctx.createGain();
-    rollGain.gain.value = 0;
-    src.connect(f).connect(rollGain).connect(master);
-    src.start();
   };
   // в фазе захвата: полоса силы и кружок винта останавливают всплытие касания — без этого звук не включался,
   // если первым делом тянули силу. iPhone разрешает звук и на отпускании пальца
@@ -461,11 +449,6 @@ function createSound() {
         knock(at, vol, 2600);
         at += 0.06 + Math.random() * 0.05;
       }
-    },
-    // шорох: speed — суммарная скорость шаров, м/с
-    roll(speed) {
-      if (!rollGain) return;
-      rollGain.gain.setTargetAtTime(Math.min(0.35, speed * 0.06), ctx.currentTime, 0.05);
     },
   };
 }
@@ -1338,10 +1321,6 @@ export function createBilliards3d(container, { background, onShot }) {
       const bz = B[2 * n] === OUT ? A[2 * n + 1] : B[2 * n + 1];
       place(n, (ax + (bx - ax) * k) / 1000, (A[2 * n + 1] + (bz - A[2 * n + 1]) * k) / 1000);
     }
-    // шорох качения — от суммарной скорости шаров между кадрами
-    let speed = 0;
-    for (let n = 0; n < 16; n++) if (A[2 * n] !== OUT && B[2 * n] !== OUT) speed += Math.hypot(B[2 * n] - A[2 * n], B[2 * n + 1] - A[2 * n + 1]) / 1000 * FPS;
-    sound.roll(i >= a.frames.length - 1 ? 0 : speed);
     // звуки удара: сервер записал, на каком кадре что стукнуло. За кадр — не больше 4 стуков, остальное
     // разносим на несколько миллисекунд, чтобы разбой звучал россыпью, а не одним щелчком
     if (i !== a.i) {
