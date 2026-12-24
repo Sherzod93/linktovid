@@ -177,6 +177,13 @@ Cron (время сервера — Берлин, см. пожелание вы�
 Варианты письма в модели — `stt --vad silero_vad.onnx --list uz.tzf` (`uz-Latn`, `uz-Cyrl`, …); в
 `config.stt.models` — `язык=файл:вариант`. `auto: false` — в группах не распознавать сразу, только по `/ai`.
 
+## YouTube через Vid Kraken
+
+Есть `VIDKRAKEN_API_KEY` в `.env` — видео YouTube качаются через [vidkraken.com](https://vidkraken.com/docs), cookies для
+этого не нужны. До 5 минут — 720p, до 22 минут — 480p. Платится за объём: не меньше 20 МБ за видео и 1 МБ за запрос
+длины, неудачи бесплатны; остаток — в кабинете сервиса. Сервис отказал, лимит кончился или видео длиннее — качает yt-dlp.
+Списанный объём пишется в лог бота. Проверка `youtubeCheck` сервисом не пользуется.
+
 ## Cookies YouTube и Instagram
 
 С серверных IP YouTube отвечает «Sign in to confirm you're not a bot», а Instagram — «empty

@@ -702,7 +702,7 @@ function startYoutubeCheck() {
   if (!c?.url || !owners.size) return;
   const tick = youtubeWatch({
     stateFile: fileURLToPath(new URL('../data/youtube-check.json', import.meta.url)),
-    check: async () => cleanup((await download({ url: c.url, source: 'youtube' })).dir),
+    check: async () => cleanup((await download({ url: c.url, source: 'youtube' }, { free: true })).dir), // проверяем cookies, а платный сервис каждый час не дёргаем,
     notify: async (text) => {
       for (const id of owners) await bot.api.sendMessage(id, text).catch((e) => console.error(new Date().toISOString(), 'проверка YouTube: не отправлено', id, e.description ?? e.message));
     },

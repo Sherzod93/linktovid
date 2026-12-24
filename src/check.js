@@ -1,4 +1,5 @@
 // Проверка загрузчика без Telegram: npm run check -- <ссылка>
+import 'dotenv/config';
 import { findLink, download, cleanup } from './downloader.js';
 
 const link = findLink(process.argv[2] ?? '');
