@@ -94,7 +94,7 @@ const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp']);
  * Возвращает { dir, title, phones, files: [{ path, kind: 'video'|'photo', sizeMb }] }.
  * Номер телефона из подписи поста Instagram накладывается на видео (config.phoneSubtitle).
  * Видео больше лимита Telegram сжимается под него; onShrink — сказать человеку, что это займёт время.
- * YouTube — сначала через vidkraken (есть ключ), не вышло — через yt-dlp; free — только бесплатный yt-dlp.
+ * YouTube — сначала бесплатный yt-dlp, не вышло — платный vidkraken (есть ключ); free — только yt-dlp.
  * Папку dir вызывающий удаляет сам через cleanup().
  */
 export async function download({ url, source }, { onShrink, free = false } = {}) {
@@ -140,10 +140,7 @@ export async function download({ url, source }, { onShrink, free = false } = {})
   const t0 = Date.now();
   let failed = null;
   let items = [];
-  let paid = null; // загрузка через платный сервис: { title } или { error }
-  if (source === 'youtube' && !free && process.env.VIDKRAKEN_API_KEY) paid = await viaVidkraken(url, dir, maxMb);
-  if (paid?.title !== undefined) title = paid.title;
-  else try {
+  try {
     const out = await ytdlp.exec(url, opts, { timeout: config.downloadTimeoutSec * 1000 }).catch((err) => {
       // на фото yt-dlp завершается с ошибкой, хотя видео из того же поста уже скачаны, — берём то, что есть
       if (source !== 'instagram' || err.killed || !parseItems(err.stdout).length) throw err;
@@ -153,10 +150,15 @@ export async function download({ url, source }, { onShrink, free = false } = {})
     items = parseItems(out.stdout);
     if (items.length) ({ title = '', description = '' } = items[0]);
   } catch (err) {
-    await cleanup(dir);
     const text = explain(err);
-    // дело в самом видео — сервис сказал точнее, чем yt-dlp со своим «нужны cookies»
-    throw new Error(paid?.error?.human ?? text);
+    // yt-dlp не смог (чаще всего истекли cookies) — YouTube берём через платный сервис, если задан ключ
+    const paid = source === 'youtube' && !free && process.env.VIDKRAKEN_API_KEY ? await viaVidkraken(url, dir, maxMb) : null;
+    if (paid?.title === undefined) {
+      await cleanup(dir);
+      // дело в самом видео — сервис сказал точнее, чем yt-dlp со своим «нужны cookies»
+      throw new Error(paid?.error?.human ?? text);
+    }
+    title = paid.title;
   }
   if (source === 'instagram') await Promise.all(photosOf(items).map((p) => savePhoto(p, dir)));
 
@@ -185,16 +187,16 @@ export async function download({ url, source }, { onShrink, free = false } = {})
   return { dir, title, phones, files, timing };
 }
 
-/** YouTube через платный сервис; не вышло — { error }, и качает yt-dlp. */
+/** YouTube через платный сервис: { title } или { error }. */
 async function viaVidkraken(url, dir, maxMb) {
+  // куски, которые не докачал yt-dlp, не должны уйти человеку вместе с видео
+  for (const name of await fs.readdir(dir)) if (name !== 'cookies.txt') await fs.rm(path.join(dir, name), { force: true });
   try {
     const { title, billedMb } = await vidkraken(url, dir, { key: process.env.VIDKRAKEN_API_KEY, maxMb, timeoutSec: config.downloadTimeoutSec });
     console.log(new Date().toISOString(), `vidkraken: скачано, списано ${billedMb} МБ`);
     return { title };
   } catch (error) {
-    console.error(new Date().toISOString(), error.message, error.code ?? '', '— качаю через yt-dlp');
-    // недокачанный кусок не должен уйти человеку
-    for (const name of await fs.readdir(dir)) if (name.endsWith('.mp4')) await fs.rm(path.join(dir, name), { force: true });
+    console.error(new Date().toISOString(), error.message, error.code ?? '');
     return { error };
   }
 }

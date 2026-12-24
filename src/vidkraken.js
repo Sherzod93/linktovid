@@ -1,6 +1,6 @@
 // Загрузка с YouTube через платный сервис Vid Kraken (vidkraken.com/docs) — владелец, 24.12.2026: с адреса сервера
 // YouTube требует вход, и cookies быстро истекают. Платится за объём: не меньше 20 МБ за видео, запрос длины — 1 МБ,
-// неудачи и опрос готовности бесплатны. Ключ — VIDKRAKEN_API_KEY в .env; нет ключа — качает yt-dlp, как раньше.
+// неудачи и опрос готовности бесплатны. Ключ — VIDKRAKEN_API_KEY в .env. Запасной путь: только когда не смог yt-dlp.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
