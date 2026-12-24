@@ -558,7 +558,7 @@ function begin(room, level, colors) {
   room.undoAsk = null;
   room.undoNo = null;
   room.eval = null; // шансы прошлой партии
-  changed(room, 'start');
+  settle(room, 'start'); // не changed: в буре три козыря на раздаче — партия кончается, не начавшись
 }
 
 /** Категория вопросов (викторина): выбирает создатель до начала игры или между играми. */

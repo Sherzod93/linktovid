@@ -3,6 +3,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWebServer } from '../src/web/server.js';
 import { createRoom, getRoom, tallyLines, view } from '../src/web/rooms.js';
+import { ADAPTERS } from '../src/web/adapters.js';
 import { bura } from '../src/games/bura.js';
 import { mafia as mafiaCore } from '../src/games/mafia-core.js';
 import { quietMoves } from '../src/games/checkers.js';
@@ -703,4 +704,27 @@ test('Millioner: тему вопросов выбирает создатель �
   const ok = await call(room.id, 'cat', 1, { cat: other });
   assert.equal(ok.status, 200);
   assert.equal(ok.body.cat, other);
+});
+
+test('бура: три козыря у первого сразу на раздаче — партия кончается, а не зависает', async () => {
+  const orig = ADAPTERS.bura.begin;
+  ADAPTERS.bura.begin = (room) => {
+    const c = (r, s) => ({ r, s });
+    // первому — три пики, козырь (последняя карта колоды) — тоже пики
+    room.state = bura.create([...room.players], [c('6', '♠'), c('6', '♥'), c('7', '♠'), c('7', '♥'), c('8', '♠'), c('8', '♥'), c('9', '♥'), c('9', '♠')]);
+  };
+  try {
+    const room = createRoom({ game: 'bura', chatId: -5 });
+    const events = [];
+    room.onChange = (_, e) => events.push(e);
+    await call(room.id, 'join', 1);
+    await call(room.id, 'join', 2);
+    const v = (await call(room.id, 'start', 1)).body;
+    assert.equal(v.phase, 'over');
+    assert.ok(room.over, 'комната знает, что партия кончилась');
+    assert.deepEqual(room.over.winners, [1]);
+    assert.equal(events.at(-1), 'end');
+  } finally {
+    ADAPTERS.bura.begin = orig;
+  }
 });
