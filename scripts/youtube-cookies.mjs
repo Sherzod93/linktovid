@@ -1,9 +1,9 @@
-// Свежие cookies YouTube для бота: раз в день открывает Chrome на рабочем компьютере, берёт cookies youtube.com и
+// Свежие cookies YouTube для бота: каждые 4 часа открывает Chrome на рабочем компьютере, берёт cookies youtube.com и
 // кладёт их на сервер (владелец, 24.12.2026). Свой профиль Chrome, а не обычный: cookies обычного Chrome зашифрованы
 // для других программ, а в этом профиле вход только в отдельный аккаунт для бота.
 //   node scripts/youtube-cookies.mjs login   — один раз: открыть этот профиль и войти в YouTube
 //   node scripts/youtube-cookies.mjs         — обновить сейчас
-//   node scripts/youtube-cookies.mjs daily   — то же, но не чаще раза в день (так запускает планировщик)
+//   node scripts/youtube-cookies.mjs auto    — то же, но не чаще раза в 3 часа (так запускает планировщик)
 // Куда класть — data/youtube-cookies.json (в git не едет): { "ssh": "root@…", "user": "…", "dir": "папка бота",
 // "bin": "папки node и python3 через двоеточие" }.
 import { spawn } from 'node:child_process';
@@ -33,8 +33,10 @@ export function toNetscape(cookies) {
   return `# Netscape HTTP Cookie File\n${cookies.map(line).join('\n')}\n`;
 }
 
-/** Сегодня (по часам компьютера) уже обновляли? */
-export const doneToday = (state, now = new Date()) => Boolean(state?.okAt) && new Date(state.okAt).toDateString() === now.toDateString();
+// планировщик запускает и при входе в Windows, и каждые 4 часа: два запуска подряд не нужны
+const MIN_HOURS = 3;
+/** Обновляли совсем недавно? */
+export const isFresh = (state, now = new Date()) => Boolean(state?.okAt) && now - new Date(state.okAt) < MIN_HOURS * 3600_000;
 
 function log(text) {
   const line = `${new Date().toLocaleString('sv-SE')} ${text}`;
@@ -53,7 +55,7 @@ async function readCookies() {
   const portFile = path.join(PROFILE, 'DevToolsActivePort');
   fs.rmSync(portFile, { force: true });
   // порт 0 — случайный свободный, слушает только этот компьютер и живёт, пока открыто окно
-  const proc = chrome(['--remote-debugging-port=0', HOME]);
+  const proc = chrome(['--remote-debugging-port=0', '--start-minimized', HOME]);
   let ws;
   try {
     for (let i = 0; !fs.existsSync(portFile); i++) {
@@ -116,7 +118,7 @@ async function main(mode) {
     return;
   }
   const state = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, 'utf8')) : {};
-  if (mode === 'daily' && doneToday(state)) return;
+  if (mode === 'auto' && isFresh(state)) return;
   const cookies = await readCookies();
   if (!loggedIn(cookies)) {
     log('в профиле бота нет входа в YouTube — на сервер ничего не отправлено, открываю окно для входа');
