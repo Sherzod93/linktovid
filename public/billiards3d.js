@@ -5,7 +5,7 @@
 // (выше центра — накат, ниже — оттяжка). Шар в руке — перетащить биток пальцем.
 // Сцена: стол лежит длинной стороной вдоль экрана — x стола (к пирамиде) уходит вдаль (−Z сцены), z стола — вправо (X).
 
-import { clack, CUTS, cueHit, cut, drop, isCrash, room, thud } from './billiard-sound.js?v=6';
+import { bell, clack, CUTS, cueHit, cut, isCrash, room, thud } from './billiard-sound.js?v=7';
 import * as T from './vendor/three/three-lite.js?v=1';
 
 const L = 2.54;
@@ -307,7 +307,7 @@ function clothTexture() {
 
 // ---------- звук: запись настоящих ударов; не загрузилась — синтез Web Audio ----------
 // Удар кия (кожа по шару и отклик дерева), стук шаров (камень о камень, волна — billiard-sound.js),
-// глухой удар о резиновый борт, падение в лузу. Катятся шары беззвучно (владелец, 24.12.2026).
+// глухой удар о резиновый борт, звон колокольчика за шар в лузе. Катятся шары беззвучно (владелец, 24.12.2026).
 // Когда что звучит — пишет сервер (last.sounds: кадр, вид, сила). Браузер играет звук только после касания экрана.
 const MUTE_KEY = 'billiardsMuted';
 function createSound() {
@@ -317,7 +317,7 @@ function createSound() {
   const clacks = []; // заготовки стуков: сила × варианты
   const cues = []; // то же для кия
   const thuds = []; // борт
-  const drops = []; // луза
+  let bellBuf = null; // луза
   const LOW = 22050; // басу хватает, а готовится вдвое быстрее: иначе телефон дёргается на первом касании
   let crashBuf = null; // вся разбивка из записи
   // качаем заранее, а разбираем, когда звук включится
@@ -353,7 +353,7 @@ function createSound() {
       cues.push(Array.from({ length: 3 }, () => wave(cueHit(ctx.sampleRate, hard))));
       thuds.push([wave(thud(LOW, hard), LOW)]);
     }
-    drops.push(...Array(3).fill([wave(drop(LOW), LOW)])); // луза одна на любую силу
+    bellBuf = wave(bell(LOW), LOW);
     record
       .then((bytes) => bytes && ctx.decodeAudioData(bytes))
       .then((rec) => {
@@ -378,7 +378,7 @@ function createSound() {
     if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx && ctx.state === 'running';
   };
-  // удар: a — громкость, cutoff — приглушить (шар в лузе), from — чей звук, hard — сила 0…1
+  // удар: a — громкость, cutoff — приглушить (борт), from — чей звук, hard — сила 0…1
   const knock = (t, a, cutoff = 0, from = clacks, hard = a) => {
     const set = from[hard < 0.3 ? 0 : hard < 0.65 ? 1 : 2];
     const src = ctx.createBufferSource();
@@ -438,12 +438,17 @@ function createSound() {
       const hard = lvl(v, 4);
       knock(ctx.currentTime + delay, Math.max(0.12, hard ** 0.6 * 1.2), 700, thuds, hard);
     },
-    // в лузу: глухой удар о карман и рокот, внутри шар мягко стукает о другой
+    // в лузу: колокольчик, всегда одной высоты
     pocket(delay = 0) {
       if (!ready()) return;
-      const t = ctx.currentTime + delay;
-      knock(t, 1.1, 600, drops);
-      knock(t + 0.2 + Math.random() * 0.06, 0.3, 900);
+      const src = ctx.createBufferSource();
+      src.buffer = bellBuf;
+      const g = ctx.createGain();
+      g.gain.value = 0.7;
+      src.connect(g);
+      g.connect(master);
+      g.connect(hall);
+      src.start(ctx.currentTime + delay);
     },
   };
 }

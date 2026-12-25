@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from '../build.mjs';
 
-const VERSION = { code: 1, name: '0.1' };
+const VERSION = { code: 2, name: '0.2' };
 const [PLATFORM, TOOLS] = ['android-37.2', '37.0.0'];
 const [MIN, TARGET] = ['26', '37'];
 

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { clack, CUTS, cueHit, cut, drop, isCrash, room, thud } from '../public/billiard-sound.js';
+import { bell, clack, CUTS, cueHit, cut, isCrash, room, thud } from '../public/billiard-sound.js';
 
 const RATE = 48000;
 const seeded = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
@@ -72,8 +72,18 @@ test('разбивка — сильный удар и россыпь; обычн
   assert.equal(isCrash(rack.map(([f, k, v]) => [f, k, v / 5]), 9, 10), false, 'слабый толчок пирамиды');
 });
 
-test('борт и луза — бас: выше 500 Гц почти ничего, но телефону слышно', () => {
-  for (const [name, x] of [['борт слабо', thud(RATE, 0.1, seeded(4))], ['борт сильно', thud(RATE, 1, seeded(4))], ['луза', drop(RATE, seeded(4))]]) {
+test('луза — колокольчик: звенит долго и ясно, начинается сразу, кончается без щелчка', () => {
+  const x = bell(RATE);
+  const e = (a) => a.reduce((s, v) => s + v * v, 0);
+  assert.ok(Math.abs(x.reduce((m, v) => Math.max(m, Math.abs(v)), 0) - 1) < 1e-6);
+  assert.ok(e(x.slice(RATE * 0.3)) / e(x) > 0.1, 'звон, а не стук');
+  assert.ok(e(x.slice(0, RATE * 0.02)) > 0, 'без задержки');
+  assert.ok(Math.abs(x.at(-1)) < 0.001);
+  assert.ok(power(x, 1046) > 20 * power(x, 150), 'не глухой удар');
+});
+
+test('борт — бас: выше 500 Гц почти ничего, но телефону слышно', () => {
+  for (const [name, x] of [['борт слабо', thud(RATE, 0.1, seeded(4))], ['борт сильно', thud(RATE, 1, seeded(4))]]) {
     const sp = Array.from({ length: 200 }, (_, i) => [30 + i * 20, power(x, 30 + i * 20)]);
     const share = (a, b) => sp.filter(([f]) => f >= a && f < b).reduce((s, [, p]) => s + p, 0) / sp.reduce((s, [, p]) => s + p, 0);
     assert.ok(share(500, 9999) < 0.03, `${name}: верха ${share(500, 9999)}`);

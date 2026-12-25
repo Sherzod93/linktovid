@@ -91,27 +91,29 @@ export const thud = (rate, hard, rnd = Math.random) =>
     noiseSec: 1,
   });
 
-/** Шар в лузу: удар о кожу кармана, следом падение на дно и низкий рокот, пока шар укатывается под стол. */
-export function drop(rate, rnd = Math.random) {
-  const out = new Float32Array(Math.round(rate * 0.75));
-  const add = (x, atSec, vol) => {
-    const from = Math.round(atSec * rate);
-    for (let i = 0; i < x.length && from + i < out.length; i++) out[from + i] += x[i] * vol;
-  };
-  add(thud(rate, 0.8, rnd), 0, 1);
-  add(thud(rate, 0.2, rnd), 0.1 + rnd() * 0.03, 0.65);
-  let a = 0;
-  let b = 0;
-  const k = 1 - Math.exp((-2 * Math.PI * 170) / rate); // рокот — шум ниже 170 Гц
-  for (let i = 0; i < out.length; i++) {
-    const t = i / rate;
-    a += (rnd() * 2 - 1 - a) * k;
-    b += (a - b) * k;
-    if (t > 0.12) out[i] += b * 2.6 * Math.min(1, (t - 0.12) / 0.05) * Math.exp(-(t - 0.12) / 0.16) * (1 + 0.5 * Math.sin(2 * Math.PI * 13 * t));
-  }
+/**
+ * Шар в лузу: звон колокольчика (владелец, 25.12.2026). Призвуки как у настоящего колокола — не кратные основе,
+ * верхние гаснут раньше; пары чуть расстроены, отсюда живое дрожание звука.
+ */
+export function bell(rate) {
+  const out = new Float32Array(Math.round(rate * 1.6));
+  const base = 1046; // «до» третьей октавы: ясно слышно и в динамике телефона
+  const parts = [
+    [0.5, 0.22, 0.42],
+    [1, 1, 0.38],
+    [1.003, 0.5, 0.36],
+    [1.19, 0.4, 0.26],
+    [2, 0.6, 0.22],
+    [2.006, 0.3, 0.2],
+    [2.74, 0.32, 0.12],
+    [4.07, 0.2, 0.06],
+    [5.4, 0.12, 0.03], // удар язычка
+  ];
   let peak = 0;
   for (let i = 0; i < out.length; i++) {
-    out[i] *= Math.min(1, (out.length - 1 - i) / (rate * 0.05));
+    const t = i / rate;
+    for (const [k, a, d] of parts) out[i] += a * Math.exp(-t / d) * Math.sin(2 * Math.PI * base * k * t);
+    out[i] *= Math.min(1, t / 0.0012) * Math.min(1, (out.length - 1 - i) / (rate * 0.1));
     peak = Math.max(peak, Math.abs(out[i]));
   }
   return out.map((v) => v / peak);
