@@ -1,0 +1,13 @@
+/* Стартовый экран приложения — в тех же королевских красках, что и игры. */
+.app-home { position: fixed; inset: 0; z-index: 100; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; background: radial-gradient(circle at 50% 20%, #5a1022, #2a0810 70%); color: #f3dfa8; text-align: center; }
+.app-home h1 { margin: 0 0 8px; font-size: 26px; color: #f3dfa8; }
+.app-home button { width: min(300px, 100%); min-height: 48px; border-radius: 14px; border: 1px solid #c9a24b; background: rgba(24, 12, 8, .6); color: #f3dfa8; font-size: 17px; }
+.app-home button.go { background: linear-gradient(#e8c160, #b8892c); color: #2a0810; font-weight: 700; }
+.app-home button.ghost, .app-home button.danger { border-color: transparent; font-size: 15px; }
+.app-name { width: min(300px, 100%); box-sizing: border-box; min-height: 46px; border-radius: 14px; border: 1px solid rgba(201, 162, 75, .6); background: rgba(0, 0, 0, .3); color: #fff; font-size: 17px; text-align: center; }
+.app-crown { font-size: 46px; line-height: 1; color: #e8c160; }
+.app-note { margin: 4px 0; max-width: 300px; font-size: 14px; opacity: .8; }
+.app-list { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.app-exit { position: fixed; z-index: 90; right: 8px; top: 6px; width: 32px; height: 28px; min-height: 0; padding: 0; border-radius: 12px; border: 1px solid rgba(201, 162, 75, .6); background: rgba(24, 12, 8, .8); color: #f3dfa8; font-size: 14px; }
+#toast { z-index: 110; }
+[hidden] { display: none !important; }

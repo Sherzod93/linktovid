@@ -3,3 +3,4 @@ node_modules/
 tmp/
 data/
 cookies*.txt
+mobile/build/

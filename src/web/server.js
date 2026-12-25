@@ -5,7 +5,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyInitData } from './auth.js';
-import { getRoom, view, broadcast, seen, setTimeControl, setCategory, join, act, resign, undo, rematch, setAuto, suggest, addBot, start, createRoom, GAMES, gameList, aim, lastAim } from './rooms.js';
+import { getRoom, broadcast, seen, gameList, aim, lastAim } from './rooms.js';
+import { soloGame, roomAction } from './api.js';
 
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8' };
@@ -84,25 +85,8 @@ export function createWebServer({ botToken, checkMember, isOwner, admin = null }
         if (!isOwner(who.user.id)) return send(res, 403, { error: 'Bu shaxsiy bot.' });
         const body = await readJson(req).catch(() => null);
         if (body === null) return send(res, 400, { error: 'Notoʻgʻri soʻrov.' });
-        const game = body.game ?? 'chess';
-        if (!GAMES[game]) return send(res, 400, { error: 'Bunday oʻyin yoʻq.' });
-        const info = gameList().find((g) => g.key === game);
-        const range = info.soloBots; // бура, мафия: сколько ботов за столом
-        const bots = range ? body.bots : null;
-        if (bots !== null && !(Number.isInteger(bots) && bots >= range[0] && bots <= range[1])) return send(res, 409, { error: `Botlar sonini tanlang: ${range[0]}–${range[1]}.` });
-        const room = createRoom({ game, chatId: null });
-        join(room, who.user);
-        if (info.tcs?.some((t) => t.key === body.tc)) room.tc = body.tc;
-        if (info.cats?.some((c) => c.key === body.cat)) room.cat = body.cat;
-        let error = null;
-        if (info.noBots) error = start(room, who.user.id, true); // викторина: играет один, без ботов
-        else if (bots === null) error = addBot(room, who.user.id, body.level, true);
-        else {
-          for (let i = 0; i < bots; i++) addBot(room, who.user.id, body.level ?? null, true);
-          error = start(room, who.user.id, true);
-        }
-        if (error) return send(res, 409, { error });
-        return send(res, 200, view(room, who.user.id));
+        const { code, body: answer } = soloGame(who.user, body);
+        return send(res, code, answer);
       }
 
       // страница управления доступом: группы и люди, которым можно пользоваться ботом
@@ -173,20 +157,8 @@ export function createWebServer({ botToken, checkMember, isOwner, admin = null }
         aim(room, uid, body); // устаревший прицел просто не рассылается — игроку об этом знать незачем
         return send(res, 200, {});
       }
-      let error = null;
-      if (action === 'join') join(room, who.user);
-      if (action === 'move') error = act(room, uid, body);
-      if (action === 'resign') error = resign(room, uid);
-      if (action === 'undo') error = undo(room, uid, body.answer);
-      if (action === 'rematch') error = rematch(room, uid);
-      if (action === 'auto') error = isOwner(uid) ? setAuto(room, uid, body.on === true, body.level) : 'Ruxsat yoʻq.';
-      if (action === 'hint') error = isOwner(uid) ? await suggest(room, uid) : 'Ruxsat yoʻq.'; // подсказка — только владельцу
-      if (action === 'bot') error = addBot(room, uid, body.level, isOwner(uid));
-      if (action === 'start') error = start(room, uid, isOwner(uid));
-      if (action === 'tc') error = setTimeControl(room, uid, body.tc, isOwner(uid));
-      if (action === 'cat') error = setCategory(room, uid, body.cat, isOwner(uid));
-      if (error) return send(res, 409, { error });
-      return send(res, 200, view(room, uid));
+      const { code, body: answer } = await roomAction(room, who.user, action, body, isOwner(uid));
+      return send(res, code, answer);
     } catch (e) {
       console.error('web:', e);
       if (!res.headersSent) send(res, 500, { error: 'Server xatosi.' });
