@@ -5,7 +5,7 @@
 // (выше центра — накат, ниже — оттяжка). Шар в руке — перетащить биток пальцем.
 // Сцена: стол лежит длинной стороной вдоль экрана — x стола (к пирамиде) уходит вдаль (−Z сцены), z стола — вправо (X).
 
-import { bell, clack, CUTS, cueHit, cut, isCrash, room, thud } from './billiard-sound.js?v=7';
+import { bell, clack, CUTS, cueHit, cut, isCrash, room, thud } from './billiard-sound.js?v=8';
 import * as T from './vendor/three/three-lite.js?v=1';
 
 const L = 2.54;
@@ -307,7 +307,7 @@ function clothTexture() {
 
 // ---------- звук: запись настоящих ударов; не загрузилась — синтез Web Audio ----------
 // Удар кия (кожа по шару и отклик дерева), стук шаров (камень о камень, волна — billiard-sound.js),
-// глухой удар о резиновый борт, звон колокольчика за шар в лузе. Катятся шары беззвучно (владелец, 24.12.2026).
+// глухой удар о резиновый борт, звон колокола за шар в лузе. Катятся шары беззвучно (владелец, 24.12.2026).
 // Когда что звучит — пишет сервер (last.sounds: кадр, вид, сила). Браузер играет звук только после касания экрана.
 const MUTE_KEY = 'billiardsMuted';
 function createSound() {
@@ -438,13 +438,13 @@ function createSound() {
       const hard = lvl(v, 4);
       knock(ctx.currentTime + delay, Math.max(0.12, hard ** 0.6 * 1.2), 700, thuds, hard);
     },
-    // в лузу: колокольчик, всегда одной высоты
+    // в лузу: большой колокол, всегда одной высоты
     pocket(delay = 0) {
       if (!ready()) return;
       const src = ctx.createBufferSource();
       src.buffer = bellBuf;
       const g = ctx.createGain();
-      g.gain.value = 0.7;
+      g.gain.value = 0.9;
       src.connect(g);
       g.connect(master);
       g.connect(hall);
