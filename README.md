@@ -199,10 +199,10 @@ media response»: без входа в аккаунт видео не отдаю
 3. Положите файлы рядом с `package.json` (в git они не попадают) и перезапустите бота.
    Cookies — это доступ к аккаунту: храните их как пароль.
 
-**Сами каждые 4 часа** cookies YouTube обновляет рабочий компьютер (Windows) — `scripts/youtube-cookies.mjs`: открывает
+**Сами каждый час** cookies YouTube обновляет рабочий компьютер (Windows) — `scripts/youtube-cookies.mjs`: открывает
 Chrome с отдельным профилем `~/.linktovid-chrome`, берёт cookies youtube.com, кладёт на сервер и качает там пробное
 видео. Вход — один раз: `node scripts/youtube-cookies.mjs login`; слетел — окно для входа откроется само. Запускает
-задача планировщика `linktovid-youtube-cookies` (через минуту после входа в Windows и дальше каждые 4 часа).
+задача планировщика `linktovid-youtube-cookies` (через минуту после входа в Windows и дальше каждый час).
 Куда класть — `data/youtube-cookies.json`, журнал — `data/youtube-cookies.log`. Профиль — это доступ к аккаунту.
 
 Проверка cookies — `youtubeCheck`: через минуту после запуска и дальше раз в `everyHours` часов (сейчас 1) бот качает

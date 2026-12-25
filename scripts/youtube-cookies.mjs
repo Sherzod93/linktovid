@@ -1,9 +1,10 @@
-// Свежие cookies YouTube для бота: каждые 4 часа открывает Chrome на рабочем компьютере, берёт cookies youtube.com и
-// кладёт их на сервер (владелец, 24.12.2026). Свой профиль Chrome, а не обычный: cookies обычного Chrome зашифрованы
-// для других программ, а в этом профиле вход только в отдельный аккаунт для бота.
+// Свежие cookies YouTube для бота: каждый час открывает Chrome на рабочем компьютере, берёт cookies youtube.com и
+// кладёт их на сервер (владелец, 25.12.2026: YouTube гасит выгруженные cookies через час-два).
+// Свой профиль Chrome, а не обычный: cookies обычного Chrome зашифрованы для других программ, а в этом профиле вход
+// только в отдельный аккаунт для бота.
 //   node scripts/youtube-cookies.mjs login   — один раз: открыть этот профиль и войти в YouTube
 //   node scripts/youtube-cookies.mjs         — обновить сейчас
-//   node scripts/youtube-cookies.mjs auto    — то же, но не чаще раза в 3 часа (так запускает планировщик)
+//   node scripts/youtube-cookies.mjs auto    — то же, но не чаще раза в полчаса (так запускает планировщик)
 // Куда класть — data/youtube-cookies.json (в git не едет): { "ssh": "root@…", "user": "…", "dir": "папка бота",
 // "bin": "папки node и python3 через двоеточие" }.
 import { spawn } from 'node:child_process';
@@ -33,10 +34,10 @@ export function toNetscape(cookies) {
   return `# Netscape HTTP Cookie File\n${cookies.map(line).join('\n')}\n`;
 }
 
-// планировщик запускает и при входе в Windows, и каждые 4 часа: два запуска подряд не нужны
-const MIN_HOURS = 3;
+// планировщик запускает и при входе в Windows, и каждый час: два запуска подряд не нужны
+const MIN_MINUTES = 30;
 /** Обновляли совсем недавно? */
-export const isFresh = (state, now = new Date()) => Boolean(state?.okAt) && now - new Date(state.okAt) < MIN_HOURS * 3600_000;
+export const isFresh = (state, now = new Date()) => Boolean(state?.okAt) && now - new Date(state.okAt) < MIN_MINUTES * 60_000;
 
 function log(text) {
   const line = `${new Date().toLocaleString('sv-SE')} ${text}`;

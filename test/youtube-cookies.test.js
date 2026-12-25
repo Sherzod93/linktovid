@@ -20,9 +20,9 @@ test('без входа в аккаунт cookies не годятся', () => {
   assert.equal(loggedIn([c({ name: '__Secure-3PSID' }), c({ name: 'LOGIN_INFO' })]), true);
 });
 
-test('не чаще раза в 3 часа', () => {
+test('не чаще раза в полчаса, но каждый час — да', () => {
   const now = new Date(2026, 11, 24, 9);
-  assert.equal(isFresh({ okAt: new Date(2026, 11, 24, 7).toISOString() }, now), true);
-  assert.equal(isFresh({ okAt: new Date(2026, 11, 24, 5).toISOString() }, now), false);
+  assert.equal(isFresh({ okAt: new Date(2026, 11, 24, 8, 40).toISOString() }, now), true);
+  assert.equal(isFresh({ okAt: new Date(2026, 11, 24, 8, 1).toISOString() }, now), false);
   assert.equal(isFresh({}, now), false);
 });
