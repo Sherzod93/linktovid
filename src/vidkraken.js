@@ -39,6 +39,22 @@ const fail = (message, code) => Object.assign(new Error(`vidkraken: ${message}`)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
+ * Остаток на счёте (запрос бесплатный): { mb, downloads } — счёт ограничен и объёмом, и числом загрузок.
+ * Ключ не принят — нули; сервис не ответил — ошибка.
+ */
+export async function balance(key, { api = API, timeoutSec = 30 } = {}) {
+  const res = await fetch(`${api}/me`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(timeoutSec * 1000) });
+  if (res.status === 401 || res.status === 403) return { mb: 0, downloads: 0 };
+  const b = res.ok ? (await res.json()).balances : null;
+  if (!b?.bandwidth_mb) throw fail(`остаток не получен: ${res.status}`);
+  const left = (x) => (!x || x.unlimited ? Infinity : Number(x.remaining) || 0);
+  return { mb: left(b.bandwidth_mb), downloads: left(b.download_count) };
+}
+
+/** Хватит ли остатка хотя бы на одно видео: меньше 21 МБ за раз не списывают. */
+export const enough = ({ mb, downloads }) => mb >= 21 && downloads >= 1;
+
+/**
  * Скачивает видео в папку dir; возвращает { title, billedMb }. Ошибка: human — текст человеку, если дело в видео.
  * maxMb — больше не качаем; timeoutSec — на всё вместе.
  */

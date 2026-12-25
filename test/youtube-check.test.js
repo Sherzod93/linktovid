@@ -34,3 +34,35 @@ test('сообщает один раз, когда cookies истекли, и о
   assert.match(sent[1], /yana ishlayapti/);
   await fs.rm(dir, { recursive: true, force: true });
 });
+
+test('cookies истекли, но платный сервис качает — молчим; сообщаем, когда кончился и он', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ytcheck-'));
+  const stateFile = path.join(dir, 'state.json');
+  const sent = [];
+  const logs = [];
+  let fail = null;
+  let backup = async () => true;
+  const tick = youtubeWatch({ stateFile, check: async () => { if (fail) throw new Error(fail); }, backup: () => backup(), notify: async (t) => sent.push(t), log: (...a) => logs.push(a.join(' ')) });
+  await tick();
+  fail = LOGIN;
+  assert.equal(await tick(), true, 'людям видео качаются');
+  await tick();
+  assert.equal(sent.length, 0);
+  assert.equal(logs.filter((l) => /платный сервис/.test(l)).length, 1, 'в логе один раз, а не каждый час');
+  backup = async () => { throw new Error('нет связи'); };
+  assert.equal(await tick(), true, 'сервис не ответил — не тревога');
+  assert.equal(sent.length, 0);
+  backup = async () => false;
+  assert.equal(await tick(), false);
+  await tick();
+  assert.equal(sent.length, 1);
+  assert.match(sent[0], /Vid Kraken/);
+  backup = async () => true;
+  assert.equal(await tick(), true);
+  assert.equal(sent.length, 2);
+  assert.match(sent[1], /yana ishlayapti/);
+  fail = null;
+  await tick();
+  assert.equal(sent.length, 2, 'cookies ожили — для людей ничего не изменилось');
+  await fs.rm(dir, { recursive: true, force: true });
+});

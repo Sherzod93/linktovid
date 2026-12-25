@@ -16,6 +16,7 @@ import { config, findLink, download, cleanup, cleanupAll } from './downloader.js
 import { morningPrompt, fallbackWish } from './morning.js';
 import { transcribe, sttReady } from './transcribe.js';
 import { youtubeWatch } from './youtube-check.js';
+import { balance, enough } from './vidkraken.js';
 import { Birthdays, parseBirthday, formatBirthday, congratulate, birthdayPrompt, fallbackBirthday } from './birthdays.js';
 import { esc } from './games/util.js';
 import { LiveLocation } from './live-location.js';
@@ -703,6 +704,7 @@ function startYoutubeCheck() {
   const tick = youtubeWatch({
     stateFile: fileURLToPath(new URL('../data/youtube-check.json', import.meta.url)),
     check: async () => cleanup((await download({ url: c.url, source: 'youtube' }, { free: true })).dir), // проверяем cookies, а платный сервис каждый час не дёргаем,
+    backup: process.env.VIDKRAKEN_API_KEY ? async () => enough(await balance(process.env.VIDKRAKEN_API_KEY)) : null,
     notify: async (text) => {
       for (const id of owners) await bot.api.sendMessage(id, text).catch((e) => console.error(new Date().toISOString(), 'проверка YouTube: не отправлено', id, e.description ?? e.message));
     },

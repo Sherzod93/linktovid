@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { formatFor, videoId, vidkraken } from '../src/vidkraken.js';
+import { balance, enough, formatFor, videoId, vidkraken } from '../src/vidkraken.js';
 
 const URL_ = 'https://youtube.com/shorts/AAAAAAAAAAA?si=x';
 
@@ -69,4 +69,26 @@ test('ошибки: видео закрыто — есть текст челов
 test('файл больше лимита обрывается', async (t) => {
   const { dir, opts } = await fake(t, { bytes: 2 * 1024 * 1024 });
   await assert.rejects(vidkraken(URL_, dir, opts), /больше лимита/);
+});
+
+test('остаток на счёте: объём и число загрузок, безлимит, чужой ключ — нули, сбой — ошибка', async (t) => {
+  let reply = [200, { balances: { bandwidth_mb: { remaining: 340, unlimited: false }, download_count: { remaining: 3, unlimited: false } } }];
+  const server = http.createServer((req, res) => {
+    assert.equal(req.url, '/me');
+    assert.equal(req.headers.authorization, 'Bearer k');
+    res.writeHead(reply[0], { 'content-type': 'application/json' }).end(JSON.stringify(reply[1]));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const ask = () => balance('k', { api: `http://127.0.0.1:${server.address().port}` });
+  assert.deepEqual(await ask(), { mb: 340, downloads: 3 });
+  reply = [200, { balances: { bandwidth_mb: { unlimited: true } } }];
+  assert.deepEqual(await ask(), { mb: Infinity, downloads: Infinity });
+  reply = [401, { code: 'UNAUTHORIZED' }];
+  assert.deepEqual(await ask(), { mb: 0, downloads: 0 });
+  assert.ok(enough({ mb: 340, downloads: 1 }));
+  assert.ok(!enough({ mb: 9000, downloads: 0 }), 'объём есть, а загрузки кончились');
+  assert.ok(!enough({ mb: 5, downloads: 3 }));
+  reply = [500, {}];
+  await assert.rejects(ask(), /остаток не получен/);
 });
