@@ -28,18 +28,21 @@ const at = (...p) => path.join(work, ...p);
 build(at('assets', 'www'));
 
 run(path.join(sdk, 'aapt2'), 'compile', '--dir', path.join(here, 'res'), '-o', at('res.zip'));
-run(path.join(sdk, 'aapt2'), 'link', '-o', at('app.apk'), '-I', androidJar, '--manifest', path.join(here, 'AndroidManifest.xml'), '-A', at('assets'), '--java', at('gen'),
+run(path.join(sdk, 'aapt2'), 'link', '-o', at('app.apk'), '-I', androidJar, '--manifest', path.join(here, 'AndroidManifest.xml'), '--java', at('gen'),
   '--min-sdk-version', MIN, '--target-sdk-version', TARGET, '--version-code', String(VERSION.code), '--version-name', VERSION.name, at('res.zip'));
 
 const files = (dir, ext) => fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith(ext)).map((f) => path.join(dir, f));
 run(java('javac'), '-encoding', 'UTF-8', '-Xlint:all,-options', '--release', '17', '-cp', androidJar, '-d', at('classes'), ...files(path.join(here, 'java'), '.java'), ...files(at('gen'), '.java'));
 run(java('java'), '-cp', path.join(sdk, 'lib', 'd8.jar'), 'com.android.tools.r8.D8', '--release', '--min-api', MIN, '--lib', androidJar, '--output', at('dex'), ...files(at('classes'), '.class'));
-run(java('jar'), '-u', '-M', '-f', at('app.apk'), '-C', at('dex'), 'classes.dex');
+// страницы кладёт jar, а не aapt2 -A: тот в Windows пишет пути через «\\», и телефон их не находит
+run(java('jar'), '-u', '-M', '-f', at('app.apk'), '-C', at('dex'), 'classes.dex', '-C', work, 'assets');
+const names = execFileSync(java('jar'), ['-t', '-f', at('app.apk')], { encoding: 'utf8' }).split(/\r?\n/);
+if (!names.includes('assets/www/index.html') || names.some((n) => n.includes('\\'))) throw new Error('страницы легли в APK не по тем путям');
 run(path.join(sdk, 'zipalign'), '-f', '-P', '16', '4', at('app.apk'), at('aligned.apk'));
 
 need('APK_KEY_PASSWORD');
 const apk = path.join(out, 'oyinlar.apk');
-const signer = ['-jar', path.join(sdk, 'lib', 'apksigner.jar')];
+const signer = ['--enable-native-access=ALL-UNNAMED', '-jar', path.join(sdk, 'lib', 'apksigner.jar')];
 run(java('java'), ...signer, 'sign', '--ks', need('APK_KEY_FILE'), '--ks-pass', 'env:APK_KEY_PASSWORD', '--out', apk, at('aligned.apk'));
 run(java('java'), ...signer, 'verify', '--print-certs', apk);
 console.log(`Готово: ${apk}, ${(fs.statSync(apk).size / 1e6).toFixed(1)} МБ`);
