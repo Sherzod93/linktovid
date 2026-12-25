@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Oʻyinlar</string>
+    <color name="wine">#2A0810</color>
+    <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/wine</item>
+        <item name="android:statusBarColor">@color/wine</item>
+        <item name="android:navigationBarColor">@color/wine</item>
+        <item name="android:colorAccent">#E8C160</item>
+    </style>
+</resources>

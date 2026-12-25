@@ -7,8 +7,9 @@ export function createLink(onEvent) {
   const native = window.NativeBt;
   if (native) {
     window.onBt = onEvent;
+    native.close(); // страница открыта заново — прежнее соединение не нужно
     return {
-      host: () => native.host(),
+      host: (visible = true) => native.host(visible), // false — ждём прежнего партнёра, искать телефон не нужно
       scan: () => native.scan(),
       connect: (id) => native.connect(id),
       send: (msg) => native.send(JSON.stringify(msg)), // в JSON нет переводов строк — строка и есть сообщение

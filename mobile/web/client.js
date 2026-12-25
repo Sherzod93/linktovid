@@ -13,12 +13,21 @@ export function createClient(send) {
         const w = waiting.get(id);
         if (!w) return;
         waiting.delete(id);
-        send({ t: 'close', id });
+        try {
+          send({ t: 'close', id });
+        } catch {
+          /* связи и так нет */
+        }
         const e = new DOMException('aborted', 'AbortError');
         w.stream?.out?.error(e);
         no(e);
       });
-      send(stream ? { t: 'open', id, path } : { t: 'req', id, path, body: init.body ? JSON.parse(init.body) : {} });
+      try {
+        send(stream ? { t: 'open', id, path } : { t: 'req', id, path, body: init.body ? JSON.parse(init.body) : {} });
+      } catch (e) {
+        waiting.delete(id); // связи нет
+        no(e);
+      }
     });
   }
 
