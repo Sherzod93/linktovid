@@ -2,7 +2,7 @@
 //   группы  — из config.allowedChatIds (менять только в файле) и data/chats.json (владелец добавил
 //             бота сам, /allow или страница управления);
 //   люди    — владельцы (config.ownerIds) и data/users.json (разрешены на странице управления);
-//   рассылки — data/mailing.json: в каких группах выключены новости и утреннее пожелание
+//   рассылки — data/mailing.json: в каких группах выключены новости, утреннее пожелание и поздравление с днём рождения
 //             (переключатели на странице; по умолчанию включено, в файле — только выключенное);
 //   отказы  — data/rejected.json: группы, откуда бот вышел, и люди, которым он ответил «shaxsiy bot»;
 //             на странице их можно разрешить одним нажатием.
@@ -10,6 +10,8 @@
 import fs from 'node:fs/promises';
 
 const MAX_REJECTED = 50;
+/** Рассылки с переключателем на странице управления. Новую добавлять сюда — иначе выключение не сохранится. */
+export const MAILINGS = ['news', 'morning', 'birthday'];
 
 export class Access {
   constructor({ dir, configChats = [], owners = [] }) {
@@ -19,7 +21,7 @@ export class Access {
     this.chats = new Map(); // id → { title, at }
     this.users = new Map(); // id → { name, at }
     this.rejected = new Map(); // `chat:${id}` | `user:${id}` → { kind, id, title, by, at }
-    this.mailing = new Map(); // id группы → { news: false, morning: false } — только выключенное
+    this.mailing = new Map(); // id группы → { news: false, morning: false, birthday: false } — только выключенное
   }
 
   file(name) {
@@ -121,7 +123,7 @@ export class Access {
     const chats = [
       ...[...this.configChats].map((id) => ({ id, title: this.chats.get(id)?.title ?? null, fixed: true })),
       ...[...this.chats].filter(([id]) => !this.configChats.has(id)).map(([id, c]) => ({ id, title: c.title, at: c.at, fixed: false })),
-    ].map((c) => ({ ...c, news: this.mailingOn(c.id, 'news'), morning: this.mailingOn(c.id, 'morning'), birthday: this.mailingOn(c.id, 'birthday') }));
+    ].map((c) => ({ ...c, ...Object.fromEntries(MAILINGS.map((k) => [k, this.mailingOn(c.id, k)])) }));
     const users = [
       ...[...this.owners].map((id) => ({ id, name: null, owner: true, fixed: true })),
       ...[...this.users].filter(([id]) => !this.owners.has(id)).map(([id, u]) => ({ id, name: u.name, at: u.at, fixed: false })),
@@ -131,7 +133,7 @@ export class Access {
   }
 }
 
-const offOnly = (m) => Object.fromEntries(['news', 'morning'].filter((k) => m?.[k] === false).map((k) => [k, false]));
+const offOnly = (m) => Object.fromEntries(MAILINGS.filter((k) => m?.[k] === false).map((k) => [k, false]));
 
 /** Группы, куда рассылка kind выключена на странице управления (data/mailing.json) — для cron. */
 export async function mailingOff(file, kind) {

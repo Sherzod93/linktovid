@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { Access, addedChatIds, mailingOff } from '../src/access.js';
+import { Access, addedChatIds, mailingOff, MAILINGS } from '../src/access.js';
 import { createWebServer } from '../src/web/server.js';
 import { signInitData } from '../src/web/auth.js';
 
@@ -114,4 +114,24 @@ test('рассылки: по умолчанию включены, выключе
   await b.setMailing(-100, 'news', true);
   assert.deepEqual(JSON.parse(await fs.readFile(new URL('mailing.json', url), 'utf8')), [{ id: -200, morning: false }]);
   assert.deepEqual([...(await mailingOff(new URL('nope.json', url), 'news'))], [], 'нет файла — всё включено');
+});
+
+test('каждый переключатель рассылки сохраняется: выключен — и после перезапуска, и в списке для страницы', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mailing-'));
+  after(() => fs.rm(dir, { recursive: true, force: true }));
+  const url = pathToFileURL(dir + path.sep);
+  for (const kind of MAILINGS) {
+    const a = new Access({ dir: url, configChats: [-100] });
+    await a.load();
+    await a.setMailing(-100, kind, false);
+    const b = new Access({ dir: url, configChats: [-100] });
+    await b.load();
+    assert.equal(b.mailingOn(-100, kind), false, kind);
+    assert.equal(b.list().chats[0][kind], false, kind);
+    await b.setMailing(-100, kind, true);
+    assert.equal(b.mailingOn(-100, kind), true, kind);
+  }
+  // переключатели на странице и в списке — одни и те же
+  const page = await fs.readFile(new URL('../public/admin.js', import.meta.url), 'utf8');
+  assert.deepEqual([...page.matchAll(/\{ what: '(\w+)'/g)].map((m) => m[1]), MAILINGS);
 });

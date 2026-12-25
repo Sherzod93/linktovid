@@ -1,6 +1,7 @@
 // Связка Mini App с ботом: веб-сервер и команды игр. Все игры идут только в Mini App:
 // /chess, /checkers, /bura, /mafia и /play в чате их не начинают, а открывают Mini App —
 // в личке кнопкой web_app (партия с ботами), в группе — комнатой со ссылкой «Oʻynash».
+import { MAILINGS } from '../access.js';
 import { InlineKeyboard } from 'grammy';
 import { createWebServer } from './server.js';
 import { createRoom, GAMES, summary, tallyLines, persistRooms, setNotifier } from './rooms.js';
@@ -202,7 +203,7 @@ function adminApi(bot, access) {
         return null;
       }
       if (action === 'mailing') {
-        if (kind !== 'chat' || !['news', 'morning', 'birthday'].includes(what) || typeof on !== 'boolean') return 'Notoʻgʻri soʻrov.';
+        if (kind !== 'chat' || !MAILINGS.includes(what) || typeof on !== 'boolean') return 'Notoʻgʻri soʻrov.';
         if (!access.chatAllowed(id)) return 'Bu guruh roʻyxatda yoʻq.';
         await access.setMailing(id, what, on);
         console.log(`${who} рассылка ${what} в ${id} — ${on ? 'включена' : 'выключена'}`);
