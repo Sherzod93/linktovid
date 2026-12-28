@@ -40,3 +40,8 @@ test('YouTube: сначала качество, которое само влез
   const [v, a] = [...yt.matchAll(/filesize<(\d+)M/g)].map((m) => Number(m[1]));
   assert.ok(v + a < 50, 'видео и звук вместе меньше лимита');
 });
+
+test('история Instagram без входа — сказано, что нужен вход, а не «сайт не ответил»', () => {
+  const stderr = 'ERROR: [instagram:story] 123: You need to log in to access this content. Use --cookies-from-browser or --cookies for the authentication.';
+  assert.match(humanError({ stderr }), /hikoyalari/);
+});

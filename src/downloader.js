@@ -298,6 +298,8 @@ export function humanError(err) {
   const text = `${err?.stderr ?? ''} ${err?.message ?? ''}`;
   if (/timed out|ETIMEDOUT|killed/i.test(text)) return 'Yuklash juda uzoq davom etdi — kutish vaqti tugadi.';
   if (/Sign in to confirm|age-restricted/i.test(text)) return 'YouTube kirishni talab qilyapti (botga tekshiruv yoki yosh cheklovi): YouTube cookies fayli kerak (README ga qarang).';
+  // истории Instagram показывает только вошедшим; вход на сервере погас — обычные видео при этом качаются
+  if (/\[instagram:story\].*(log in|login|unreachable)/i.test(text)) return 'Instagram hikoyalari (stories) faqat akkauntga kirilganda ochiladi, botning kirishi esa eskirgan. Oddiy video va reels ishlaydi.';
   if (/\[Instagram\].*(login|cookies|rate-limit|private|empty media)/i.test(text)) return 'Instagram videoni bermadi: post yopiq/oʻchirilgan yoki cookies fayli kerak (README ga qarang).';
   if (/unavailable|not available|removed|404/i.test(text)) return 'Video mavjud emas yoki oʻchirilgan.';
   if (/Unsupported URL/i.test(text)) return 'Bu havola qoʻllab-quvvatlanmaydi.';

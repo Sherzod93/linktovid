@@ -201,7 +201,8 @@ media response»: без входа в аккаунт видео не отдаю
 
 **Сами каждый час** cookies YouTube обновляет рабочий компьютер (Windows) — `scripts/youtube-cookies.mjs`: открывает
 Chrome с отдельным профилем `~/.linktovid-chrome`, берёт cookies youtube.com, кладёт на сервер и качает там пробное
-видео. Вход — один раз: `node scripts/youtube-cookies.mjs login`; слетел — окно для входа откроется само. Запускает
+видео. Вход — один раз: `node scripts/youtube-cookies.mjs login`; слетел — окно для входа откроется само.
+Instagram — так же: `node scripts/youtube-cookies.mjs login instagram`; без входа он не отдаёт истории (stories). Запускает
 задача планировщика `linktovid-youtube-cookies` (через минуту после входа в Windows и дальше каждый час).
 Куда класть — `data/youtube-cookies.json`, журнал — `data/youtube-cookies.log`. Профиль — это доступ к аккаунту.
 
