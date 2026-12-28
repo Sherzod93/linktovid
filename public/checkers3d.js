@@ -134,9 +134,8 @@ export function createCheckers3d(container, { onTap, background }) {
     squares.push(sq);
   }
 
-  // шашка: цилиндр с фаской и бороздкой сверху
+  // шашка: гладкий цилиндр без бороздок (владелец, 28.12.2026)
   const discGeo = new THREE.CylinderGeometry(0.38, 0.4, 0.16, 48);
-  const grooveGeo = new THREE.TorusGeometry(0.25, 0.018, 8, 48);
   const crownGeo = new THREE.TorusGeometry(0.2, 0.045, 12, 40);
   const mats = {
     w: new THREE.MeshPhongMaterial({ color: COLORS.white, specular: 0x555555, shininess: 70 }),
@@ -144,11 +143,6 @@ export function createCheckers3d(container, { onTap, background }) {
     wGone: new THREE.MeshPhongMaterial({ color: COLORS.white, transparent: true, opacity: 0.35 }),
     bGone: new THREE.MeshPhongMaterial({ color: COLORS.black, transparent: true, opacity: 0.35 }),
     gold: new THREE.MeshPhongMaterial({ color: COLORS.gold, specular: 0xffffff, shininess: 120 }),
-  };
-  const grooveMat = {
-    // бороздка — в тон шашке: золотые линии с шашек убраны (владелец, 23.12.2026)
-    w: new THREE.MeshPhongMaterial({ color: 0xd8c6a2, specular: 0x333333, shininess: 40 }),
-    b: new THREE.MeshPhongMaterial({ color: 0x0b0d11, specular: 0x555555, shininess: 60 }),
   };
 
   // тонкий контур (владелец, 23.12.2026): цилиндр чуть больше шашки, видимый только изнутри, — линия по краю.
@@ -175,10 +169,6 @@ export function createCheckers3d(container, { onTap, background }) {
       }
     }
     const top = 0.16 + (layers - 1) * 0.17 + 0.002;
-    const groove = new THREE.Mesh(grooveGeo, grooveMat[p.c]);
-    groove.rotation.x = Math.PI / 2;
-    groove.position.y = top;
-    g.add(groove);
     if (p.k) {
       const crown = new THREE.Mesh(crownGeo, mats.gold);
       crown.rotation.x = Math.PI / 2;

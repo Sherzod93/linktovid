@@ -1045,3 +1045,11 @@ body.pg-full #actions { margin-top: 8px; }
 .bl-power.off .bl-power-arrow, .bl-power.drag .bl-power-arrow { display: none; }
 @keyframes power-pull { from { top: 4%; } to { top: 32%; } }
 @media (prefers-reduced-motion: reduce) { .bl-power-arrow { animation: none; top: 18%; } }
+
+/* ===== Шашки 2D: обычный вид без оформления (владелец, 28.12.2026) — ровный белый и чёрный кружок с тонким контуром;
+   дамка — тот же кружок с короной ===== */
+.disc.w, .disc.w.king { background: #ffffff; border: 1.5px solid #1c1c1c; box-shadow: none; filter: none; }
+.disc.b, .disc.b.king { background: #1c1c1c; border: 1.5px solid #e9e4d6; box-shadow: none; filter: none; }
+.disc.king { transform: translateZ(1px); }
+.disc.king::after { text-shadow: none; }
+.disc.w.king::after { color: #b8860b; }
