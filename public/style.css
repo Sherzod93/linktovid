@@ -1076,3 +1076,52 @@ body.pg-full #actions { margin-top: 8px; }
 .pc.w .body .mane, .pc.w .body [fill="none"] { stroke: #3c444c; }
 .pc.b .body .mane, .pc.b .body [fill="none"] { stroke: #c3cad1; }
 .pc.w, .pc.b { filter: drop-shadow(1.5px 3px 2.5px #0000008c); }
+
+/* ===== Шахматы: каменный стол на размытом цветном фоне (образец владельца, 29.12.2026: «как Chess Titans») =====
+   Фон — на всю страницу партии, под прозрачным холстом 3D и под доской 2D. */
+body.chess-stone {
+  --bg: #0b3a4a; --text: #f3fafb; --hint: #cfe3e6; --card: #0c2c3acc;
+  color: var(--text);
+  background:
+    radial-gradient(60% 34% at 74% 30%, #7fd8dccc, #7fd8dc00 75%),
+    radial-gradient(70% 26% at 18% 12%, #5cc3d6b3, #5cc3d600 75%),
+    radial-gradient(60% 40% at 100% 88%, #2f8a4acc, #2f8a4a00 75%),
+    radial-gradient(70% 45% at 0% 100%, #041a3d, #041a3d00 78%),
+    linear-gradient(168deg, #2f9db4 0%, #36a9b6 30%, #1c7a8c 62%, #0c3f52 100%) fixed;
+}
+body.chess-stone #board3d { background: none; color: var(--text); }
+/* 2D: рама и клетки из камня. Камень — один рисунок под всей доской, клетки поверх него полупрозрачные */
+body.chess-stone .frame {
+  background: linear-gradient(160deg, #c9c5ba, #9d998e);
+  box-shadow: inset 0 0 0 1px #ffffff8c, inset 0 0 0 2px #6d6a62, 0 10px 24px #0008;
+}
+.board:not(.checkers) {
+  background: #a5a496 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.022' numOctaves='4' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1.5 0 0 0 -.12 1.5 0 0 0 -.12 1.5 0 0 0 -.16 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 320px 320px;
+  box-shadow: 0 0 0 1px #5f5d55, 0 0 0 3px #d9d6c3, 0 0 0 4px #77746a;
+}
+.board:not(.checkers) .sq.l { background: #e2e0d3bf; box-shadow: inset 0 0 0 .5px #28282233; }
+.board:not(.checkers) .sq.d { background: #7a7a6cb8; box-shadow: inset 0 0 0 .5px #28282255; }
+.board:not(.checkers) .sq.l .coord { color: #55534a; }
+.board:not(.checkers) .sq.d .coord { color: #f3f2e8; }
+/* подсветка: золотая рамка — последний ход, золотая плашка — выбрано, голубая плитка — можно пойти, красная — взять */
+.board:not(.checkers) .sq.last::before { background: #e6bf4a38; box-shadow: inset 0 0 0 2.5px #b5852f; }
+.board:not(.checkers) .sq.check::before { inset: 0; background: radial-gradient(#ff8a78, #c92a1c 85%); box-shadow: inset 0 0 0 2px #ff9b8c; }
+.board:not(.checkers) .sq.sel::before {
+  inset: -1.5px; background: radial-gradient(#fffbd0, #f5dc54 55%, #cf9c1f);
+  box-shadow: inset 0 0 0 1px #4d3a10, inset 0 0 0 3.5px #d9b03f, inset 0 0 0 4.5px #5b4310;
+}
+.board:not(.checkers) .sq.target::after, .board:not(.checkers) .sq.target.capture::after {
+  inset: 1px; width: auto; height: auto; border: none; border-radius: 1px; z-index: 0;
+  background: radial-gradient(#f4faff, #9cc6f4 95%); box-shadow: inset 0 0 0 2px #e9f5ff, 0 0 6px #bfe0ff99;
+}
+.board:not(.checkers) .sq.target.capture::after { background: radial-gradient(#ffd9cf, #e2513a 95%); box-shadow: inset 0 0 0 2px #ffc3b5, 0 0 6px #ff8a7899; }
+/* подсказка хода остаётся зелёной рамкой */
+.board:not(.checkers) .sq.hint { box-shadow: inset 0 0 0 4px #22c55e; }
+/* фигуры: светло-серые и угольные с мягким блеском, контур в тон */
+.pc.w .body > *, .pc.w .body .gold, .pc.w .body > g > *, .pc.w .body .mane, .pc.w .body [fill="none"] { stroke: #585b66; stroke-width: 1.8; }
+.pc.b .body > *, .pc.b .body .gold, .pc.b .body > g > *, .pc.b .body .mane, .pc.b .body [fill="none"] { stroke: #0c0d0f; stroke-width: 1.8; }
+.pc.b .body .mane, .pc.b .body [fill="none"] { stroke: #7d828a; }
+.pc .body .eye { stroke: none; }
+body.chess-stone .status { text-shadow: 0 1px 2px #0008; }
+body.chess-stone .status.turn { color: #fff0a8; } /* синий на бирюзовом не читался */
+body.chess-stone { --danger: #ffb0a6; }
