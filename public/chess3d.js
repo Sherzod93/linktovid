@@ -1,4 +1,4 @@
-// 3D-шахматы: классические точёные фигуры (стаунтон) из лакированного дерева на деревянной доске.
+// 3D-шахматы: классические точёные фигуры (стаунтон) из металла — сталь и тёмное железо — на деревянной доске.
 // Фигуры построены в коде — тела вращения по профилю, без файлов моделей (владелец, 22.12.2026: прежних
 // персонажей убрать, поставить красивые фигуры). Фигура переносится на клетку дугой, побитая опрокидывается.
 // Ходы считает сервер: модуль рисует пришедшую позицию и передаёт нажатия onTap('e4').
@@ -46,8 +46,18 @@ export function createChess3d(container, { onTap, background, onReady }) {
   // тёплое солнце ярче рассеянного света — у фигур и доски появляется светлая и теневая сторона
   scene.add(new T.HemisphereLight(0xfff1dc, 0x5a2a2a, 1.35));
   const sun = new T.DirectionalLight(0xfff0d2, 2.6);
-  sun.position.set(-5, 12, 7);
+  sun.position.set(-7, 10, 5.5); // ниже — тени длиннее и заметнее
   scene.add(sun);
+  // мягкие тени от фигур (владелец, 29.12.2026): солнце снимает карту теней, край размывается радиусом
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false; // пересчёт — только пока что-то движется, см. цикл отрисовки
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -7.5, right: 7.5, top: 7.5, bottom: -7.5, near: 1, far: 30 });
+  sun.shadow.radius = 5;
+  sun.shadow.normalBias = 0.03;
+  sun.shadow.intensity = 0.9;
+  let shadowFrames = 2; // сколько ближайших кадров пересчитать тени
 
   const controls = new T.OrbitControls(camera, renderer.domElement);
   controls.enablePan = false;
@@ -132,6 +142,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
     for (let r = 0; r < 8; r++) {
       const m = new T.Mesh(tileGeo, ((f + r) % 2 ? lightMats : darkMats)[(f * 3 + r * 5) % 3]);
       m.position.set(f - 3.5, -0.07, 3.5 - r);
+      m.receiveShadow = true;
       m.rotation.y = ((f * 7 + r * 3) % 2) * Math.PI;
       tiles.add(m);
     }
@@ -139,6 +150,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
   scene.add(tiles);
   const frame = new T.Mesh(new T.BoxGeometry(9, 0.3, 9), textured(wood('#4a1f12', '#1c0905', 0.22)));
   frame.position.y = -0.2;
+  frame.receiveShadow = true;
   scene.add(frame);
   // светлая полоска-инкрустация вокруг поля и мягкая тень доски на траве
   const inlay = new T.Mesh(new T.RingGeometry(4.03 * Math.SQRT2, 4.1 * Math.SQRT2, 4, 1), new T.MeshBasicMaterial({ color: 0xe6bf5a }));
@@ -229,6 +241,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
   });
   const grass = new T.Mesh(new T.CylinderGeometry(8.2, 8.2, 0.5, 64), textured(velvet)); // столешница; имя прежнее — верх на y −0.3
   grass.position.y = -0.55;
+  grass.receiveShadow = true;
   scene.add(grass);
   const rim = new T.Mesh(new T.CylinderGeometry(8.3, 8.3, 0.16, 64), gold);
   rim.position.y = -0.62;
@@ -403,13 +416,14 @@ export function createChess3d(container, { onTap, background, onReady }) {
     return out;
   };
   const edgeMat = (color) => new T.MeshBasicMaterial({ color, side: 1 /* BackSide */ });
-  const edges = { w: edgeMat(0x1c1c1c), b: edgeMat(0xe9e4d6) };
+  const edges = { w: edgeMat(0x2b3036), b: edgeMat(0xa9b1ba) };
 
   function sculpt(type, mat, gilt, edge) {
     const g = new T.Group();
     const add = (geo, x = 0, y = 0, z = 0, m0 = mat) => {
       const m = new T.Mesh(geo, m0);
       m.position.set(x, y, z);
+      m.castShadow = true;
       m.add(new T.Mesh(geo === bodyGeo[type] ? footShell(geo) : shell(geo), edge));
       g.add(m);
       return m;
@@ -441,47 +455,55 @@ export function createChess3d(container, { onTap, background, onReady }) {
     }
     return g;
   }
-  // Лак: единственный блестящий материал в сборке three — тот, что создаёт загрузчик glTF. Просим у него
-  // материал по описанию из одной строки (без файлов); не получилось — фигуры будут матовыми.
+  // Металл (владелец, 29.12.2026): белые — полированная сталь, чёрные — тёмное железо. Металл виден только по
+  // отражениям, поэтому «зал» вокруг нарисован на холсте (панорама 2:1): светлый потолок, тёмный низ и высокие окна —
+  // от окон по фигуре идут вертикальные блики.
+  const hall = canvasTex(512, (g, s) => {
+    g.canvas.height = s / 2;
+    const h = s / 2;
+    const k = g.createLinearGradient(0, 0, 0, h);
+    k.addColorStop(0, '#d5dbe0');
+    k.addColorStop(0.3, '#a9b1b9'); // отсюда отражают плоские верхушки — без белого, иначе слепят
+    k.addColorStop(0.5, '#6b737b');
+    k.addColorStop(0.56, '#2c3035');
+    k.addColorStop(1, '#17191c');
+    g.fillStyle = k;
+    g.fillRect(0, 0, s, h);
+    for (let i = 0; i < 6; i++) {
+      const x = ((i + 0.3) / 6) * s;
+      g.fillStyle = '#ffffff';
+      g.fillRect(x, h * 0.36, s * 0.06, h * 0.3);
+      g.fillStyle = '#1b1e22'; // тёмный простенок рядом — блик получается резким
+      g.fillRect(x + s * 0.07, h * 0.36, s * 0.035, h * 0.3);
+    }
+  });
+  hall.mapping = 303; // EquirectangularReflectionMapping — в облегчённую сборку имя не вынесено
+  // Материал со свойством металла в сборке three один — тот, что создаёт загрузчик glTF. Просим у него
+  // материал по описанию из одной строки (без файлов); не получилось — фигуры отражают зал попроще.
   const proto = {}; // 'wp' → { scene }
-  const grainOf = (base, grain) => {
-    const t = wood(base, grain, 0);
-    t.center.set(0.5, 0.5);
-    t.rotation = Math.PI / 2; // волокна вдоль фигуры
-    return t;
-  };
   const ready = (async () => {
-    const maps = { w: grainOf('#fbf1d8', '#d6bb88'), b: grainOf('#2a2e38', '#0b0c10') /* чёрные — холодный эбен: на красном дереве доски коричневые терялись */ };
     let glossy = null;
     try {
       const loader = new T.GLTFLoader();
-      const gltf = await loader.parseAsync(JSON.stringify({ asset: { version: '2.0' }, materials: [{ pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor: 0.3 } }] }), '');
+      const gltf = await loader.parseAsync(JSON.stringify({ asset: { version: '2.0' }, materials: [{ pbrMetallicRoughness: { metallicFactor: 1, roughnessFactor: 0.25 } }] }), '');
       glossy = await gltf.parser.getDependency('material', 0);
     } catch (e) {
-      console.warn('chess3d: лак недоступен, фигуры матовые', e);
-    }
-    let gilt = gold;
-    if (glossy) {
-      gilt = glossy.clone();
-      gilt.color.set(0xe6b84a);
-      gilt.emissive?.set(0x3a2600);
-      gilt.metalness = 0;
-      gilt.roughness = 0.22;
+      console.warn('chess3d: материал металла недоступен, фигуры проще', e);
     }
     for (const c of 'wb') {
       let mat;
       if (glossy) {
         mat = glossy.clone();
-        // сплошной цвет без рисунка дерева (владелец, 23.12.2026)
-        mat.color.set(c === 'w' ? 0xf7f1e3 : 0x1b1d22);
-        mat.map = null;
-        mat.metalness = 0;
-        mat.roughness = c === 'w' ? 0.34 : 0.26;
+        mat.color.set(c === 'w' ? 0xeef2f6 : 0x5b646e);
+        mat.metalness = 1;
+        mat.roughness = c === 'w' ? 0.2 : 0.24;
+        mat.envMap = hall;
+        mat.envMapIntensity = c === 'w' ? 1.35 : 1.1;
         mat.needsUpdate = true;
       } else {
-        mat = new T.MeshLambertMaterial({ color: c === 'w' ? 0xf7f1e3 : 0x1b1d22 });
+        mat = new T.MeshLambertMaterial({ color: c === 'w' ? 0xc4ccd4 : 0x23272c, envMap: hall, reflectivity: c === 'w' ? 0.6 : 0.3 });
       }
-      for (const t of 'pnbrqk') proto[c + t] = { scene: sculpt(t, mat, mat, edges[c]) }; // крест и бусины — тем же сплошным цветом
+      for (const t of 'pnbrqk') proto[c + t] = { scene: sculpt(t, mat, mat, edges[c]) }; // крест и бусины — тем же металлом
     }
   })();
 
@@ -492,7 +514,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
     const root = new T.Group();
     const body = proto[code].scene.clone();
     root.add(body);
-    blob(0, 0.003, 0, 0.75 + HEIGHT[code[1]] * 0.4, root); // тень фигуры: чем выше фигура, тем длиннее
+    blob(0, 0.003, 0, 0.72, root); // пятно у самого основания; тень самой фигуры — от солнца
     const pos = sqPos(sq);
     root.position.set(pos.x, 0, pos.z);
     body.rotation.y = forward(code[0]);
@@ -587,6 +609,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
   const benchMat = textured(wood('#4a1f12', '#1c0905', 0.12));
   const bench = new T.Mesh(new T.BoxGeometry(7, 0.8, 0.75), benchMat);
   bench.position.set(0, 0.1, -6.1); // верх скамьи — y 0.5; переставляется по стороне камеры
+  bench.castShadow = bench.receiveShadow = true;
   scene.add(bench);
   let graveKey = '';
   function fallen(code, x, z) {
@@ -608,6 +631,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
     if (key === graveKey) return;
     const before = new Set(graveyard.children.map((g) => g.userData.id));
     graveKey = key;
+    shadowFrames = 2;
     graveyard.clear();
     bench.position.z = orient === 'white' ? -6.1 : 6.1;
     for (const c of 'wb') {
@@ -806,6 +830,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
     if (!alive || !container.isConnected || container.hidden) return;
     const dt = Math.min(clock.getDelta(), 0.1);
     const now = performance.now();
+    if (tweens.size) shadowFrames = 2; // фигура движется; ещё кадр после — тень встаёт на место
     for (const t of tweens) {
       const k = Math.min((now - t.t0) / t.ms, 1);
       t.step(k);
@@ -817,6 +842,10 @@ export function createChess3d(container, { onTap, background, onReady }) {
     for (const p of board.values()) p.mixer.update(dt * speed);
     for (const p of dying) p.mixer.update(dt * speed);
     controls.update();
+    if (shadowFrames > 0) {
+      shadowFrames--;
+      renderer.shadowMap.needsUpdate = true;
+    }
     renderer.render(scene, camera);
   });
 

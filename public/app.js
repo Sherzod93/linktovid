@@ -22,7 +22,7 @@ let roomId = tg?.initDataUnsafe?.start_param ?? '';
 const solo = !roomId;
 // Фигуры — рисунки SVG (viewBox 100×100, основание внизу): классический стаунтон, как в 3D —
 // двухступенчатое основание, точёная ножка, золотой воротник; у короля золотой крест, у ферзя золотые бусины.
-// Белые — слоновая кость, чёрные — чёрное дерево; градиент поперёк фигуры даёт «точёный» объём (index.html).
+// Белые — сталь, чёрные — тёмное железо; градиент поперёк фигуры даёт «точёный» объём (index.html).
 const BASE = '<path d="M20 92v-4c0-3 2-5 5-5h50c3 0 5 2 5 5v4z"/><path d="M27 83c0-5 4-8 9-8h28c5 0 9 3 9 8z"/>';
 const collar = (y, rx) => `<ellipse cx="50" cy="${y}" rx="${rx}" ry="5"/>`;
 const PIECE = {
@@ -106,7 +106,7 @@ async function drawChess3d(v) {
   if (!b3) {
     if (!b3Creating) {
       $('board3d').textContent = '3D taxta yuklanmoqda…';
-      b3Creating = import('./chess3d.js?v=26' /* ?v= — поднять при правке модуля */)
+      b3Creating = import('./chess3d.js?v=27' /* ?v= — поднять при правке модуля */)
         .then(async (mod) => {
           const board = mod.createChess3d($('board3d'), { background: sceneColor(), onTap: tap3d });
           await board.ready; // модели фигур (~4 МБ, затем из кеша)

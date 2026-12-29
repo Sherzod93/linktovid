@@ -1067,3 +1067,12 @@ body.pg-full #actions { margin-top: 8px; }
 .disc.king { transform: translateZ(1px); }
 .disc.w.king::after { color: #a87400; text-shadow: 0 1px 0 #fff; }
 .disc.b.king::after { color: #ffd34d; text-shadow: 0 1px 1px #000; }
+
+/* ===== Шахматы 2D: металл и мягкая тень (владелец, 29.12.2026) — полосы бликов поперёк фигуры, градиенты в index.html ===== */
+.pc.w .body > *, .pc.w .body .gold, .pc.w .body > g > * { fill: url(#pw); stroke: #3c444c; stroke-width: 2.2; }
+.pc.b .body > *, .pc.b .body .gold, .pc.b .body > g > * { fill: url(#pb); stroke: #c3cad1; stroke-width: 2; }
+.pc.w .body .eye { fill: #1c1f23; stroke: none; }
+.pc.b .body .eye { fill: #ffffff; stroke: none; }
+.pc.w .body .mane, .pc.w .body [fill="none"] { stroke: #3c444c; }
+.pc.b .body .mane, .pc.b .body [fill="none"] { stroke: #c3cad1; }
+.pc.w, .pc.b { filter: drop-shadow(1.5px 3px 2.5px #0000008c); }
