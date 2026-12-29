@@ -48,7 +48,7 @@ function apply3d() {
   $('stage').hidden = real || bowl || pool;
   // шахматы и шашки — экран без прокрутки: доска от края до края, 3D-сцена на всю свободную высоту (владелец, 23.12.2026)
   document.body.classList.toggle('bd-full', (view?.game === 'chess' || view?.game === 'checkers') && !view.menu && view.phase !== 'waiting');
-  document.body.classList.toggle('chess-stone', view?.game === 'chess' && !view.menu && view.phase !== 'waiting'); // каменный стол и цветной фон
+  document.body.classList.toggle('chess-stone', ['chess', 'checkers'].includes(view?.game) && !view.menu && view.phase !== 'waiting'); // каменный стол и цветной фон
   $('bowling3d').hidden = !bowl;
   document.body.classList.toggle('bw-full', Boolean(bowl)); // боулинг — дорожка на весь экран, как бильярд
   $('billiards3d').hidden = !pool;
@@ -59,7 +59,7 @@ function apply3d() {
   $('checkers3d').hidden = !(real && view.game === 'checkers');
 }
 
-// ---------- 3D: шахматы — public/chess3d.js (three r187), шашки — public/checkers3d.js (three r80) ----------
+// ---------- 3D: шахматы — public/chess3d.js, шашки — public/checkers3d.js, общий каменный стол — public/stone3d.js ----------
 // Доску можно вращать пальцем, ход — нажатиями. Нет WebGL — остаётся доска на CSS.
 let hasWebgl = null;
 function webgl() {
@@ -77,21 +77,6 @@ const real3d = () => board3d && ['chess', 'checkers'].includes(view?.game) && we
 const chess3d = () => real3d() && view.game === 'chess';
 const checkers3d = () => real3d() && view.game === 'checkers';
 
-const loadScript = (src) =>
-  new Promise((ok, no) => {
-    const tag = document.createElement('script');
-    tag.src = src;
-    tag.onload = ok;
-    tag.onerror = no;
-    document.head.append(tag);
-  });
-let libLoading = null;
-const loadLib = () =>
-  (libLoading ??= (async () => {
-    // старый three r80 — только для шашек; ?v= — сменить при правке файлов в vendor/
-    for (const f of ['three.min.js', 'OrbitControls.js']) await loadScript(`vendor/chessboard3/${f}?v=4`);
-  })());
-
 // фон 3D-сцены: не цвет страницы, а мягкий серо-голубой — на нём видны и белые, и чёрные фигуры;
 // в тёмной теме Telegram — тёмный сине-серый
 function sceneColor() {
@@ -107,7 +92,7 @@ async function drawChess3d(v) {
   if (!b3) {
     if (!b3Creating) {
       $('board3d').textContent = '3D taxta yuklanmoqda…';
-      b3Creating = import('./chess3d.js?v=28' /* ?v= — поднять при правке модуля */)
+      b3Creating = import('./chess3d.js?v=29' /* ?v= — поднять при правке модуля */)
         .then(async (mod) => {
           const board = mod.createChess3d($('board3d'), { background: sceneColor(), onTap: tap3d });
           await board.ready; // модели фигур (~4 МБ, затем из кеша)
@@ -128,17 +113,16 @@ async function drawChess3d(v) {
 }
 const selMarks = () => ({ sel: b3.sel, targets: b3.sel ? view.legal.filter((m) => m.from === b3.sel).map((m) => m.to) : [] });
 
-// ---------- шашки в 3D: свой модуль на том же three.js (public/checkers3d.js) ----------
+// ---------- шашки в 3D (public/checkers3d.js) ----------
 let c3 = null;
 let c3Creating = null;
 async function drawCheckers3d(v) {
   if (!c3) {
     if (!c3Creating) {
       $('checkers3d').textContent = '3D taxta yuklanmoqda…';
-      c3Creating = Promise.all([loadLib(), import('./checkers3d.js?v=14') /* ?v= — поднять при правке модуля: Telegram держит кеш */])
-        .then(([, mod]) => {
+      c3Creating = import('./checkers3d.js?v=15' /* ?v= — поднять при правке модуля: Telegram держит кеш */)
+        .then((mod) => {
           c3 = mod.createCheckers3d($('checkers3d'), {
-            background: sceneColor(),
             onTap: (cell) => canMove() && run('move', { cell }).then((ok) => ok && tg?.HapticFeedback?.impactOccurred('light')),
           });
         })
@@ -583,10 +567,34 @@ function capturedBy(v, c) {
   return box.childElementCount ? box : null;
 }
 
+/** Доска 2D: побитые стоят на каменной раме у того, кто их взял, — рисунками, как на доске. */
+function drawFallen(v, top) {
+  for (const [id, taker] of [['fallen-top', top], ['fallen-bottom', top === 'w' ? 'b' : 'w']]) {
+    const foe = taker === 'w' ? 'b' : 'w';
+    const items = [];
+    if (v.game === 'chess') {
+      const left = v.fen.split(' ')[0];
+      for (const t of Object.keys(CH_START)) {
+        const have = left.split(foe === 'w' ? t.toUpperCase() : t).length - 1;
+        for (let i = have; i < CH_START[t]; i++) {
+          const item = el('span', 'fp');
+          item.innerHTML = pieceSvg(foe, t);
+          items.push(item);
+        }
+      }
+    } else {
+      const have = v.board.filter((p, i) => p && p.c === foe && !v.captured?.includes(i)).length;
+      for (let i = have; i < 12; i++) items.push(el('span', 'disc ' + foe));
+    }
+    $(id).replaceChildren(...items);
+  }
+}
+
 function renderDuel(v) {
   const me = v.you.color;
   // сверху соперник, снизу — я (зритель: чёрные сверху); у каждого — что он съел
   const [top, bottom] = me === 'b' ? ['w', 'b'] : ['b', 'w'];
+  drawFallen(v, top);
   for (const [c, where] of [[top, 'players'], [bottom, 'players-bottom']]) {
     const p = v.players[c];
     const row = playerRow(c, p.name, p.id === v.you.id, v.phase === 'playing' && v.turn === c, null, capturedBy(v, c), true);
@@ -724,6 +732,7 @@ function drawChess(v) {
       const sq = file + rank;
       const cell = el('div', 'sq ' + ((r + c) % 2 ? 'd' : 'l'));
       if (v.last && (v.last.from === sq || v.last.to === sq)) cell.classList.add('last');
+      if (v.last?.to === sq) cell.classList.add('to-last');
       if (sq === selected) cell.classList.add('sel');
       if (sq === kingInCheck) cell.classList.add('check');
       if (v.hint && (v.hint.from === sq || v.hint.to.includes(sq))) cell.classList.add('hint', v.hint.from === sq ? 'from' : 'to');

@@ -10,4 +10,4 @@ OrbitControls, SkeletonUtils и MeshoptDecoder, собранные esbuild в о
 (entry импортирует из пакета `three`: собирать в папке, где он установлен). Нужен новый класс three — добавить в entry,
 пересобрать и поднять `?v=` в импорте `chess3d.js`.
 
-Шашки 3D пока на старом three r80 (`vendor/chessboard3`).
+

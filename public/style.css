@@ -1077,7 +1077,7 @@ body.pg-full #actions { margin-top: 8px; }
 .pc.b .body .mane, .pc.b .body [fill="none"] { stroke: #c3cad1; }
 .pc.w, .pc.b { filter: drop-shadow(1.5px 3px 2.5px #0000008c); }
 
-/* ===== Шахматы: каменный стол на размытом цветном фоне (образец владельца, 29.12.2026: «как Chess Titans») =====
+/* ===== Шахматы и шашки: каменный стол на размытом цветном фоне (образец владельца, 29.12.2026: «как Chess Titans») =====
    Фон — на всю страницу партии, под прозрачным холстом 3D и под доской 2D. */
 body.chess-stone {
   --bg: #0b3a4a; --text: #f3fafb; --hint: #cfe3e6; --card: #0c2c3acc;
@@ -1089,34 +1089,34 @@ body.chess-stone {
     radial-gradient(70% 45% at 0% 100%, #041a3d, #041a3d00 78%),
     linear-gradient(168deg, #2f9db4 0%, #36a9b6 30%, #1c7a8c 62%, #0c3f52 100%) fixed;
 }
-body.chess-stone #board3d { background: none; color: var(--text); }
+body.chess-stone #board3d, body.chess-stone #checkers3d { background: none; color: var(--text); }
 /* 2D: рама и клетки из камня. Камень — один рисунок под всей доской, клетки поверх него полупрозрачные */
 body.chess-stone .frame {
   background: linear-gradient(160deg, #c9c5ba, #9d998e);
   box-shadow: inset 0 0 0 1px #ffffff8c, inset 0 0 0 2px #6d6a62, 0 10px 24px #0008;
 }
-.board:not(.checkers) {
+body.chess-stone .board {
   background: #a5a496 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.022' numOctaves='4' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1.5 0 0 0 -.12 1.5 0 0 0 -.12 1.5 0 0 0 -.16 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 320px 320px;
   box-shadow: 0 0 0 1px #5f5d55, 0 0 0 3px #d9d6c3, 0 0 0 4px #77746a;
 }
-.board:not(.checkers) .sq.l { background: #e2e0d3bf; box-shadow: inset 0 0 0 .5px #28282233; }
-.board:not(.checkers) .sq.d { background: #7a7a6cb8; box-shadow: inset 0 0 0 .5px #28282255; }
-.board:not(.checkers) .sq.l .coord { color: #55534a; }
-.board:not(.checkers) .sq.d .coord { color: #f3f2e8; }
+body.chess-stone .board .sq.l { background: #e2e0d3bf; box-shadow: inset 0 0 0 .5px #28282233; }
+body.chess-stone .board .sq.d { background: #7a7a6cb8; box-shadow: inset 0 0 0 .5px #28282255; }
+body.chess-stone .board .sq.l .coord { color: #55534a; }
+body.chess-stone .board .sq.d .coord { color: #f3f2e8; }
 /* подсветка: золотая рамка — последний ход, золотая плашка — выбрано, голубая плитка — можно пойти, красная — взять */
-.board:not(.checkers) .sq.last::before { background: #e6bf4a38; box-shadow: inset 0 0 0 2.5px #b5852f; }
-.board:not(.checkers) .sq.check::before { inset: 0; background: radial-gradient(#ff8a78, #c92a1c 85%); box-shadow: inset 0 0 0 2px #ff9b8c; }
-.board:not(.checkers) .sq.sel::before {
+body.chess-stone .board .sq.last::before { background: #e6bf4a38; box-shadow: inset 0 0 0 2.5px #b5852f; }
+body.chess-stone .board .sq.check::before { inset: 0; background: radial-gradient(#ff8a78, #c92a1c 85%); box-shadow: inset 0 0 0 2px #ff9b8c; }
+body.chess-stone .board .sq.sel::before {
   inset: -1.5px; background: radial-gradient(#fffbd0, #f5dc54 55%, #cf9c1f);
   box-shadow: inset 0 0 0 1px #4d3a10, inset 0 0 0 3.5px #d9b03f, inset 0 0 0 4.5px #5b4310;
 }
-.board:not(.checkers) .sq.target::after, .board:not(.checkers) .sq.target.capture::after {
+body.chess-stone .board .sq.target::after, body.chess-stone .board .sq.target.capture::after {
   inset: 1px; width: auto; height: auto; border: none; border-radius: 1px; z-index: 0;
   background: radial-gradient(#f4faff, #9cc6f4 95%); box-shadow: inset 0 0 0 2px #e9f5ff, 0 0 6px #bfe0ff99;
 }
-.board:not(.checkers) .sq.target.capture::after { background: radial-gradient(#ffd9cf, #e2513a 95%); box-shadow: inset 0 0 0 2px #ffc3b5, 0 0 6px #ff8a7899; }
+body.chess-stone .board .sq.target.capture::after { background: radial-gradient(#ffd9cf, #e2513a 95%); box-shadow: inset 0 0 0 2px #ffc3b5, 0 0 6px #ff8a7899; }
 /* подсказка хода остаётся зелёной рамкой */
-.board:not(.checkers) .sq.hint { box-shadow: inset 0 0 0 4px #22c55e; }
+body.chess-stone .board .sq.hint { box-shadow: inset 0 0 0 4px #22c55e; }
 /* фигуры: светло-серые и угольные с мягким блеском, контур в тон */
 .pc.w .body > *, .pc.w .body .gold, .pc.w .body > g > *, .pc.w .body .mane, .pc.w .body [fill="none"] { stroke: #585b66; stroke-width: 1.8; }
 .pc.b .body > *, .pc.b .body .gold, .pc.b .body > g > *, .pc.b .body .mane, .pc.b .body [fill="none"] { stroke: #0c0d0f; stroke-width: 1.8; }
@@ -1125,3 +1125,43 @@ body.chess-stone .frame {
 body.chess-stone .status { text-shadow: 0 1px 2px #0008; }
 body.chess-stone .status.turn { color: #fff0a8; } /* синий на бирюзовом не читался */
 body.chess-stone { --danger: #ffb0a6; }
+/* шашки 2D: точёный камень — валик по краю и кольцевые канавки наверху; дамка — с золотой короной */
+.disc.w, .disc.w.king {
+  background: radial-gradient(circle at 36% 28%, #ffffffd9, #ffffff00 46%), radial-gradient(circle, #b9bcc7 0 35%, #888b97 37% 39%, #c6c9d3 42% 58%, #8d909c 61% 63%, #c3c6d1 67% 88%, #9a9da9);
+  border: 1px solid #6a6d79; box-shadow: inset 0 0 0 1px #ffffff80, 1.5px 3px 4px #000000a6;
+}
+.disc.b, .disc.b.king {
+  background: radial-gradient(circle at 36% 28%, #ffffff57, #ffffff00 46%), radial-gradient(circle, #2f3135 0 35%, #0f1011 37% 39%, #383a3f 42% 58%, #111213 61% 63%, #34363a 67% 88%, #1c1d1f);
+  border: 1px solid #0c0d0e; box-shadow: inset 0 0 0 1px #ffffff2e, 1.5px 3px 4px #000000b3;
+}
+.disc.w.king::after, .disc.b.king::after { color: #ffcf45; text-shadow: 0 0 2px #3a2600, 0 1px 1px #3a2600, 0 0 5px #3a2600; }
+body.chess-stone .board .sq.can::before { content: ""; position: absolute; inset: 0; background: #9cd6ff33; box-shadow: inset 0 0 0 2.5px #d8f0ff; }
+body.chess-stone .sq.can .disc { outline: none; }
+body.chess-stone .board .sq.to-last::before { background: #e6bf4a61; box-shadow: inset 0 0 0 2.5px #c9972f; }
+body.chess-stone .board .sq.can.last::before { box-shadow: inset 0 0 0 2.5px #d8f0ff; }
+
+/* 2D: рама сверху и снизу широкая — желобок, резьба по углам и побитые фигуры (образец владельца, 29.12.2026) */
+.fallen { display: none; }
+body.chess-stone { --size: min(calc(100vw - 16px), calc(var(--vh, 100vh) - 300px), 560px); }
+body.chess-stone .frame { display: flex; flex-direction: column; max-height: 100%; padding: 0 7px; width: calc(var(--size) + 14px); border-radius: 3px; box-sizing: border-box;
+  background: linear-gradient(160deg, #cfcbc0, #a5a196 60%, #b9b5a9); }
+body.chess-stone .frame:has(.board:empty) { display: none; }
+body.chess-stone .frame .board { flex: none; margin: 4px auto; }
+body.chess-stone .stage:not(.d3) .fallen {
+  display: flex; flex: 0 1 50px; min-height: 0; position: relative; align-items: flex-end; justify-content: center; overflow: hidden; padding: 0 40px 3px; box-sizing: border-box;
+  background: linear-gradient(#6d6a62, #6d6a62 3px, #ffffff80 3px) 50% 9px / calc(100% - 96px) 4px no-repeat;
+}
+body.chess-stone .stage:not(.d3) .fallen.bottom { align-items: flex-start; padding: 3px 40px 0; background-position: 50% calc(100% - 8px); }
+.fallen::before, .fallen::after { content: ''; position: absolute; top: 2px; left: 0; width: 40px; height: 40px; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2044%2044'%3E%3Cg%20fill%3D'%23ffffff99'%20transform%3D'translate(1%201)'%3E%3Cpath%20d%3D'M7%207C18%203%2028%204%2040%208%2028%2011%2018%2011%207%207z'%2F%3E%3Cpath%20d%3D'M7%207C15%209%2023%2015%2028%2024%2019%2021%2011%2015%207%207z'%2F%3E%3Cpath%20d%3D'M7%207C11%2018%2011%2028%208%2040%204%2028%203%2018%207%207z'%2F%3E%3C%2Fg%3E%3Cg%20fill%3D'%236d6a62'%20transform%3D'translate(0%200)'%3E%3Cpath%20d%3D'M7%207C18%203%2028%204%2040%208%2028%2011%2018%2011%207%207z'%2F%3E%3Cpath%20d%3D'M7%207C15%209%2023%2015%2028%2024%2019%2021%2011%2015%207%207z'%2F%3E%3Cpath%20d%3D'M7%207C11%2018%2011%2028%208%2040%204%2028%203%2018%207%207z'%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") 0 0 / 100% 100%; }
+.fallen::after { left: auto; right: 0; transform: scaleX(-1); }
+.fallen.bottom::before { top: auto; bottom: 2px; transform: scaleY(-1); }
+.fallen.bottom::after { top: auto; bottom: 2px; transform: scale(-1); }
+.fallen .fp { flex: 0 1 24px; min-width: 0; height: 100%; max-height: 30px; }
+.fallen .fp .pc { width: 26px; height: 100%; margin-left: -1px; }
+.fallen .disc { flex: 0 1 25px; width: auto; height: 23px; min-width: 0; margin: 0 1px 2px 0; max-width: 23px; }
+.fallen.bottom .disc { margin-top: 2px; }
+/* последний ход — четыре золотых уголка; «куда» — ещё и тонкая рамка */
+body.chess-stone .board .sq.last::before { background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20100%20100%27%3E%3Cg%20fill%3D%27%23e0b23f%27%20stroke%3D%27%235b4310%27%20stroke-width%3D%27.8%27%3E%3Cpath%20transform%3D%27rotate(0%2050%2050)%27%20d%3D%27M10%2010C22%208%2032%2010%2038%2016%2028%2016%2021%2017%2017%2017%2017%2021%2016%2028%2016%2038%2010%2032%208%2022%2010%2010z%27%2F%3E%3Cpath%20transform%3D%27rotate(90%2050%2050)%27%20d%3D%27M10%2010C22%208%2032%2010%2038%2016%2028%2016%2021%2017%2017%2017%2017%2021%2016%2028%2016%2038%2010%2032%208%2022%2010%2010z%27%2F%3E%3Cpath%20transform%3D%27rotate(180%2050%2050)%27%20d%3D%27M10%2010C22%208%2032%2010%2038%2016%2028%2016%2021%2017%2017%2017%2017%2021%2016%2028%2016%2038%2010%2032%208%2022%2010%2010z%27%2F%3E%3Cpath%20transform%3D%27rotate(270%2050%2050)%27%20d%3D%27M10%2010C22%208%2032%2010%2038%2016%2028%2016%2021%2017%2017%2017%2017%2021%2016%2028%2016%2038%2010%2032%208%2022%2010%2010z%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") 0 0 / 100% 100%; box-shadow: none; }
+body.chess-stone .board .sq.to-last::before { background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20100%20100%27%3E%3Cg%20fill%3D%27%23f0c95a%27%20stroke%3D%27%235b4310%27%20stroke-width%3D%27.8%27%3E%3Cpath%20transform%3D%27rotate(0%2050%2050)%27%20d%3D%27M10%2010C22%208%2032%2010%2038%2016%2028%2016%2021%2017%2017%2017%2017%2021%2016%2028%2016%2038%2010%2032%208%2022%2010%2010z%27%2F%3E%3Cpath%20transform%3D%27rotate(90%2050%2050)%27%20d%3D%27M10%2010C22%208%2032%2010%2038%2016%2028%2016%2021%2017%2017%2017%2017%2021%2016%2028%2016%2038%2010%2032%208%2022%2010%2010z%27%2F%3E%3Cpath%20transform%3D%27rotate(180%2050%2050)%27%20d%3D%27M10%2010C22%208%2032%2010%2038%2016%2028%2016%2021%2017%2017%2017%2017%2021%2016%2028%2016%2038%2010%2032%208%2022%2010%2010z%27%2F%3E%3Cpath%20transform%3D%27rotate(270%2050%2050)%27%20d%3D%27M10%2010C22%208%2032%2010%2038%2016%2028%2016%2021%2017%2017%2017%2017%2021%2016%2028%2016%2038%2010%2032%208%2022%2010%2010z%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") 0 0 / 100% 100%, #e6bf4a33; box-shadow: inset 0 0 0 1.5px #b5852f; }
+body.chess-stone .board .sq.sel::before { background: radial-gradient(#fffbd0, #f5dc54 55%, #cf9c1f); }
+body.chess-stone .board .sq.can.last::before { box-shadow: inset 0 0 0 2.5px #d8f0ff; }
