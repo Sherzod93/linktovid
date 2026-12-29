@@ -134,12 +134,73 @@ export function createCheckers3d(container, { onTap, background }) {
     squares.push(sq);
   }
 
-  // шашка: гладкий цилиндр без бороздок (владелец, 28.12.2026)
-  const discGeo = new THREE.CylinderGeometry(0.38, 0.4, 0.16, 48);
+  // шашка — точёный металл (владелец, 29.12.2026): белые из полированной стали, чёрные из тёмного железа.
+  // Тело с фаской отражает нарисованный «зал» (envMap), на верхней грани — круговые блики и следы резца.
+  const TOP = 0.33; // радиус верхней грани, дальше фаска
+  const discGeo = new THREE.LatheGeometry(
+    // точки парами — чтобы рёбра были чёткими, а не сглаженными
+    [[0, -0.08], [0.38, -0.08], [0.38, -0.08], [0.4, -0.06], [0.4, -0.06], [0.4, 0.045], [0.4, 0.045], [TOP, 0.08], [TOP, 0.08], [0, 0.08]].map(([x, y]) => new THREE.Vector2(x, y)),
+    64,
+  );
+  const topGeo = new THREE.CircleGeometry(TOP, 64);
+  const hall = (() => {
+    const face = (paint) => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      paint(c.getContext('2d'));
+      return c;
+    };
+    const wall = (x) =>
+      face((g) => {
+        const k = g.createLinearGradient(0, 0, 0, 64);
+        k.addColorStop(0, '#ffffff');
+        k.addColorStop(0.42, '#aeb6be');
+        k.addColorStop(0.52, '#4a4f55');
+        k.addColorStop(1, '#1d1f22');
+        g.fillStyle = k;
+        g.fillRect(0, 0, 64, 64);
+        g.fillStyle = 'rgba(255,255,255,0.85)'; // светлое окно — блик на боку
+        g.fillRect(x, 6, 9, 40);
+      });
+    const flat = (color) => face((g) => ((g.fillStyle = color), g.fillRect(0, 0, 64, 64)));
+    const t = new THREE.CubeTexture([wall(12), wall(40), flat('#e9edf1'), flat('#1d1f22'), wall(26), wall(4)]);
+    t.needsUpdate = true;
+    return t;
+  })();
+  /** Верхняя грань: блики по кругу (яркость в точках shades, по кругу) и тонкие следы резца. */
+  function turned(shades, line) {
+    const c = document.createElement('canvas');
+    const s = (c.width = c.height = 256);
+    const g = c.getContext('2d');
+    const n = shades.length;
+    for (let i = 0; i < 360; i++) {
+      const p = (i / 360) * n;
+      const k = p % 1;
+      const v = Math.round(shades[Math.floor(p)] * (1 - k) + shades[(Math.floor(p) + 1) % n] * k);
+      g.fillStyle = `rgb(${v},${v + 4},${v + 9})`; // сталь чуть холоднее серого
+      g.beginPath();
+      g.moveTo(s / 2, s / 2);
+      g.arc(s / 2, s / 2, s, ((i - 0.6) * Math.PI) / 180, ((i + 1.2) * Math.PI) / 180);
+      g.fill();
+    }
+    g.strokeStyle = line;
+    for (let r = 3; r < s / 2; r += 4) {
+      g.beginPath();
+      g.arc(s / 2, s / 2, r, 0, Math.PI * 2);
+      g.stroke();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.anisotropy = 8;
+    return t;
+  }
+  const topMats = {
+    w: new THREE.MeshPhongMaterial({ map: turned([222, 146, 200, 128, 216, 140, 204, 124], 'rgba(40,48,56,0.28)'), specular: 0x333333, shininess: 60 }),
+    b: new THREE.MeshPhongMaterial({ map: turned([112, 34, 74, 24, 106, 32, 78, 22], 'rgba(255,255,255,0.09)'), specular: 0x444444, shininess: 60 }),
+  };
   const crownGeo = new THREE.TorusGeometry(0.2, 0.045, 12, 40);
   const mats = {
-    w: new THREE.MeshPhongMaterial({ color: COLORS.white, specular: 0x555555, shininess: 70 }),
-    b: new THREE.MeshPhongMaterial({ color: COLORS.black, specular: 0x8a8a8a, shininess: 90 }),
+    w: new THREE.MeshPhongMaterial({ color: 0xb8c0c8, specular: 0xffffff, shininess: 120, envMap: hall, combine: THREE.MixOperation, reflectivity: 0.55, side: THREE.DoubleSide }),
+    b: new THREE.MeshPhongMaterial({ color: 0x24282d, specular: 0xaab2ba, shininess: 90, envMap: hall, combine: THREE.MixOperation, reflectivity: 0.22, side: THREE.DoubleSide }),
     wGone: new THREE.MeshPhongMaterial({ color: COLORS.white, transparent: true, opacity: 0.35 }),
     bGone: new THREE.MeshPhongMaterial({ color: COLORS.black, transparent: true, opacity: 0.35 }),
     gold: new THREE.MeshPhongMaterial({ color: COLORS.gold, specular: 0xffffff, shininess: 120 }),
@@ -163,6 +224,11 @@ export function createCheckers3d(container, { onTap, background }) {
       d.userData.cell = cell;
       g.add(d);
       if (!gone) {
+        const face = new THREE.Mesh(topGeo, topMats[p.c]);
+        face.rotation.x = -Math.PI / 2;
+        face.position.y = d.position.y + 0.081;
+        face.userData.cell = cell;
+        g.add(face);
         const edge = new THREE.Mesh(edgeGeo, edgeMats[p.c]);
         edge.position.y = 0.0935 + l * 0.17;
         g.add(edge);

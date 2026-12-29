@@ -1046,10 +1046,24 @@ body.pg-full #actions { margin-top: 8px; }
 @keyframes power-pull { from { top: 4%; } to { top: 32%; } }
 @media (prefers-reduced-motion: reduce) { .bl-power-arrow { animation: none; top: 18%; } }
 
-/* ===== Шашки 2D: обычный вид без оформления (владелец, 28.12.2026) — ровный белый и чёрный кружок с тонким контуром;
-   дамка — тот же кружок с короной ===== */
-.disc.w, .disc.w.king { background: #ffffff; border: 1.5px solid #1c1c1c; box-shadow: none; filter: none; }
-.disc.b, .disc.b.king { background: #1c1c1c; border: 1.5px solid #e9e4d6; box-shadow: none; filter: none; }
+/* ===== Шашки 2D: металл (владелец, 29.12.2026) — белые из полированной стали, чёрные из тёмного железа: блики по кругу,
+   как у точёной детали, тонкие следы резца и снятая фаска по краю; дамка — с золотой короной ===== */
+.disc.w, .disc.w.king {
+  background:
+    repeating-radial-gradient(circle, #ffffff24 0 1px, #0000000d 1px 2px),
+    conic-gradient(from 20deg, #ffffff, #b4bcc4 11%, #eef2f5 22%, #98a2ac 36%, #ffffff 50%, #b0b8c1 61%, #f1f4f7 72%, #929ca6 86%, #ffffff);
+  border: 1.5px solid #59626c;
+  box-shadow: inset 0 0 0 2px #ffffffb0, inset 0 0 0 3.5px #7c868f8c, 0 2px 3px #0009;
+  filter: none;
+}
+.disc.b, .disc.b.king {
+  background:
+    repeating-radial-gradient(circle, #ffffff12 0 1px, #00000026 1px 2px),
+    conic-gradient(from 20deg, #737b85, #23272c 11%, #4d545c 22%, #15181b 36%, #6d757f 50%, #202428 61%, #4f565f 72%, #131619 86%, #737b85);
+  border: 1.5px solid #a9b1ba;
+  box-shadow: inset 0 0 0 2px #ffffff38, inset 0 0 0 3.5px #00000073, 0 2px 3px #000a;
+  filter: none;
+}
 .disc.king { transform: translateZ(1px); }
-.disc.king::after { text-shadow: none; }
-.disc.w.king::after { color: #b8860b; }
+.disc.w.king::after { color: #a87400; text-shadow: 0 1px 0 #fff; }
+.disc.b.king::after { color: #ffd34d; text-shadow: 0 1px 1px #000; }
