@@ -9,7 +9,16 @@ import { createStone3d, ease } from './stone3d.js?v=1'; // ?v= — одинак�
 
 const FILES = 'abcdefgh';
 // высота фигуры в клетках
-const HEIGHT = { p: 0.68, n: 0.84, b: 0.92, r: 0.7, q: 1.03, k: 1.17 };
+const HEIGHT = { p: 0.95, n: 1.18, b: 1.24, r: 0.98, q: 1.43, k: 1.61 };
+// Фигуры выше образца (владелец, 29.12.2026): всё тело в TALL раз, а остальное добирает ствол — головы не становятся овальными.
+// ствол: [низ, верх, сколько добавить]
+const TALL = 1.15;
+const STEM = { p: [0.3, 0.41, 0.12], r: [0.38, 0.49, 0.12], b: [0.38, 0.5, 0.16], q: [0.42, 0.6, 0.2], k: [0.44, 0.64, 0.22] };
+const lift = (type, y) => {
+  if (type === 'n') return y * 1.3; // у коня ствола нет — он вытянут целиком
+  const [a, b, add] = STEM[type];
+  return (y + add * Math.min(1, Math.max(0, (y - a) / (b - a)))) * TALL;
+};
 const WALK = 2.4; // клеток в секунду
 const sqPos = (sq) => ({ x: FILES.indexOf(sq[0]) - 3.5, z: 4.5 - Number(sq[1]) });
 
@@ -90,26 +99,26 @@ export function createChess3d(container, { onTap, background, onReady }) {
     eye: new T.DodecahedronGeometry(0.02, 1),
     ear: new T.ConeGeometry(0.03, 0.12, 10),
   };
-  const bodyGeo = Object.fromEntries(Object.entries(PROFILE).map(([t, pts]) => [t, loft(pts)]));
-  const neckGeo = loft(NECK, 32);
+  const bodyGeo = Object.fromEntries(Object.entries(PROFILE).map(([t, pts]) => [t, loft(pts.map(([y, ...rest]) => [lift(t, y), ...rest]))]));
+  const neckGeo = loft(NECK.map(([y, ...rest]) => [lift('n', y), ...rest]), 32);
   // морда тупая, а не клювом: у головы передняя половина овала расширена
   {
     const p = neckGeo.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i);
       const z = p.getZ(i);
-      if (p.getY(i) < 0.46 || z < 0.05 || !x) continue;
+      if (p.getY(i) < lift('n', 0.46) || z < 0.05 || !x) continue;
       p.setX(i, Math.sign(x) * Math.max(Math.abs(x), Math.min(0.056, Math.abs(x) * 2.2)));
     }
     neckGeo.computeVertexNormals();
   }
-  const maneGeo = loft(MANE, 14);
+  const maneGeo = loft(MANE.map(([y, ...rest]) => [lift('n', y), ...rest]), 14);
 
   function sculpt(type, mat) {
     const g = new T.Group();
     const add = (geo, x = 0, y = 0, z = 0) => {
       const m = new T.Mesh(geo, mat);
-      m.position.set(x, y, z);
+      m.position.set(x, y && lift(type, y), z);
       m.castShadow = true;
       g.add(m);
       return m;
@@ -122,7 +131,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
         add(partGeo.merlon, Math.sin(a) * 0.205, 0.69, Math.cos(a) * 0.205).rotation.y = a;
       }
     } else if (type === 'k') {
-      add(partGeo.crossV, 0, 1.095, 0);
+      add(partGeo.crossV, 0, 1.1, 0);
       add(partGeo.crossH, 0, 1.11, 0);
     } else if (type === 'n') {
       add(neckGeo).scale.x = 1.35; // конь плотный, как остальные фигуры
@@ -204,10 +213,10 @@ export function createChess3d(container, { onTap, background, onReady }) {
     await turnTo(piece, angleTo(piece, x, z));
     play(piece, 'Walking_A');
     piece.actions.Walking_A && (piece.actions.Walking_A.timeScale = speed);
-    const lift = Math.min(0.42, 0.14 + dist * 0.07); // фигуру приподнимают и переносят, как рукой
+    const up = Math.min(0.42, 0.14 + dist * 0.07); // фигуру приподнимают и переносят, как рукой
     await tween((dist / WALK) * 1000 + 120, (k) => {
       const e = ease(k);
-      piece.root.position.set(sx + (x - sx) * e, Math.sin(Math.PI * k) * lift, sz + (z - sz) * e);
+      piece.root.position.set(sx + (x - sx) * e, Math.sin(Math.PI * k) * up, sz + (z - sz) * e);
     });
   }
   const settle = async (piece) => {
@@ -253,7 +262,7 @@ export function createChess3d(container, { onTap, background, onReady }) {
   function fallen(code, x, z) {
     const g = new T.Group();
     const body = proto[code].scene.clone();
-    body.scale.setScalar(0.8);
+    body.scale.setScalar(0.74);
     body.rotation.y = forward(code);
     g.add(body);
     blob(0, 0.01, 0, 0.64, g);
@@ -429,20 +438,21 @@ export function createChess3d(container, { onTap, background, onReady }) {
   function squareAt(cx, cy) {
     const r = renderer.domElement.getBoundingClientRect();
     ray.setFromCamera(new T.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
-    // сначала по фигурам (палец часто попадает в туловище, а не в клетку под ним)
+    const hit = ray.ray.intersectPlane(plane, new T.Vector3());
+    const f = hit ? Math.floor(hit.x + 4) : -1;
+    const rk = hit ? Math.floor(4 - hit.z) + 1 : 0;
+    const ground = f >= 0 && f < 8 && rk >= 1 && rk <= 8 ? FILES[f] + rk : null;
+    // клетка, куда можно пойти, важнее: её часто закрывает голова фигуры, стоящей ближе
+    if (ground && lastMarks?.sel && lastMarks.targets?.includes(ground)) return ground;
+    // затем по фигурам (палец часто попадает в туловище, а не в клетку под ним)
     let best = null;
     for (const [sq, p] of board) {
-      const c = p.root.position.clone();
-      c.y = HEIGHT[p.code[1]] * 0.5;
-      const d = ray.ray.distanceSqToPoint(c);
-      if (d < 0.38 * 0.38 && (!best || d < best.d)) best = { sq, d };
+      const a = p.root.position;
+      const h = HEIGHT[p.code[1]];
+      const d = ray.ray.distanceSqToSegment(new T.Vector3(a.x, h * 0.2, a.z), new T.Vector3(a.x, h * 0.85, a.z));
+      if (d < 0.32 * 0.32 && (!best || d < best.d)) best = { sq, d };
     }
-    if (best) return best.sq;
-    const hit = ray.ray.intersectPlane(plane, new T.Vector3());
-    if (!hit) return null;
-    const f = Math.floor(hit.x + 4);
-    const rk = Math.floor(4 - hit.z) + 1;
-    return f >= 0 && f < 8 && rk >= 1 && rk <= 8 ? FILES[f] + rk : null;
+    return best ? best.sq : ground;
   }
   let down = null;
   const el = renderer.domElement;
